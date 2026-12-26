@@ -58,6 +58,7 @@ final class ParquetSchemaSourceGen {
 
     static final String SCHEMA_FIELD = "SCHEMA";
     private static final String CREATE_METHOD = "createSchema";
+    private static final String PRIMITIVE_METHOD = "primitive";
     private static final String CLASS_SUFFIX = "ParquetSchema";
 
     private static final ClassTypeDef FILE_SCHEMA = ClassTypeDef.of(FileSchema.class);
@@ -163,11 +164,11 @@ final class ParquetSchemaSourceGen {
         String verb = switch (type) {
             case Physical physical -> {
                 arguments.add(PhysicalType.class, PHYSICAL_TYPE.getStaticField(physical.type().name(), PHYSICAL_TYPE));
-                yield "primitive";
+                yield PRIMITIVE_METHOD;
             }
             case Logical logical -> {
                 arguments.add(LogicalType.class, logicalType(logical.type()));
-                yield "primitive";
+                yield PRIMITIVE_METHOD;
             }
             case Struct ignored -> "struct";
             case ListOf ignored -> "list";
@@ -226,7 +227,7 @@ final class ParquetSchemaSourceGen {
             arguments.add(Consumer.class, lambda(FileSchema.PrimitiveBuilder.class, "a" + (depth + 1),
                 attributes -> fieldId(attributes, FileSchema.PrimitiveBuilder.class, elementId)));
         }
-        return builder.invoke(method(FileSchema.VectorElementBuilder.class, "primitive", arguments.types()), arguments.values);
+        return builder.invoke(method(FileSchema.VectorElementBuilder.class, PRIMITIVE_METHOD, arguments.types()), arguments.values);
     }
 
     private static ExpressionDef fieldId(ExpressionDef builder, Class<?> builderType, int fieldId) {

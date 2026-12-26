@@ -28,6 +28,7 @@ import io.micronaut.sourcegen.generator.SourceGenerator;
 import io.micronaut.sourcegen.generator.SourceGenerators;
 
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -91,6 +92,6 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
 
     private static String defaultSchemaName(ClassElement element) {
         String simpleName = element.getSimpleName();
-        return NameUtils.decapitalize(simpleName.substring(simpleName.lastIndexOf('$') + 1));
+        return Objects.requireNonNull(NameUtils.decapitalize(simpleName.substring(simpleName.lastIndexOf('$') + 1)));
     }
 }
