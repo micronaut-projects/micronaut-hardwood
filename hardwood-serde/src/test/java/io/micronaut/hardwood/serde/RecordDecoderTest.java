@@ -22,6 +22,8 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIdentityInfo;
 import com.fasterxml.jackson.annotation.JsonIdentityReference;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonIncludeProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
@@ -207,6 +209,38 @@ class RecordDecoderTest {
     }
 
     @Test
+    void aPropertyThatTheTypeIgnoresDoesNotNeedAColumn() throws IOException {
+        ByteBuffer file = file(FileSchema.builder("x").primitive("name", LogicalType.string(), REQUIRED).build(), row -> row.setString("name", "Ada"));
+
+        assertEquals(List.of(new Excluding("Ada", 0)), ParquetFixture.decode(context, Excluding.class, file));
+        assertEquals(List.of(new Including("Ada", 0)), ParquetFixture.decode(context, Including.class, file));
+    }
+
+    @Test
+    void theNameOfAGetterIsTheNameOfItsParameter() throws IOException {
+        FileSchema schema = FileSchema.builder("x").primitive("external_name", LogicalType.string(), REQUIRED).primitive("other", PhysicalType.INT32, REQUIRED).build();
+        ByteBuffer file = file(schema, row -> row.setString("external_name", "Ada").setInt("other", 1));
+
+        assertEquals("Ada", ParquetFixture.decode(context, Immutable.class, file).getFirst().getName());
+        assertEquals(List.of("external_name"), projection(Immutable.class, schema));
+        SerdeException e = assertThrows(SerdeException.class, () ->
+            projection(Immutable.class, FileSchema.builder("x").primitive("name", LogicalType.string(), REQUIRED).build()));
+        assertTrue(e.getMessage().startsWith("The file has no column [external_name]"), e.getMessage());
+    }
+
+    @Test
+    void aMapWithoutARequiredKeyIsRefusedAsAnObject() throws IOException {
+        FileSchema schema = FileSchema.builder("x")
+            .map("value", REQUIRED, key -> key.primitive(LogicalType.string()), value -> value.primitive(PhysicalType.INT32, REQUIRED))
+            .build();
+        ByteBuffer file = file(schema, row -> row.setMap("value", map -> map.addStringKey("other").setIntValue(1)));
+
+        SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, Outer.class, file));
+        assertEquals("The map in the column [value] has no key [value], which [" + AnInt.class.getName()
+            + "] requires. Make the property nullable or give it a default value to read files without it", e.getMessage());
+    }
+
+    @Test
     void identifiersBelongToOneRecord() throws IOException {
         FileSchema schema = FileSchema.builder("team")
             .struct("lead", REQUIRED, lead -> lead.primitive("id", PhysicalType.INT32, REQUIRED).primitive("name", LogicalType.string(), REQUIRED))
@@ -231,7 +265,7 @@ class RecordDecoderTest {
         SerdeException e = assertThrows(SerdeException.class, () -> projection(Person.class, schema));
 
         assertEquals("The file has no column [id], which [" + Person.class.getName()
-            + "] requires. Make the property nullable or give it a default value to read files without the column", e.getMessage());
+            + "] requires. Make the property nullable or give it a default value to read files without it", e.getMessage());
     }
 
     @Test
@@ -609,6 +643,30 @@ class RecordDecoderTest {
 
     @Serdeable
     record WithIgnored(String name, @JsonIgnore int secret) {
+    }
+
+    @Serdeable
+    @JsonIgnoreProperties("secret")
+    record Excluding(String name, int secret) {
+    }
+
+    @Serdeable
+    @JsonIncludeProperties("name")
+    record Including(String name, int secret) {
+    }
+
+    @Serdeable
+    static final class Immutable {
+        private final String name;
+
+        Immutable(String name) {
+            this.name = name;
+        }
+
+        @JsonProperty("external_name")
+        public String getName() {
+            return name;
+        }
     }
 
     @Serdeable

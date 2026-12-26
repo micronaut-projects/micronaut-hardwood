@@ -371,7 +371,7 @@ abstract class ParquetDecoder implements Decoder {
                 Argument<?>[] arguments = type.getTypeParameters();
                 Class<?> keyType = arguments.length == 2 ? arguments[0].getType() : Object.class;
                 requireKeys(map, keyType);
-                yield new MapDecoder(this, mapValue(), map, keyType);
+                yield new MapDecoder(this, mapValue(), map, type, keyType);
             }
             default -> throw mismatch("an object");
         };
@@ -934,32 +934,60 @@ abstract class ParquetDecoder implements Decoder {
     /**
      * Reads the entries of a map. Micronaut Serialization converts a key from text.
      */
-    private static final class MapDecoder extends ParquetDecoder {
+    private static final class MapDecoder extends ParquetDecoder implements KeysAwareDecoder {
         private final List<PqMap.Entry> entries;
         private final PqMap map;
         private final MapOf node;
+        private final Argument<?> type;
         private final Class<?> keyType;
         private int index = -1;
+        private boolean unknownKey;
         private boolean valueLeft;
 
-        MapDecoder(ParquetDecoder parent, PqMap map, MapOf node, Class<?> keyType) {
+        MapDecoder(ParquetDecoder parent, PqMap map, MapOf node, Argument<?> type, Class<?> keyType) {
             super(parent.required, parent);
             this.map = map;
             this.entries = map.getEntries();
             this.node = node;
+            this.type = type;
             this.keyType = keyType;
         }
 
         @Override
+        public int decodeKey(Keys keys) throws IOException {
+            if (index < 0) {
+                List<String> names = new ArrayList<>(entries.size());
+                for (PqMap.Entry entry : entries) {
+                    names.add(key(entry));
+                }
+                super.required.check(type, keys, names, parentPath());
+            }
+            if (!moveOn()) {
+                return MATCH_END_OBJECT;
+            }
+            int key = keys.indexOf(key(entry()));
+            unknownKey = key == Keys.UNKNOWN_KEY;
+            return unknownKey ? MATCH_UNKNOWN_NAME : key;
+        }
+
+        @Override
         public @Nullable String decodeKey() throws IOException {
+            if (unknownKey) {
+                unknownKey = false;
+                return key(entry());
+            }
+            return moveOn() ? key(entry()) : null;
+        }
+
+        private boolean moveOn() {
             if (index < entries.size()) {
                 index++;
             }
             valueLeft = index < entries.size();
-            if (!valueLeft) {
-                return null;
-            }
-            PqMap.Entry entry = entry();
+            return valueLeft;
+        }
+
+        private String key(PqMap.Entry entry) throws SerdeException {
             if (!(node.key() instanceof Leaf key) || key.kind() == Kind.UNSUPPORTED || key.kind() == Kind.BINARY && !key.isText()) {
                 throw new SerdeException("The map in the column [" + path() + "] has keys of the type " + node.key().description() + ", which cannot be read");
             }
@@ -1066,7 +1094,7 @@ abstract class ParquetDecoder implements Decoder {
 
         @Override
         ParquetDecoder copy() {
-            MapDecoder copy = new MapDecoder(this, map, node, keyType);
+            MapDecoder copy = new MapDecoder(this, map, node, type, keyType);
             copy.index = index;
             return copy;
         }

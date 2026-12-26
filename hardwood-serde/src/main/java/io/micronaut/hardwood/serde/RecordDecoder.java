@@ -62,7 +62,7 @@ final class RecordDecoder<T> {
         Set<String> names = PropertyNames.of(registry.introspections(), type, deserializer);
         columns = new ColumnNode.Struct(file, names == null ? column -> true : names::contains);
         if (names != null) {
-            required.check(type, names, false, columns, "");
+            required.check(type, names, columns);
         }
         if (columns.unread.isEmpty()) {
             projection = ColumnProjection.all();

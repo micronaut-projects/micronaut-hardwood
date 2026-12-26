@@ -24,6 +24,7 @@ import io.micronaut.core.beans.BeanWriteProperty;
 import io.micronaut.core.beans.exceptions.IntrospectionException;
 import io.micronaut.core.naming.NameUtils;
 import io.micronaut.core.type.Argument;
+import io.micronaut.inject.annotation.AnnotationMetadataHierarchy;
 import io.micronaut.serde.Deserializer;
 import io.micronaut.serde.SerdeIntrospections;
 import io.micronaut.serde.config.DeserializationConfiguration;
@@ -89,7 +90,8 @@ final class PropertyNames {
         }
         Set<String> names = new HashSet<>();
         for (Argument<?> argument : introspection.getConstructorArguments()) {
-            if (!add(names, introspection, argument.getName(), argument.getAnnotationMetadata())) {
+            if (!add(names, introspection, argument.getName(), argument.getAnnotationMetadata())
+                || !add(names, introspection, argument.getName(), metadata(introspection, argument))) {
                 return null;
             }
         }
@@ -107,6 +109,19 @@ final class PropertyNames {
             }
         }
         return names;
+    }
+
+    /**
+     * The annotations of a constructor parameter, which has those of its property too.
+     *
+     * @param introspection The type that has it
+     * @param argument      The parameter
+     * @return The annotations
+     */
+    static AnnotationMetadata metadata(BeanIntrospection<?> introspection, Argument<?> argument) {
+        return introspection.getProperty(argument.getName())
+            .<AnnotationMetadata>map(property -> new AnnotationMetadataHierarchy(property.getAnnotationMetadata(), argument.getAnnotationMetadata()))
+            .orElseGet(argument::getAnnotationMetadata);
     }
 
     /**
