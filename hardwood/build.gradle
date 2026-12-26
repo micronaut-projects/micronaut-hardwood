@@ -1,0 +1,10 @@
+plugins {
+    id 'io.micronaut.build.internal.hardwood-module'
+}
+
+dependencies {
+    api mn.micronaut.inject
+    api libs.managed.hardwood.core
+    // Generated schema definitions are annotated with @GeneratedSource
+    api mnSourcegen.micronaut.sourcegen.annotations
+}

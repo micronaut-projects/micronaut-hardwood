@@ -9,13 +9,18 @@ plugins {
     id 'io.micronaut.build.shared.settings' version '8.2.8'
 }
 
-rootProject.name = 'project-template-parent'
+rootProject.name = 'hardwood-parent'
 
-include 'project-template'
-include 'project-template-bom'
+include 'hardwood'
+include 'hardwood-bom'
+include 'hardwood-processor'
+include 'test-suite'
 
 enableFeaturePreview 'TYPESAFE_PROJECT_ACCESSORS'
 
 micronautBuild {
+    useStandardizedProjectNames = true
     importMicronautCatalog()
+    importMicronautCatalog('micronaut-serde')
+    importMicronautCatalog('micronaut-sourcegen')
 }

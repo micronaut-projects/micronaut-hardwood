@@ -16,29 +16,27 @@
 # a managed version (a version which alias starts with "managed-"
 
 [versions]
-micronaut = "5.2.26"
+micronaut = "5.2.30"
+micronaut-serde = "3.2.6"
+micronaut-sourcegen = "2.2.4"
 # Managed versions appear in the BOM
-# managed-somelib = "1.0"
-# managed-somebom = "1.1"
+managed-hardwood = "1.1.0.Final"
 
 [libraries]
 # Core
 micronaut-core = { module = 'io.micronaut:micronaut-core-bom', version.ref = 'micronaut' }
+micronaut-serde = { module = "io.micronaut.serde:micronaut-serde-bom", version.ref = "micronaut-serde" }
+micronaut-sourcegen = { module = "io.micronaut.sourcegen:micronaut-sourcegen-bom", version.ref = "micronaut-sourcegen" }
 
 #
 # Managed dependencies appear in the BOM
 #
-# managed-somelib = { module = "group:artifact", version.ref = "managed-somelib" }
-
-#
-# Imported BOMs, also appearing in the generated BOM
-#
-# boms-somebom = { module = "com.foo:somebom", version.ref = "managed-somebom" }
-
-# Other libraries used by the project but non managed
-
-# micronaut-bom = { module = "io.micronaut:micronaut-bom", version.ref = "micronaut" }
-# jdoctor = { module = "me.champeau.jdoctor:jdoctor-core", version.ref="jdoctor" }
+# The Hardwood modules are managed one by one rather than by importing dev.hardwood:hardwood-bom, which
+# would also manage the versions of the compression libraries for every other user of them
+managed-hardwood-core = { module = "dev.hardwood:hardwood-core", version.ref = "managed-hardwood" }
+managed-hardwood-avro = { module = "dev.hardwood:hardwood-avro", version.ref = "managed-hardwood" }
+managed-hardwood-aws-auth = { module = "dev.hardwood:hardwood-aws-auth", version.ref = "managed-hardwood" }
+managed-hardwood-s3 = { module = "dev.hardwood:hardwood-s3", version.ref = "managed-hardwood" }
 
 [bundles]
 

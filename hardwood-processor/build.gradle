@@ -1,0 +1,18 @@
+plugins {
+    id 'io.micronaut.build.internal.hardwood-module'
+}
+
+dependencies {
+    compileOnly mn.micronaut.core.processor
+
+    implementation projects.micronautHardwood
+    implementation mnSerde.micronaut.serde.api
+    implementation mnSourcegen.micronaut.sourcegen.generator
+    implementation mnSourcegen.micronaut.sourcegen.generator.java
+
+    testImplementation mn.micronaut.inject.java.test
+    testImplementation mnSerde.micronaut.serde.jackson
+    testImplementation mnSerde.micronaut.serde.processor
+    testImplementation mnTest.micronaut.test.spock
+    testRuntimeOnly mnLogging.logback.classic
+}
