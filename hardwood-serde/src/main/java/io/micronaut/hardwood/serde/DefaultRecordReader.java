@@ -23,6 +23,10 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
+import java.util.Spliterator;
+import java.util.Spliterators;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 /**
  * Reads records from the rows of a file.
@@ -47,6 +51,25 @@ final class DefaultRecordReader<T> implements ParquetRecordReader<T> {
 
     @Override
     public Iterator<T> iterator() {
+        return open();
+    }
+
+    @Override
+    public Spliterator<T> spliterator() {
+        return spliterator(open());
+    }
+
+    @Override
+    public Stream<T> stream() {
+        RecordIterator records = open();
+        return StreamSupport.stream(spliterator(records), false).onClose(records::finish);
+    }
+
+    private static <T> Spliterator<T> spliterator(Iterator<T> records) {
+        return Spliterators.spliteratorUnknownSize(records, Spliterator.ORDERED | Spliterator.NONNULL);
+    }
+
+    private RecordIterator open() {
         requireOpen();
         try {
             return new RecordIterator(file.buildRowReader().projection(decoder.projection()).build());
@@ -73,7 +96,7 @@ final class DefaultRecordReader<T> implements ParquetRecordReader<T> {
     }
 
     /**
-     * Closes the rows after the last one.
+     * Closes the rows after the last one, or when it is told that no more are needed.
      */
     private final class RecordIterator implements Iterator<T> {
         private final RowReader rows;
@@ -93,9 +116,17 @@ final class DefaultRecordReader<T> implements ParquetRecordReader<T> {
                 if (rows.hasNext()) {
                     return true;
                 }
-                finished = true;
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            finish();
+            return false;
+        }
+
+        void finish() {
+            finished = true;
+            try {
                 rows.close();
-                return false;
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }

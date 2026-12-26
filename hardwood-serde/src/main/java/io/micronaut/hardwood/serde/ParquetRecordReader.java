@@ -19,7 +19,6 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.util.Iterator;
 import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 
 /**
  * Reads the records of a Parquet file one by one. It is not thread safe.
@@ -42,14 +41,13 @@ public interface ParquetRecordReader<T> extends Iterable<T>, Closeable {
     Iterator<T> iterator();
 
     /**
-     * Stream the records. Closing the stream does not close the reader.
+     * Stream the records. Closing the stream releases the rows it has not read, but does not close the
+     * reader. This is only needed to read many streams of one reader that do not get to the end.
      *
      * @return The records in the order of the file
      * @throws IllegalStateException if the reader is closed
      */
-    default Stream<T> stream() {
-        return StreamSupport.stream(spliterator(), false);
-    }
+    Stream<T> stream();
 
     @Override
     void close() throws IOException;

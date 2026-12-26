@@ -17,6 +17,7 @@ package io.micronaut.hardwood.serde;
 
 import dev.hardwood.writer.ParquetFileWriter;
 import dev.hardwood.writer.RowWriteResult;
+import dev.hardwood.writer.RowWriter;
 import io.micronaut.core.annotation.Internal;
 
 import java.io.IOException;
@@ -43,9 +44,10 @@ record DefaultRecordWriter<T>(ParquetFileWriter file, RecordEncoder<T> encoder) 
 
     @Override
     public void writeAll(Iterable<? extends T> records) throws IOException {
+        RowWriter rows = file.rowWriter();
         try {
             for (T instance : records) {
-                write(instance);
+                encoder.write(rows, instance);
             }
         } catch (Throwable e) {
             try {

@@ -61,7 +61,7 @@ public interface ParquetRecordWriter<T> extends Closeable {
      * @param records The records
      * @throws IOException              if a record cannot be serialized or the file cannot be written
      * @throws IllegalArgumentException if a column cannot hold a value of a record
-     * @throws IllegalStateException    if the writer is closed or has failed
+     * @throws IllegalStateException    if the writer is closed, or has failed and there is a record to write
      */
     void writeAll(Iterable<? extends T> records) throws IOException;
 
@@ -72,11 +72,11 @@ public interface ParquetRecordWriter<T> extends Closeable {
      * @param records The records
      * @throws IOException              if a record cannot be serialized or the file cannot be written
      * @throws IllegalArgumentException if a column cannot hold a value of a record
-     * @throws IllegalStateException    if the writer is closed or has failed
+     * @throws IllegalStateException    if the writer is closed, or has failed and there is a record to write
      */
     default void writeAll(Stream<? extends T> records) throws IOException {
-        Stream<T> stream = records.map(instance -> instance);
-        Iterable<T> iterable = stream::iterator;
+        // A stream that cannot be used fails when it is iterated, which discards the file
+        Iterable<T> iterable = () -> records.<T>map(instance -> instance).iterator();
         writeAll(iterable);
     }
 

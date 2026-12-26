@@ -58,6 +58,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Spliterator;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -155,6 +156,31 @@ class ParquetMapperTest {
         try (ParquetRecordReader<Item> reader = parquet.reader(InputFile.of(path), Item.class)) {
             assertEquals(ITEMS, list(reader));
         }
+    }
+
+    @Test
+    void aStreamThatWasUsedLeavesNoFile(@TempDir Path directory) throws IOException {
+        Stream<Item> used = ITEMS.stream();
+        assertEquals(3, used.count());
+
+        try (ParquetRecordWriter<Item> writer = parquet.writer(OutputFile.of(directory.resolve("items.parquet")), Item.class)) {
+            writer.write(ITEMS.getFirst());
+            assertThrows(IllegalStateException.class, () -> writer.writeAll(used));
+        }
+
+        assertEquals(List.of(), files(directory));
+    }
+
+    @Test
+    void aClosedWriterTakesNoRecords() throws IOException {
+        ParquetRecordWriter<Item> writer = parquet.writer(OutputFile.inMemory(), Item.class);
+        writer.close();
+        Iterator<Item> records = ITEMS.iterator();
+
+        assertThrows(IllegalStateException.class, () -> writer.writeAll(List.of()));
+        assertThrows(IllegalStateException.class, () -> writer.writeAll(Stream.empty()));
+        assertThrows(IllegalStateException.class, () -> writer.writeAll(() -> records));
+        assertEquals(ITEMS.getFirst(), records.next());
     }
 
     @Test
@@ -295,6 +321,26 @@ class ParquetMapperTest {
         assertThrows(IllegalStateException.class, open::hasNext);
         assertThrows(IllegalStateException.class, open::next);
         assertThrows(IllegalStateException.class, reader::iterator);
+    }
+
+    @Test
+    void aStreamKeepsTheOrderAndClosesItsRows() throws IOException {
+        InMemoryOutputFile file = OutputFile.inMemory();
+        List<Item> items = IntStream.range(0, 5000).mapToObj(i -> new Item(i, "item " + i)).toList();
+        try (ParquetRecordWriter<Item> writer = parquet.writer(file, Item.class)) {
+            writer.writeAll(items);
+        }
+        try (ParquetRecordReader<Item> reader = parquet.reader(InputFile.of(file.buffer()), Item.class)) {
+            Stream<Item> stream = reader.stream();
+            Iterator<Item> records = stream.iterator();
+            assertEquals(items.getFirst(), records.next());
+            stream.close();
+            assertFalse(records.hasNext());
+
+            assertEquals(items, reader.stream().parallel().toList());
+            assertEquals(items.subList(0, 3000), reader.stream().parallel().limit(3000).toList());
+            assertTrue(reader.spliterator().hasCharacteristics(Spliterator.ORDERED));
+        }
     }
 
     @Test
