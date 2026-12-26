@@ -79,6 +79,8 @@ abstract class ParquetDecoder implements Decoder {
         Double.class, DOUBLE_BITS
     );
 
+    private static final String A_BIG_INTEGER = "a BigInteger";
+
     private final RequiredColumns required;
     private final @Nullable ParquetDecoder parent;
     private @Nullable String parentPath;
@@ -287,19 +289,19 @@ abstract class ParquetDecoder implements Decoder {
 
     @Override
     public final BigInteger decodeBigInteger() throws IOException {
-        Leaf leaf = leaf("a BigInteger");
+        Leaf leaf = leaf(A_BIG_INTEGER);
         BigInteger value;
         if (leaf.kind() == Kind.DECIMAL) {
             BigDecimal decimal = (BigDecimal) value();
             try {
                 value = decimal.toBigIntegerExact();
             } catch (ArithmeticException e) {
-                throw outOfRange(decimal, "a BigInteger");
+                throw outOfRange(decimal, A_BIG_INTEGER);
             }
         } else if (leaf.bits() > 0) {
             value = bigIntegerValue(leaf);
         } else {
-            throw mismatch("a BigInteger");
+            throw mismatch(A_BIG_INTEGER);
         }
         next();
         return value;
