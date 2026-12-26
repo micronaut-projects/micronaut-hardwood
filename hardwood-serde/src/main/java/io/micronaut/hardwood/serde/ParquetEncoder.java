@@ -403,6 +403,10 @@ final class ParquetEncoder implements KeysAwareEncoder {
         return record;
     }
 
+    private static IllegalStateException unbalanced() {
+        return new IllegalStateException("Unbalanced structures");
+    }
+
     private void write(Op op, long number, @Nullable Object object) {
         append(op, number, object);
         if (depth == 0) {
@@ -468,7 +472,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
             case LOCAL_DATE_TIME -> struct.setLocalTimestamp(column, (LocalDateTime) object);
             case DECIMAL -> struct.setDecimal(column, (BigDecimal) object);
             case UUID -> struct.setUuid(column, (UUID) object);
-            default -> throw new IllegalStateException("Unbalanced structures");
+            default -> throw unbalanced();
         }
     }
 
@@ -495,7 +499,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
                 case LOCAL_DATE_TIME -> list.addLocalTimestamp((LocalDateTime) object);
                 case DECIMAL -> list.addDecimal((BigDecimal) object);
                 case UUID -> list.addUuid((UUID) object);
-                default -> throw new IllegalStateException("Unbalanced structures");
+                default -> throw unbalanced();
             }
         }
         position++;
@@ -533,7 +537,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
                 case LOCAL_DATE_TIME -> entry.setLocalTimestampValue((LocalDateTime) object);
                 case DECIMAL -> entry.setDecimalValue((BigDecimal) object);
                 case UUID -> entry.setUuidValue((UUID) object);
-                default -> throw new IllegalStateException("Unbalanced structures");
+                default -> throw unbalanced();
             }
         }
         position++;
