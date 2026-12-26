@@ -17,6 +17,7 @@ package io.micronaut.hardwood.serde;
 
 import dev.hardwood.metadata.LogicalType;
 import dev.hardwood.metadata.PhysicalType;
+import dev.hardwood.metadata.RepetitionType;
 import dev.hardwood.schema.SchemaNode;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.util.CollectionUtils;
@@ -224,12 +225,20 @@ sealed interface ColumnNode {
             this.name = group.name();
             this.columns = group.children().stream()
                 .filter(column -> selected.test(column.name()))
-                .map(ColumnNode::of)
+                .map(Struct::column)
                 .toArray(ColumnNode[]::new);
             this.indexes = CollectionUtils.newHashMap(columns.length);
             for (int i = 0; i < columns.length; i++) {
                 indexes.put(columns[i].name(), i);
             }
+        }
+
+        /**
+         * Old writers do not mark a list as such, and repeat the field instead.
+         */
+        private static ColumnNode column(SchemaNode schema) {
+            ColumnNode column = of(schema);
+            return schema.repetitionType() == RepetitionType.REPEATED ? new ListOf(schema.name(), column) : column;
         }
 
         /**
@@ -277,15 +286,19 @@ sealed interface ColumnNode {
         }
 
         /**
-         * Look up the columns for a set of keys.
+         * Whether the columns for a set of keys are known. Every record of a type is written and read with
+         * the same instance.
          *
          * @param keys The keys
-         * @return Whether the keys are not the ones of the previous call
+         * @return Whether they are the ones that were used last
          */
-        boolean bind(Keys keys) {
-            // Every record of a type is written and read with the same instance
-            if (this.keys == keys) {
-                return false;
+        boolean isBound(Keys keys) {
+            return this.keys == keys;
+        }
+
+        private void bind(Keys keys) {
+            if (isBound(keys)) {
+                return;
             }
             keyColumns = Arrays.stream(names(keys)).mapToInt(this::indexOf).toArray();
             columnKeys = new int[columns.length];
@@ -296,7 +309,6 @@ sealed interface ColumnNode {
                 }
             }
             this.keys = keys;
-            return true;
         }
 
         @Override

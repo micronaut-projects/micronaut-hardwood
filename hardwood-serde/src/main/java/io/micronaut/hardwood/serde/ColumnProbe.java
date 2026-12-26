@@ -36,6 +36,9 @@ import java.util.Set;
  * Finds out which columns of a file a deserializer reads, by offering it the names of the columns before
  * the first row is read. Only the deserializer knows, because names, aliases and properties that take any
  * name all have a say in it.
+ *
+ * <p>The deserializer runs without a record until it has seen every name. That can call the constructor of
+ * a bean that is filled through its setters, but not one that takes the values.</p>
  */
 @Internal
 final class ColumnProbe extends DelegatingDecoder implements KeysAwareDecoder {

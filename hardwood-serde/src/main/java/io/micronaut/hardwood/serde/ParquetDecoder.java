@@ -62,6 +62,8 @@ import java.util.UUID;
 @Internal
 abstract class ParquetDecoder implements Decoder {
 
+    private static final Map<Class<?>, Integer> KEY_BITS = Map.of(Byte.class, Byte.SIZE, Short.class, Short.SIZE, Integer.class, Integer.SIZE, Long.class, Long.SIZE);
+
     private final RequiredColumns required;
 
     private ParquetDecoder(RequiredColumns required) {
@@ -316,11 +318,25 @@ abstract class ParquetDecoder implements Decoder {
         requireValue("an object");
         ParquetDecoder decoder = switch (column()) {
             case Struct struct -> new StructDecoder(this, structValue(), struct, type);
-            case MapOf map -> new MapDecoder(this, mapValue(), map);
+            case MapOf map -> {
+                requireKeys(map, type);
+                yield new MapDecoder(this, mapValue(), map);
+            }
             default -> throw mismatch("an object");
         };
         next();
         return decoder;
+    }
+
+    /**
+     * Micronaut Serialization converts the keys from text, which works for the keys that happen to fit.
+     */
+    private void requireKeys(MapOf map, Argument<?> type) throws SerdeException {
+        Argument<?>[] arguments = type.getTypeParameters();
+        if (arguments.length == 2 && map.key() instanceof Leaf key && key.bits() > KEY_BITS.getOrDefault(arguments[0].getType(), Integer.MAX_VALUE)) {
+            throw new SerdeException("Cannot read keys of the type " + arguments[0].getType().getSimpleName() + " from the map in the column ["
+                + path() + "], which has keys of the type " + key.description());
+        }
     }
 
     @Override
@@ -476,7 +492,7 @@ abstract class ParquetDecoder implements Decoder {
 
         @Override
         public int decodeKey(Keys keys) throws IOException {
-            if (node.bind(keys)) {
+            if (!node.isBound(keys)) {
                 super.required.check(type, keys, node, parent.path());
             }
             if (++index >= size) {
