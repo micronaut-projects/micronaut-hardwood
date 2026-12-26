@@ -1,0 +1,14 @@
+Generated schemas and the api:hardwood.serde.ParquetMapper[] work in a GraalVM native image without configuration.
+
+Files that are not compressed or use `GZIP` can be read and written. The other codecs are not available, even with their library on the class path: Hardwood looks for the library by reflection and then reports that it is missing. This has two consequences:
+
+* Files are not compressed unless you set a codec, because the default is only `ZSTD` if its library is found:
++
+[configuration]
+----
+micronaut:
+  hardwood:
+    writer:
+      compression: GZIP
+----
+* A file that another application compressed with `ZSTD` or `SNAPPY` cannot be read.
