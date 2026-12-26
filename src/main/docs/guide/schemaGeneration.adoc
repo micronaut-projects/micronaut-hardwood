@@ -1,4 +1,4 @@
-For each type annotated with ann:hardwood.annotation.ParquetSchema[] the processor generates a class named after the type with the suffix `ParquetSchema`. For a nested type such as `Outer.Inner` it is `Outer_InnerParquetSchema`.
+For each type annotated with ann:hardwood.annotation.ParquetSchema[] the processor generates a class named after the type with the suffix `ParquetSchema`. For a nested type such as `Outer.Inner` it is `Outer$InnerParquetSchema`.
 
 The annotation's value is the name of the schema. It defaults to the simple name of the type with a lower case first letter.
 

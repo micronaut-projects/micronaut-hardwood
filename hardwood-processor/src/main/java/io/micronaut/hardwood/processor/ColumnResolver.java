@@ -201,7 +201,7 @@ final class ColumnResolver {
     }
 
     private ColumnType keyType(ClassElement type) {
-        boolean supported = !type.isArray() && (type.isEnum() || KEY_TYPES.contains(type.getName()));
+        boolean supported = !type.isArray() && (SerdeShape.isEnum(type) || KEY_TYPES.contains(type.getName()));
         ColumnType leaf = supported ? leaf(type) : null;
         if (leaf == null) {
             throw failure("is a map with keys of type [" + type.getName() + "[]".repeat(type.getArrayDimensions()) + "]. Supported are strings, enums, integers, UUID and LocalDate");
@@ -210,7 +210,7 @@ final class ColumnResolver {
     }
 
     private @Nullable ColumnType leaf(ClassElement type) {
-        if (type.isEnum()) {
+        if (SerdeShape.isEnum(type)) {
             requireSupported(SerdeShape.unsupported(type));
             return new Logical(LogicalType.enumType());
         }

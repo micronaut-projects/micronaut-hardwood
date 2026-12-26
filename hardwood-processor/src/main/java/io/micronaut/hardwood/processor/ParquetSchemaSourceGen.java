@@ -75,16 +75,14 @@ final class ParquetSchemaSourceGen {
     }
 
     /**
-     * The name of the class generated for a type.
+     * The name of the class generated for a type. That of a nested type keeps the {@code $} of its binary
+     * name, so that {@code Outer.Inner} and a type {@code Outer_Inner} do not get the same one.
      *
      * @param element The type
      * @return The qualified class name
      */
     static String generatedClassName(ClassElement element) {
-        String packageName = element.getPackageName();
-        String prefix = packageName.isEmpty() ? "" : packageName + ".";
-        String localName = element.getName().substring(prefix.length());
-        return prefix + localName.replace('.', '_').replace('$', '_') + CLASS_SUFFIX;
+        return element.getName() + CLASS_SUFFIX;
     }
 
     /**
