@@ -334,6 +334,25 @@ record Inner($naming("home_city") String homeCity, String zipCode) {
     }
 
     @Unroll
+    void "the properties that a type from another module excludes have no column: #type"() {
+        when: "a type that serialization does not visit in this compilation"
+        FileSchema schema = schemaOf('Holder', """
+@ParquetSchema
+record Holder(io.micronaut.hardwood.processor.CompiledTypes.$type inner) {
+}
+""")
+
+        then:
+        schema.rootNode.children().first().children()*.name() == columns
+
+        where:
+        type                   | columns
+        'IncludedExplicitName' | ['city']
+        'IgnoredExplicitName'  | ['city']
+        'IncludedJavaName'     | ['home_city']
+    }
+
+    @Unroll
     void "#component fails the compilation"() {
         when:
         schemaOf('Holder', """
