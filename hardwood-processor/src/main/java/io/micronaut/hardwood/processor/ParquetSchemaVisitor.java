@@ -68,6 +68,9 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
         if (element.isPrivate()) {
             throw failure(element, "the type is private");
         }
+        if (!element.getDeclaredGenericPlaceholders().isEmpty()) {
+            throw failure(element, "the type is generic, so its columns depend on the type arguments. Declare a ParquetSchemaDefinition bean for each type that is written");
+        }
         VisitorContext.Language language = context.getLanguage();
         SourceGenerator generator = SourceGenerators.findByLanguage(language).orElseThrow(() -> failure(element,
             "no Micronaut SourceGen generator for " + language

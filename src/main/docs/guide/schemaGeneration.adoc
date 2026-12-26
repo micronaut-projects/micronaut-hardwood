@@ -6,4 +6,4 @@ The generated class implements api:hardwood.ParquetSchemaDefinition[] and is a b
 
 snippet::io.micronaut.hardwood.docs.PersonSchemaTest[tags="inject", indent=0]
 
-To supply the schema of a type you cannot annotate, declare a bean that implements api:hardwood.ParquetSchemaDefinition[] yourself.
+To supply the schema of a type you cannot annotate, declare a bean that implements api:hardwood.ParquetSchemaDefinition[] yourself. This is also the way for a generic type, whose columns depend on its type arguments: declare one bean for `Box<String>` and another for `Box<Long>`.

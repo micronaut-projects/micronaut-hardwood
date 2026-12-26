@@ -385,17 +385,21 @@ record Empty() {
         'Map<Address, String> value'   | 'property [value] is a map with keys of type [test.Address]'
     }
 
-    void "a type with an open type variable fails the compilation"() {
+    @Unroll
+    void "a generic type fails the compilation: #type"() {
         when:
-        schemaOf('Holder', '''
+        schemaOf('Holder', """
 @ParquetSchema
-record Holder<T>(T value) {
+$type {
 }
-''')
+""")
 
         then:
         def e = thrown(RuntimeException)
-        e.message.contains("property [value] has type [java.lang.Object], which has no Parquet column type")
+        e.message.contains("Cannot generate the Parquet schema of [test.Holder]: the type is generic, so its columns depend on the type arguments. Declare a ParquetSchemaDefinition bean for each type that is written")
+
+        where:
+        type << ['record Holder<T>(T value)', 'record Holder<T extends Number>(int count)']
     }
 
     void "a finite nesting of a generic type is not recursive"() {
