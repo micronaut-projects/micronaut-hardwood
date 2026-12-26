@@ -86,6 +86,40 @@ record Holder(@ParquetField(fieldId = 1) long id) {
     }
 
     @Unroll
+    void "a column with the path of a nested one cannot have an encoding: #outer, #inner"() {
+        when:
+        definitionOf("""
+@ParquetSchema
+record Holder(@JsonProperty("home.id") $outer long flat, Home home) {
+}
+
+record Home($inner long id) {
+}
+""")
+
+        then:
+        RuntimeException e = thrown()
+        e.message.contains('Cannot generate the Parquet schema of [test.Holder]: there are two columns with the path [home.id], so neither can have an encoding or a Bloom filter')
+
+        where:
+        outer                              | inner
+        '@ParquetField(bloomFilter = true)' | ''
+        ''                                 | '@ParquetField(encoding = ColumnEncoding.PLAIN)'
+    }
+
+    void "a column with the path of a nested one can be stored in the default way"() {
+        expect:
+        definitionOf('''
+@ParquetSchema
+record Holder(@JsonProperty("home.id") long flat, Home home) {
+}
+
+record Home(long id) {
+}
+''') != null
+    }
+
+    @Unroll
     void "#component does not compile"() {
         when:
         definitionOf("""

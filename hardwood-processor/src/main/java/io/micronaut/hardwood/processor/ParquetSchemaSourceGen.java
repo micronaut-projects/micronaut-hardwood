@@ -32,6 +32,7 @@ import io.micronaut.hardwood.processor.ColumnType.Slot;
 import io.micronaut.hardwood.processor.ColumnType.Struct;
 import io.micronaut.hardwood.processor.ColumnType.VectorOf;
 import io.micronaut.inject.ast.ClassElement;
+import io.micronaut.inject.processing.ProcessingException;
 import io.micronaut.sourcegen.model.AnnotationDef;
 import io.micronaut.sourcegen.model.ClassDef;
 import io.micronaut.sourcegen.model.ClassTypeDef;
@@ -50,6 +51,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -134,8 +136,7 @@ final class ParquetSchemaSourceGen {
                 .returns(FileSchema.class)
                 .build((self, parameters) -> type.getStaticField(schemaField).returning()))
             .addMethod(createSchema);
-        Map<String, Storage> storage = new LinkedHashMap<>();
-        columns.forEach(column -> collectStorage(column.name(), column.slot(), storage));
+        Map<String, Storage> storage = storage(element, columns);
         if (!storage.isEmpty()) {
             definition.addMethod(MethodDef.builder("configure")
                 .addModifiers(Modifier.PUBLIC)
@@ -150,11 +151,26 @@ final class ParquetSchemaSourceGen {
     /**
      * Find the leaves that are not stored in the default way.
      *
-     * @param path    The path that Hardwood knows the column by, with the groups that the format adds
-     * @param slot    The value of the column
-     * @param storage Receives how the leaves are stored by their path
+     * @param element The type
+     * @param columns The columns
+     * @return How the leaves are stored, by the paths that Hardwood knows them by
      */
-    private static void collectStorage(String path, Slot slot, Map<String, Storage> storage) {
+    private static Map<String, Storage> storage(ClassElement element, List<Column> columns) {
+        Map<String, Storage> storage = new LinkedHashMap<>();
+        columns.forEach(column -> collectStorage(column.name(), column.slot(), (path, setting) -> {
+            // A name can have a dot, which makes it look like the path of a nested column
+            Storage other = storage.putIfAbsent(path, setting);
+            if (other != null && !(other.isDefault() && setting.isDefault())) {
+                throw new ProcessingException(element, "Cannot generate the Parquet schema of [" + element.getName()
+                    + "]: there are two columns with the path [" + path + "], so neither can have an encoding or a Bloom filter");
+            }
+        }));
+        storage.values().removeIf(Storage::isDefault);
+        return storage;
+    }
+
+    private static void collectStorage(String path, Slot slot, BiConsumer<String, Storage> storage) {
+        storage.accept(path, slot.storage());
         switch (slot.type()) {
             case Struct struct -> struct.columns().forEach(column -> collectStorage(path + "." + column.name(), column.slot(), storage));
             case ListOf list -> collectStorage(path + ELEMENT_PATH, list.element(), storage);
@@ -163,14 +179,9 @@ final class ParquetSchemaSourceGen {
                 collectStorage(path + ".key_value.key", map.key(), storage);
                 collectStorage(path + ".key_value.value", map.value(), storage);
             }
-            case Physical ignored -> collectStorage(path, slot.storage(), storage);
-            case Logical ignored -> collectStorage(path, slot.storage(), storage);
-        }
-    }
-
-    private static void collectStorage(String path, Storage leaf, Map<String, Storage> storage) {
-        if (leaf.encoding() != null || leaf.hasBloomFilter()) {
-            storage.put(path, leaf);
+            default -> {
+                // a leaf has nothing below it
+            }
         }
     }
 

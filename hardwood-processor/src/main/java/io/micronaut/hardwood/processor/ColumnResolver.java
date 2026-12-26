@@ -237,7 +237,7 @@ final class ColumnResolver {
             return storage;
         }
         // The component of an array has taken it over
-        if (!type.isArray() && !storage.equals(Storage.DEFAULT)) {
+        if (!type.isArray() && !storage.isDefault()) {
             throw failure("sets an encoding or a Bloom filter, which only a column with a single value has");
         }
         return Storage.DEFAULT;

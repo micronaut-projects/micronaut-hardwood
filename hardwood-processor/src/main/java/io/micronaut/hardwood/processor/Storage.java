@@ -52,6 +52,13 @@ record Storage(@Nullable ColumnEncoding encoding, @Nullable Boolean bloomFilter)
     }
 
     /**
+     * @return Whether nothing is set that a writer has to know
+     */
+    boolean isDefault() {
+        return encoding == null && !hasBloomFilter();
+    }
+
+    /**
      * @return Whether the column has a Bloom filter
      */
     boolean hasBloomFilter() {
