@@ -100,18 +100,14 @@ final class ColumnResolver {
         Set<String> names = new HashSet<>();
         // Resolved again rather than taken from the element's cached list, which can be older than the
         // names Micronaut Serialization's own visitor adds to the properties
-        List<PropertyElement> properties = type.getBeanProperties(PropertyElementQuery.of(type));
-        // With a naming strategy, the serialization processor names every property when it visits the type
-        boolean visited = type.isPresent(SerdeConfig.class, SerdeConfig.NAMING)
-            && properties.stream().allMatch(property -> property.isPresent(SerdeConfig.class, SerdeConfig.PROPERTY));
-        for (PropertyElement property : properties) {
+        for (PropertyElement property : type.getBeanProperties(PropertyElementQuery.of(type))) {
             ClassElement propertyType = property.getReadType().orElseGet(property::getGenericType);
             if (!SerdeShape.isWritten(property, propertyType)) {
                 continue;
             }
             path.addLast(property.getName());
             String translatedName = translatedName(type, property);
-            if (SerdeShape.isSelected(type, property, visited)) {
+            if (SerdeShape.isSelected(type, property)) {
                 String name = property.stringValue(SerdeConfig.class, SerdeConfig.PROPERTY).orElse(translatedName);
                 if (!names.add(name)) {
                     throw failure("has the column name [" + name + "], which another property has too");
