@@ -1,0 +1,22 @@
+plugins {
+    id 'java'
+    id 'io.micronaut.build.internal.hardwood-base'
+    alias(libs.plugins.jmh)
+}
+
+dependencies {
+    jmhAnnotationProcessor libs.jmh.generator.annprocess
+    jmhAnnotationProcessor mn.micronaut.inject.java
+    jmhAnnotationProcessor mnSerde.micronaut.serde.processor
+    jmhAnnotationProcessor projects.micronautHardwoodProcessor
+
+    jmh projects.micronautHardwoodSerde
+    jmh mnSerde.micronaut.serde.support
+    jmh libs.jmh.core
+    jmh mnLogging.logback.classic
+}
+
+jmh {
+    duplicateClassesStrategy = DuplicatesStrategy.EXCLUDE
+    jvmArgs = ['--enable-native-access=ALL-UNNAMED']
+}
