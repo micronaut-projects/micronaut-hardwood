@@ -280,9 +280,20 @@ class ParquetMapperTest {
     void aSchemaWithoutATypeArgumentIsUsedForThoseThatItIncludes(@TempDir Path directory) throws IOException {
         assertEquals("any", writeOne(directory.resolve("any.parquet"), (Argument) Argument.of(AnyCounter.class, Long.class), new AnyCounter<>(1)));
         assertEquals("raw", writeOne(directory.resolve("raw.parquet"), (Argument) Argument.of(RawCounter.class, Long.class), new RawCounter<>(1)));
-        assertEquals("numbers", writeOne(directory.resolve("numbers.parquet"), (Argument) Argument.of(NumberCounter.class, Long.class), new NumberCounter<>(1)));
-        assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(NumberCounter.class, String.class)));
+        assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(NumberCounter.class, Long.class)));
         assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(ObjectCounter.class, String.class)));
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void aWildcardIsNotTheSameAsItsBound(@TempDir Path directory) throws IOException {
+        Argument<?>[] number = {Argument.of(Number.class)};
+        Argument<?> extendsNumber = Argument.ofWildcard(Number.class, "T", null, null, number, null);
+        Argument<?> superNumber = Argument.ofWildcard(Number.class, "T", null, null, null, number);
+
+        assertEquals("number", writeOne(directory.resolve("number.parquet"), (Argument) Argument.of(NumberCounter.class, Number.class), new NumberCounter<>(1)));
+        assertEquals("numbers", writeOne(directory.resolve("numbers.parquet"), (Argument) Argument.of(NumberCounter.class, extendsNumber), new NumberCounter<>(1)));
+        assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(NumberCounter.class, superNumber)));
     }
 
     private <T> String writeOne(Path path, Argument<T> type, T value) throws IOException {
@@ -495,6 +506,11 @@ class ParquetMapperTest {
         @Singleton
         ParquetSchemaDefinition<NumberCounter<? extends Number>> numbers() {
             return definition(NumberCounter.class, counter("numbers"));
+        }
+
+        @Singleton
+        ParquetSchemaDefinition<NumberCounter<Number>> exactlyNumber() {
+            return definition(NumberCounter.class, counter("number"));
         }
 
         @Singleton
