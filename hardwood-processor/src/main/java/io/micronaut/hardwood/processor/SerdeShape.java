@@ -23,6 +23,7 @@ import io.micronaut.inject.ast.ElementQuery;
 import io.micronaut.inject.ast.PropertyElement;
 import io.micronaut.inject.ast.PropertyElementQuery;
 import io.micronaut.serde.FormatConfiguration;
+import io.micronaut.serde.annotation.Serdeable;
 import io.micronaut.serde.config.annotation.SerdeConfig;
 import io.micronaut.serde.util.SerdePropertyAccess;
 import org.jspecify.annotations.Nullable;
@@ -82,12 +83,11 @@ final class SerdeShape {
      *
      * @param type     The type that has the property
      * @param property The property
-     * @param visited  Whether the serialization processor has named and marked the properties of the type.
-     *                 The names of a strategy look the same as explicit ones from then on
      * @return True if the type does not exclude it
      */
-    static boolean isSelected(ClassElement type, PropertyElement property, boolean visited) {
-        if (visited) {
+    static boolean isSelected(ClassElement type, PropertyElement property) {
+        if (isVisited(type)) {
+            // The names of a strategy look the same as explicit ones from then on
             return true;
         }
         String name = property.stringValue(SerdeConfig.class, SerdeConfig.PROPERTY).orElseGet(property::getName);
@@ -97,6 +97,15 @@ final class SerdeShape {
         }
         List<String> included = List.of(type.stringValues(SerdeConfig.SerIncluded.class));
         return included.isEmpty() || included.contains(name);
+    }
+
+    /**
+     * Whether the serialization processor has named and marked the properties of a type. It records whether
+     * it can generate a serializer right after that, also for a type that it otherwise skips.
+     */
+    private static boolean isVisited(ClassElement type) {
+        return type.isPresent(SerdeConfig.class, SerdeConfig.SOURCEGEN_SHAPE)
+            && (type.hasStereotype(Serdeable.Serializable.class) || type.hasStereotype(Serdeable.Deserializable.class));
     }
 
     /**
