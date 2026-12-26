@@ -27,6 +27,7 @@ public record Order(@ParquetField(encoding = ColumnEncoding.DELTA_BINARY_PACKED)
                     @Nullable Address address,
                     List<Line> lines,
                     Map<String, Integer> stock,
+                    @ParquetField(dimensions = 3) List<Float> embedding,
                     @Nullable Double rating) {
 
     public enum Status {

@@ -36,9 +36,9 @@ class NativeRoundTripTest {
     private static final List<Order> ORDERS = List.of(
         new Order(1, UUID.fromString("7f1c2b1e-0d55-4f0e-8a53-0a0f4a8f4b11"), Order.Status.PAID, new BigDecimal("12.50"),
             LocalDate.of(2026, 1, 5), Instant.parse("2026-01-05T10:15:30Z"), new Order.Address("Main Street", "London"),
-            List.of(new Order.Line("tea", 2), new Order.Line("milk", 1)), Map.of("tea", 10, "milk", 0), 4.5),
+            List.of(new Order.Line("tea", 2), new Order.Line("milk", 1)), Map.of("tea", 10, "milk", 0), List.of(0.5f, -1f, 2f), 4.5),
         new Order(2, UUID.fromString("0c2b9d5e-55a1-4d5e-9b0a-2f5a3b9d7c22"), Order.Status.OPEN, new BigDecimal("0.00"),
-            LocalDate.EPOCH, Instant.EPOCH, null, List.of(), Map.of(), null));
+            LocalDate.EPOCH, Instant.EPOCH, null, List.of(), Map.of(), List.of(0f, 0f, 0f), null));
 
     @Inject
     ParquetMapper parquet;
