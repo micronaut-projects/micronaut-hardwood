@@ -394,7 +394,7 @@ All Micronaut repos have 2 dependency upgrade checking mechanism:
    Micronaut modules keep their own group, and so do GitHub Actions.
 
    The rules live in `.github/renovate-global.json`, only in this template and never synced. The synced
-   `.github/renovate.json` only extends it (`local>micronaut-projects/micronaut-project-template//.github/renovate-global`),
+   `.github/renovate.json` only extends it (`local>micronaut-projects/micronaut-hardwood//.github/renovate-global`),
    and Renovate reads the template's `master` on every run, so a merged change reaches every repository at its next
    Renovate run. A repository that needs more keeps the `extends` line, adds its own settings after it, and keeps a
    `.github/renovate.json.lock` beside the file so the sync leaves it alone. Its `packageRules` come after the shared
@@ -423,7 +423,7 @@ Renovate and our workflow will keep sending PRs. You should also create an issue
 
 #### Files sync
 
-We have a [template repo](https://github.com/micronaut-projects/micronaut-project-template) that we use as the single
+We have a [template repo](https://github.com/micronaut-projects/micronaut-hardwood) that we use as the single
 source of truth for certain files. It is used as a template to create new repos, and changes to certain files in the
 template repo will get propagated automatically to every repository listed in `.github/files-sync.json`, the only list
 of the repositories, files and removals. Every night the Cliponaut app compares each repository's default branch with
@@ -534,7 +534,7 @@ The release workflow runs a vulnerability audit before publishing. Vulnerability
 release-candidate tags such as `v1.2.3-M1` and `v1.2.3-RC1`, but they remain blocking for GA releases.
 
 Once you publish the GitHub release, the
-[Release GitHub Action workflow](https://github.com/micronaut-projects/micronaut-project-template/blob/master/.github/workflows/release.yml)
+[Release GitHub Action workflow](https://github.com/micronaut-projects/micronaut-hardwood/blob/master/.github/workflows/release.yml)
 will kick off, performing the following steps:
 
 * Pre-release: sets the `projectVersion` property in `gradle.properties` to the release version, and commit and pushes
