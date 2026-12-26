@@ -1,0 +1,226 @@
+/*
+ * Copyright 2017-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.hardwood.serde;
+
+import com.fasterxml.jackson.annotation.JsonValue;
+import dev.hardwood.metadata.LogicalType;
+import dev.hardwood.metadata.PhysicalType;
+import dev.hardwood.metadata.RepetitionType;
+import dev.hardwood.schema.FileSchema;
+import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.core.type.Argument;
+import io.micronaut.hardwood.annotation.ParquetField;
+import io.micronaut.hardwood.annotation.ParquetSchema;
+import io.micronaut.serde.Encoder;
+import io.micronaut.serde.ObjectMapper;
+import io.micronaut.serde.SerdeRegistry;
+import io.micronaut.serde.Serializer;
+import io.micronaut.serde.annotation.Serdeable;
+import io.micronaut.serde.exceptions.SerdeException;
+import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class RecordEncoderFailureTest {
+
+    private static final RepetitionType REQUIRED = RepetitionType.REQUIRED;
+
+    @Test
+    void theSettingSelectsTheSerializer() throws IOException {
+        assertNotEquals(serializer(true), serializer(false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aColumnThatTheSchemaDoesNotHave(boolean runtimeSerializers) {
+        FileSchema schema = FileSchema.builder("trip")
+            .primitive("id", PhysicalType.INT64, REQUIRED)
+            .list("stops", REQUIRED, e -> e.struct(REQUIRED, s -> s.primitive("city", LogicalType.string(), REQUIRED)))
+            .build();
+
+        assertFails("The Parquet schema [trip] has no column [stops.arrival]", runtimeSerializers, schema);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aColumnOfAnotherType(boolean runtimeSerializers) {
+        FileSchema schema = FileSchema.builder("trip")
+            .primitive("id", PhysicalType.INT64, REQUIRED)
+            .list("stops", REQUIRED, e -> e.struct(REQUIRED, s -> s
+                .primitive("city", LogicalType.string(), REQUIRED)
+                .primitive("arrival", LogicalType.string(), REQUIRED)))
+            .build();
+
+        assertFails("Cannot write a date to the column [stops.arrival] of the type TEXT", runtimeSerializers, schema);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aGroupInsteadOfAList(boolean runtimeSerializers) {
+        FileSchema schema = FileSchema.builder("trip")
+            .primitive("id", PhysicalType.INT64, REQUIRED)
+            .struct("stops", REQUIRED, s -> s.primitive("city", LogicalType.string(), REQUIRED))
+            .build();
+
+        assertFails("Cannot write an array to the column [stops] of the type group", runtimeSerializers, schema);
+    }
+
+    @Test
+    void aColumnOfATypeThatCannotBeWritten() {
+        FileSchema schema = FileSchema.builder("trip").primitive("id", LogicalType.interval(), REQUIRED).build();
+
+        assertFails("Cannot write a long to the column [id] of the type INTERVAL", false, schema);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aMissingRequiredValue(boolean runtimeSerializers) {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () ->
+            encode(runtimeSerializers, Trip.class, null, new Trip(1, List.of(new Stop(null, LocalDate.EPOCH)))));
+
+        assertTrue(e.getMessage().contains("stops.list.element.city"), e.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aMapWithoutAKey(boolean runtimeSerializers) {
+        Map<String, @Nullable Integer> scores = new LinkedHashMap<>();
+        scores.put("a", null);
+        scores.put(null, null);
+        SerdeException e = assertThrows(SerdeException.class, () -> encode(runtimeSerializers, Game.class, null, new Game(scores)));
+
+        assertEquals("The map in the column [scores] has an entry without a key, which Parquet requires", e.getMessage());
+    }
+
+    @Test
+    void aDecimalThatDoesNotFit() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () ->
+            encode(false, Price.class, null, new Price(new BigDecimal("1.234"))));
+
+        assertTrue(e.getMessage().contains("amount"), e.getMessage());
+    }
+
+    @Test
+    void aRecordThatIsNotAnObject() {
+        FileSchema schema = FileSchema.builder("code").primitive("value", LogicalType.string(), REQUIRED).build();
+        SerdeException e = assertThrows(SerdeException.class, () -> encode(false, Code.class, schema, new Code("a")));
+
+        assertEquals("Cannot write text as a record of a Parquet file. A record has to be an object", e.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void theSerializerOfTheApplicationApplies(boolean runtimeSerializers) throws IOException {
+        Map<String, Object> settings = settings(runtimeSerializers, "test.date-serializer", true);
+        try (ApplicationContext context = ApplicationContext.run(settings)) {
+            Trip trip = new Trip(1, List.of(new Stop("Rome", LocalDate.EPOCH)));
+            FileSchema schema = FileSchema.builder("trip")
+                .primitive("id", PhysicalType.INT64, REQUIRED)
+                .list("stops", REQUIRED, e -> e.struct(REQUIRED, s -> s
+                    .primitive("city", LogicalType.string(), REQUIRED)
+                    .primitive("arrival", LogicalType.string(), REQUIRED)))
+                .build();
+
+            assertEquals(
+                ParquetFixture.byHand(schema, List.of(trip), (row, value) -> row
+                    .setLong("id", 1)
+                    .setList("stops", list -> list.addStruct(stop -> stop.setString("city", "Rome").setString("arrival", "day 0")))),
+                ParquetFixture.encode(context, Trip.class, schema, List.of(trip)));
+        }
+    }
+
+    @Test
+    void theRegistryIsNotSharedWithOtherFormats() throws IOException {
+        try (ApplicationContext context = ApplicationContext.run()) {
+            ParquetFixture.encode(context, Trip.class, List.of(new Trip(1, List.of(new Stop("Rome", LocalDate.EPOCH)))));
+
+            assertEquals(1, context.getBeansOfType(SerdeRegistry.class).size());
+            assertEquals("\"1970-01-01\"", context.getBean(ObjectMapper.class).writeValueAsString(LocalDate.EPOCH));
+        }
+    }
+
+    private static void assertFails(String message, boolean runtimeSerializers, FileSchema schema) {
+        SerdeException e = assertThrows(SerdeException.class, () ->
+            encode(runtimeSerializers, Trip.class, schema, new Trip(1, List.of(new Stop("Rome", LocalDate.EPOCH)))));
+
+        assertEquals(message, e.getMessage());
+    }
+
+    private static <T> void encode(boolean runtimeSerializers, Class<T> type, @Nullable FileSchema schema, T instance) throws IOException {
+        try (ApplicationContext context = ApplicationContext.run(settings(runtimeSerializers, "test", true))) {
+            ParquetFixture.encode(context, type, schema == null ? ParquetFixture.schema(context, type) : schema, List.of(instance));
+        }
+    }
+
+    private static Class<?> serializer(boolean runtimeSerializers) throws IOException {
+        Argument<Trip> type = Argument.of(Trip.class);
+        try (ApplicationContext context = ApplicationContext.run(settings(runtimeSerializers, "test", true));
+             Serializer.EncoderContext encoderContext = ParquetFixture.registry(context).newEncoderContext(null)) {
+            return encoderContext.findSerializer(type).createSpecific(encoderContext, type).getClass();
+        }
+    }
+
+    private static Map<String, Object> settings(boolean runtimeSerializers, String name, Object value) {
+        return Map.of("micronaut.serde.serialization.disable-generated-serializer", runtimeSerializers, name, value);
+    }
+
+    @Serdeable
+    @ParquetSchema
+    record Trip(long id, List<Stop> stops) {
+    }
+
+    @Serdeable
+    record Stop(String city, LocalDate arrival) {
+    }
+
+    @Serdeable
+    @ParquetSchema
+    record Price(@ParquetField(precision = 4, scale = 2) BigDecimal amount) {
+    }
+
+    @Serdeable
+    @ParquetSchema
+    record Game(Map<String, @Nullable Integer> scores) {
+    }
+
+    @Serdeable
+    record Code(@JsonValue String value) {
+    }
+
+    @Singleton
+    @Requires(property = "test.date-serializer")
+    static class DaySerializer implements Serializer<LocalDate> {
+        @Override
+        public void serialize(Encoder encoder, EncoderContext context, Argument<? extends LocalDate> type, LocalDate value) throws IOException {
+            encoder.encodeString("day " + value.toEpochDay());
+        }
+    }
+}
