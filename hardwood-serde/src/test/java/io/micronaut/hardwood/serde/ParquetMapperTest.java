@@ -272,7 +272,8 @@ class ParquetMapperTest {
         // This one names the type parameter after the type and not T
         assertEquals("text", writeOne(directory.resolve("named.parquet"), (Argument) Argument.of(Box.class, Argument.STRING), new Box<>("a")));
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), other));
-        assertTrue(e.getMessage().startsWith("There is no Parquet schema for [" + Box.class.getCanonicalName() + "<java.lang.Integer>]"), e.getMessage());
+        assertEquals("There is no Parquet schema for [" + Box.class.getCanonicalName() + "<java.lang.Integer>]. Declare a bean of the type ParquetSchemaDefinition<Box<Integer>>",
+            e.getMessage());
     }
 
     @Test
@@ -284,6 +285,13 @@ class ParquetMapperTest {
         assertEquals("bounded", writeOne(directory.resolve("bounded.parquet"), (Argument) Argument.of(BoundedCounter.class, Long.class), new BoundedCounter<>(1)));
         assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(ObjectCounter.class, String.class)));
         assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(VariableCounter.class, String.class)));
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void aTypeVariableWithABoundIsNotTheSameAsItsBound(@TempDir Path directory) throws IOException {
+        assertEquals("exact", writeOne(directory.resolve("exact.parquet"), (Argument) Argument.of(VariableCounter.class, Number.class), new VariableCounter<>(1)));
+        assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(VariableCounter.class, Long.class)));
     }
 
     @Test
@@ -530,14 +538,18 @@ class ParquetMapperTest {
         }
 
         @Singleton
-        @SuppressWarnings("rawtypes")
-        ParquetSchemaDefinition<BoundedCounter> bounded() {
+        ParquetSchemaDefinition<NumberCounter<? extends Number>> numbers() {
+            return definition(NumberCounter.class, counter("numbers"));
+        }
+
+        @Singleton
+        ParquetSchemaDefinition<BoundedCounter<?>> bounded() {
             return definition(BoundedCounter.class, counter("bounded"));
         }
 
         @Singleton
-        ParquetSchemaDefinition<NumberCounter<? extends Number>> numbers() {
-            return definition(NumberCounter.class, counter("numbers"));
+        ParquetSchemaDefinition<VariableCounter<Number>> exactlyNumberVariable() {
+            return definition(VariableCounter.class, counter("exact"));
         }
 
         @Singleton

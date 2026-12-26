@@ -1,8 +1,17 @@
 package io.micronaut.hardwood.docs
 
+import dev.hardwood.writer.WriterConfig
+import io.micronaut.hardwood.ParquetSchemaDefinition
+import io.micronaut.test.extensions.spock.annotation.MicronautTest
+import jakarta.inject.Inject
 import spock.lang.Specification
 
+@MicronautTest(startApplication = false)
 class NamesAndFieldsTest extends Specification {
+
+    // Groovy does not know the generated class yet when it resolves the types in this one
+    @Inject
+    ParquetSchemaDefinition<Invoice> invoiceSchema
 
     void "names columns as Micronaut Serialization does"() {
         expect:
@@ -33,5 +42,10 @@ class NamesAndFieldsTest extends Specification {
               }
             }
             '''.stripIndent().strip()
+    }
+
+    void "the Bloom filter is in the configuration of the writer"() {
+        expect:
+        invoiceSchema.configure(WriterConfig.builder()).build().bloomFilters().keySet() == ['id'] as Set
     }
 }
