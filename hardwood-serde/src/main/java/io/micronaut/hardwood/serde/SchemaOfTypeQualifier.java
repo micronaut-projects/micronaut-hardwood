@@ -24,7 +24,6 @@ import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.BeanType;
 
 import java.util.List;
-import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -48,7 +47,7 @@ record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchem
         }
         List<B> sameType = sameClass.stream().filter(candidate -> isDescribed(candidate, described -> isSame(described, type))).toList();
         return sameType.isEmpty()
-            ? sameClass.stream().filter(candidate -> isDescribed(candidate, described -> includes(described, type)))
+            ? sameClass.stream().filter(candidate -> isDescribed(candidate, described -> isForAnyArguments(described, type)))
             : sameType.stream();
     }
 
@@ -58,28 +57,32 @@ record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchem
     }
 
     /**
-     * Compares by position, because {@link Argument#equalsType(Argument)} also compares the names of the
-     * type parameters, which an argument that is created by hand does not have.
+     * {@link Argument#equalsType(Argument)} does not do, because it also compares the names of the type
+     * parameters, which an argument that is created by hand does not have, and ignores wildcards.
      */
-    private static boolean isSame(Argument<?> described, Argument<?> requested) {
-        return described.getType() == requested.getType() && allParameters(described, requested, SchemaOfTypeQualifier::isSame);
+    private static boolean isSame(Argument<?> first, Argument<?> second) {
+        if (first instanceof WildcardArgument<?> wildcard && second instanceof WildcardArgument<?> other) {
+            return areSame(wildcard.getUpperBounds(), other.getUpperBounds()) && areSame(wildcard.getLowerBounds(), other.getLowerBounds());
+        }
+        return !(first instanceof WildcardArgument<?>) && !(second instanceof WildcardArgument<?>)
+            && first.getType() == second.getType()
+            && areSame(List.of(first.getTypeParameters()), List.of(second.getTypeParameters()));
     }
 
-    private static boolean includes(Argument<?> described, Argument<?> requested) {
-        return described.getTypeParameters().length == 0
-            || allParameters(described, requested, (parameter, argument) -> isOpen(parameter)
-                ? parameter.getType().isAssignableFrom(argument.getType())
-                : isSame(parameter, argument));
+    private static boolean areSame(List<Argument<?>> first, List<Argument<?>> second) {
+        return first.size() == second.size() && IntStream.range(0, first.size()).allMatch(i -> isSame(first.get(i), second.get(i)));
     }
 
-    private static boolean allParameters(Argument<?> described, Argument<?> requested, BiPredicate<Argument<?>, Argument<?>> condition) {
+    /**
+     * Whether a type is declared without type arguments. The compiler gives it the type parameters of its
+     * class then, with the types that they are bounded by.
+     */
+    private static boolean isForAnyArguments(Argument<?> described, Argument<?> requested) {
         Argument<?>[] parameters = described.getTypeParameters();
         Argument<?>[] arguments = requested.getTypeParameters();
-        return parameters.length == arguments.length
-            && IntStream.range(0, parameters.length).allMatch(i -> condition.test(parameters[i], arguments[i]));
-    }
-
-    private static boolean isOpen(Argument<?> parameter) {
-        return parameter.isTypeVariable() && !(parameter instanceof WildcardArgument<?> wildcard && wildcard.hasLowerBound());
+        return parameters.length == 0 || parameters.length == arguments.length
+            && IntStream.range(0, parameters.length).allMatch(i -> parameters[i] instanceof WildcardArgument<?> wildcard
+                ? !wildcard.hasLowerBound() && wildcard.getUpperBounds().stream().allMatch(bound -> bound.getType() == Object.class)
+                : parameters[i].isTypeVariable() && parameters[i].getType().isAssignableFrom(arguments[i].getType()));
     }
 }
