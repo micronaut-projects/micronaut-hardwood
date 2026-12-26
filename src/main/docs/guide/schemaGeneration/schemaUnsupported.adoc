@@ -1,0 +1,8 @@
+Some annotations make Micronaut Serialization write something other than one value per property. The generated schema would not describe the output, so these fail the compilation:
+
+* `@JsonUnwrapped`, `@JsonRootName`, `@JsonValue` and `@JsonAnyGetter`
+* `@JsonTypeInfo` with `@JsonSubTypes`, on the type or on a supertype
+* `@JsonManagedReference`, `@JsonBackReference` and `@JsonIdentityInfo`
+* `@JsonFilter`, and `@JsonIgnoreProperties` or `@JsonIncludeProperties` with names on a property. On a type they are supported.
+* A custom serializer, or serialization as another type, set with `@Serdeable.Serializable`
+* `@JsonFormat`, except on a date or time. The format applies to text; the column is the same with or without it.

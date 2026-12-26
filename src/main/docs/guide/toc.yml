@@ -6,5 +6,6 @@ schemaGeneration:
   title: Schema Generation
   schemaTypes: Column Types
   schemaNames: Column Names
+  schemaUnsupported: Unsupported Annotations
 repository: Repository
 releaseHistory: Release History
