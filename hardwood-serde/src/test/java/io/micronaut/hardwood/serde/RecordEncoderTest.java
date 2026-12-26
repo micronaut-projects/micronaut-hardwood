@@ -20,15 +20,20 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonValue;
 import dev.hardwood.metadata.LogicalType.TimeUnit;
+import dev.hardwood.InMemoryOutputFile;
+import dev.hardwood.OutputFile;
 import dev.hardwood.schema.FileSchema;
+import dev.hardwood.writer.ParquetFileWriter;
 import dev.hardwood.writer.ListBuilder;
 import dev.hardwood.writer.StructBuilder;
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.core.type.Argument;
 import io.micronaut.hardwood.annotation.ParquetField;
 import io.micronaut.hardwood.annotation.ParquetSchema;
 import io.micronaut.serde.ObjectMapper;
 import io.micronaut.serde.annotation.Serdeable;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -213,6 +218,29 @@ class RecordEncoderTest {
             .setDate("formatted", dateTime.toLocalDate()));
     }
 
+    @Test
+    void theCallerCanReuseAnArray() throws IOException {
+        byte[] shared = {1};
+        Binaries record = new Binaries(shared, List.of(shared));
+        InMemoryOutputFile file = OutputFile.inMemory();
+        FileSchema schema;
+        try (ApplicationContext context = ApplicationContext.run()) {
+            schema = ParquetFixture.schema(context, Binaries.class);
+            try (ParquetFileWriter writer = ParquetFileWriter.create(file, schema);
+                 RecordEncoder<Binaries> encoder = new RecordEncoder<>(ParquetFixture.registry(context), schema, Argument.of(Binaries.class))) {
+                encoder.write(writer.rowWriter(), record);
+                shared[0] = 2;
+                encoder.write(writer.rowWriter(), record);
+            }
+        }
+
+        assertEquals(
+            ParquetFixture.byHand(schema, List.of((byte) 1, (byte) 2), (row, value) -> row
+                .setBinary("data", new byte[] {value})
+                .setList("list", list -> list.addBinary(new byte[] {value}))),
+            file.buffer());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void theSettingsForJsonDoNotChangeTheFile(boolean runtimeSerializers) throws IOException {
@@ -342,6 +370,11 @@ class RecordEncoderTest {
                 Map<String, LocalTime> times, Map<String, LocalDateTime> dateTimes, Map<String, Instant> instants,
                 Map<String, @ParquetField(precision = 10, scale = 2) BigDecimal> decimals, Map<String, UUID> uuids,
                 Map<String, Address> structs, Map<String, List<Integer>> lists, Map<String, Map<String, Integer>> maps) {
+    }
+
+    @Serdeable
+    @ParquetSchema
+    record Binaries(byte[] data, List<byte[]> list) {
     }
 
     @Serdeable

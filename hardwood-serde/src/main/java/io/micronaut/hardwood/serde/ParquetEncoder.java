@@ -280,8 +280,8 @@ final class ParquetEncoder implements KeysAwareEncoder {
     @Override
     public void encodeBinary(byte[] value) throws IOException {
         require(Kind.BINARY, "binary data");
-        // Not copied. Hardwood does not copy it either, and reads it when it writes the row group.
-        write(Op.BINARY, 0, value);
+        // Hardwood keeps the array until it writes the row group, long after the record is written
+        write(Op.BINARY, 0, value.clone());
     }
 
     @Override

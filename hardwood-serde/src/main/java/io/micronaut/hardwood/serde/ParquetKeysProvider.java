@@ -23,19 +23,11 @@ import java.util.List;
 
 /**
  * Makes the names in a set of {@link Keys} available to the encoder, which needs them once to find the
- * column of each key.
- *
- * @since 1.0.0
+ * column of each key. It is not registered as a service, because it would then hold the names of every
+ * type of an application and not only of those that are written to Parquet.
  */
 @Internal
-public final class ParquetKeysProvider implements KeysProvider {
-
-    /**
-     * Default constructor.
-     */
-    public ParquetKeysProvider() {
-        // Loaded as a service
-    }
+final class ParquetKeysProvider implements KeysProvider {
 
     @Override
     public Class<?> keysType() {
