@@ -41,14 +41,18 @@ record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchem
 
     @Override
     public <B extends BeanType<ParquetSchemaDefinition>> Stream<B> reduce(Class<ParquetSchemaDefinition> beanType, Stream<B> candidates) {
-        List<B> sameClass = candidates.filter(candidate -> isDescribed(candidate, described -> described.getType() == type.getType())).toList();
-        if (type.getTypeParameters().length == 0) {
-            return sameClass.stream();
+        List<B> sameClass = matching(candidates.toList(), described -> described.getType() == type.getType());
+        List<B> sameType = matching(sameClass, described -> isSame(described, type));
+        if (!sameType.isEmpty()) {
+            return sameType.stream();
         }
-        List<B> sameType = sameClass.stream().filter(candidate -> isDescribed(candidate, described -> isSame(described, type))).toList();
-        return sameType.isEmpty()
-            ? sameClass.stream().filter(candidate -> isDescribed(candidate, SchemaOfTypeQualifier::isForAnyArguments))
-            : sameType.stream();
+        List<B> forAnyArguments = matching(sameClass, SchemaOfTypeQualifier::isForAnyArguments);
+        // Without type arguments any schema of the class will do, if there is only one
+        return forAnyArguments.isEmpty() && type.getTypeParameters().length == 0 ? sameClass.stream() : forAnyArguments.stream();
+    }
+
+    private static <B extends BeanType<ParquetSchemaDefinition>> List<B> matching(List<B> candidates, Predicate<Argument<?>> described) {
+        return candidates.stream().filter(candidate -> isDescribed(candidate, described)).toList();
     }
 
     private static boolean isDescribed(BeanType<ParquetSchemaDefinition> candidate, Predicate<Argument<?>> described) {

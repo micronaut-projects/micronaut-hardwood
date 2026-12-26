@@ -282,6 +282,8 @@ class ParquetMapperTest {
     @SuppressWarnings({"unchecked", "rawtypes"})
     void aSchemaWithoutATypeArgumentIsUsedForThoseThatItIncludes(@TempDir Path directory) throws IOException {
         assertEquals("any", writeOne(directory.resolve("any.parquet"), (Argument) Argument.of(AnyCounter.class, Long.class), new AnyCounter<>(1)));
+        assertEquals("text", writeOne(directory.resolve("anyText.parquet"), (Argument) Argument.of(AnyCounter.class, String.class), new AnyCounter<>(1)));
+        assertEquals("any", writeOne(directory.resolve("anyRaw.parquet"), (Argument) Argument.of(AnyCounter.class), new AnyCounter<>(1)));
         assertEquals("raw", writeOne(directory.resolve("raw.parquet"), (Argument) Argument.of(RawCounter.class), new RawCounter<>(1)));
         assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(RawCounter.class, Long.class)));
         assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(NumberCounter.class, Long.class)));
@@ -552,6 +554,11 @@ class ParquetMapperTest {
         @Singleton
         ParquetSchemaDefinition<Box<Long>> number() {
             return definition(Box.class, FileSchema.builder("number").primitive("value", PhysicalType.INT64, RepetitionType.REQUIRED).build());
+        }
+
+        @Singleton
+        ParquetSchemaDefinition<AnyCounter<String>> anyText() {
+            return definition(AnyCounter.class, counter("text"));
         }
 
         @Singleton
