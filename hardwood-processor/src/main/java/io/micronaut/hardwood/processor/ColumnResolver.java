@@ -56,6 +56,13 @@ import java.util.stream.Collectors;
 @Internal
 final class ColumnResolver {
 
+    private static final String LOCAL_DATE = "java.time.LocalDate";
+    private static final String LOCAL_TIME = "java.time.LocalTime";
+    private static final String LOCAL_DATE_TIME = "java.time.LocalDateTime";
+    private static final String INSTANT = "java.time.Instant";
+    private static final String OFFSET_DATE_TIME = "java.time.OffsetDateTime";
+    private static final String ZONED_DATE_TIME = "java.time.ZonedDateTime";
+
     private static final Set<String> KEY_TYPES = Set.of(
         "java.lang.String",
         "java.lang.Byte",
@@ -63,16 +70,16 @@ final class ColumnResolver {
         "java.lang.Integer",
         "java.lang.Long",
         "java.util.UUID",
-        "java.time.LocalDate"
+        LOCAL_DATE
     );
 
     private static final Set<String> TEMPORAL_TYPES = Set.of(
-        "java.time.LocalDate",
-        "java.time.LocalTime",
-        "java.time.LocalDateTime",
-        "java.time.Instant",
-        "java.time.OffsetDateTime",
-        "java.time.ZonedDateTime"
+        LOCAL_DATE,
+        LOCAL_TIME,
+        LOCAL_DATE_TIME,
+        INSTANT,
+        OFFSET_DATE_TIME,
+        ZONED_DATE_TIME
     );
 
     private static final String BIG_DECIMAL = "java.math.BigDecimal";
@@ -85,11 +92,11 @@ final class ColumnResolver {
     );
 
     private static final Set<String> UNIT_TYPES = Set.of(
-        "java.time.LocalTime",
-        "java.time.LocalDateTime",
-        "java.time.Instant",
-        "java.time.OffsetDateTime",
-        "java.time.ZonedDateTime"
+        LOCAL_TIME,
+        LOCAL_DATE_TIME,
+        INSTANT,
+        OFFSET_DATE_TIME,
+        ZONED_DATE_TIME
     );
 
     private static final Set<PhysicalType> VECTOR_ELEMENTS = EnumSet.of(
@@ -154,7 +161,7 @@ final class ColumnResolver {
             path.removeLast();
         }
         if (columns.isEmpty()) {
-            throw failure("has type [" + type.getName() + "], which has no properties to write");
+            throw typeFailure(type, ", which has no properties to write");
         }
         return columns;
     }
@@ -252,7 +259,7 @@ final class ColumnResolver {
             ));
         }
         if (type.isPrimitive() || isPlatformType(type) || type.isAssignable(Iterable.class) || JSON_NODES.stream().anyMatch(type::isAssignable)) {
-            throw failure("has type [" + type.getName() + "], which has no Parquet column type");
+            throw typeFailure(type, ", which has no Parquet column type");
         }
         return nested(type, () -> new Struct(columns(type)));
     }
@@ -307,7 +314,7 @@ final class ColumnResolver {
     private ColumnType decimal(ClassElement type, FieldOptions options) {
         Integer precision = options.precision();
         if (precision == null) {
-            throw failure("has type [" + type.getName() + "] without a precision. Set it with @ParquetField(precision = ...)");
+            throw typeFailure(type, " without a precision. Set it with @ParquetField(precision = ...)");
         }
         int scale = options.scale() == null ? 0 : options.scale();
         if (precision <= 0 || scale < 0 || scale > precision) {
@@ -336,10 +343,10 @@ final class ColumnResolver {
             case "char", "java.lang.Character", "java.lang.String", "java.lang.CharSequence" -> new Logical(LogicalType.string());
             case BIG_DECIMAL, BIG_INTEGER -> decimal(type, options);
             case "java.util.UUID" -> new Logical(LogicalType.uuid());
-            case "java.time.LocalDate" -> new Logical(LogicalType.date());
-            case "java.time.LocalTime" -> new Logical(LogicalType.time(false, unit));
-            case "java.time.LocalDateTime" -> new Logical(LogicalType.timestamp(false, unit));
-            case "java.time.Instant", "java.time.OffsetDateTime", "java.time.ZonedDateTime" ->
+            case LOCAL_DATE -> new Logical(LogicalType.date());
+            case LOCAL_TIME -> new Logical(LogicalType.time(false, unit));
+            case LOCAL_DATE_TIME -> new Logical(LogicalType.timestamp(false, unit));
+            case INSTANT, OFFSET_DATE_TIME, ZONED_DATE_TIME ->
                 new Logical(LogicalType.timestamp(true, unit));
             default -> null;
         };
@@ -383,13 +390,17 @@ final class ColumnResolver {
     private ClassElement typeArgument(ClassElement type, Class<?> declaringType, String name) {
         ClassElement argument = type.getTypeArguments(declaringType).get(name);
         if (argument == null) {
-            throw failure("has type [" + type.getName() + "] without type arguments");
+            throw typeFailure(type, " without type arguments");
         }
         return argument;
     }
 
     private static boolean isPlatformType(ClassElement type) {
         return type.getName().startsWith("java.") || type.getName().startsWith("javax.") || type.getName().startsWith("kotlin.");
+    }
+
+    private ProcessingException typeFailure(ClassElement type, String problem) {
+        return failure("has type [" + type.getName() + "]" + problem);
     }
 
     private ProcessingException failure(String reason) {
