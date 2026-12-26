@@ -26,6 +26,7 @@ import io.micronaut.inject.visitor.TypeElementVisitor;
 import io.micronaut.inject.visitor.VisitorContext;
 import io.micronaut.sourcegen.generator.SourceGenerator;
 import io.micronaut.sourcegen.generator.SourceGenerators;
+import io.micronaut.sourcegen.model.ClassDef;
 
 import java.util.HashSet;
 import java.util.Objects;
@@ -65,11 +66,11 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
             return;
         }
         if (element.isPrivate()) {
-            throw new ProcessingException(element, "Cannot generate the Parquet schema of [" + element.getName() + "]: the type is private");
+            throw failure(element, "the type is private");
         }
         VisitorContext.Language language = context.getLanguage();
-        SourceGenerator generator = SourceGenerators.findByLanguage(language).orElseThrow(() -> new ProcessingException(element,
-            "Cannot generate the Parquet schema of [" + element.getName() + "]: no Micronaut SourceGen generator for " + language
+        SourceGenerator generator = SourceGenerators.findByLanguage(language).orElseThrow(() -> failure(element,
+            "no Micronaut SourceGen generator for " + language
                 + " is on the processor classpath" + (language == VisitorContext.Language.KOTLIN
                 ? ". Add io.micronaut.sourcegen:micronaut-sourcegen-generator-kotlin to the ksp configuration" : "")));
         String schemaName = element.stringValue(ParquetSchema.class)
@@ -79,7 +80,13 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
         // generator cannot write a lambda whose expression body returns a value to a void method
         ParquetSchemaSourceGen sourceGen = new ParquetSchemaSourceGen(language == VisitorContext.Language.KOTLIN);
         try {
-            generator.write(sourceGen.generate(element, schemaName, new ColumnResolver(element).resolve()), context, element);
+            ClassDef definition = sourceGen.generate(element, schemaName, new ColumnResolver(element).resolve());
+            // The generator leaves the class out without an error if the compiler does not accept a source
+            if (language == VisitorContext.Language.GROOVY
+                && context.visitGeneratedSourceFile(definition.getPackageName(), definition.getSimpleName(), element).isEmpty()) {
+                throw failure(element, "Groovy needs Micronaut 5.3 or later to compile generated classes");
+            }
+            generator.write(definition, context, element);
         } catch (ProcessingException e) {
             throw e;
         } catch (Exception e) {
@@ -88,6 +95,10 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
                 throw postponed;
             });
         }
+    }
+
+    private static ProcessingException failure(ClassElement element, String reason) {
+        return new ProcessingException(element, "Cannot generate the Parquet schema of [" + element.getName() + "]: " + reason);
     }
 
     private static String defaultSchemaName(ClassElement element) {

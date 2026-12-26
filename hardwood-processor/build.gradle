@@ -5,13 +5,15 @@ plugins {
 dependencies {
     compileOnly mn.micronaut.core.processor
 
-    implementation projects.micronautHardwood
-    implementation mnSerde.micronaut.serde.api
+    // Groovy runs the processor on the class path that it compiles with, which only has the api dependencies
+    api projects.micronautHardwood
+    api mnSerde.micronaut.serde.api
     // Resolves the annotations that rename and ignore properties, so users do not have to add it
-    implementation mnSerde.micronaut.serde.processor
-    implementation mnSourcegen.micronaut.sourcegen.generator
-    implementation mnSourcegen.micronaut.sourcegen.generator.java
+    api mnSerde.micronaut.serde.processor
+    api mnSourcegen.micronaut.sourcegen.generator
+    api mnSourcegen.micronaut.sourcegen.generator.java
 
+    testImplementation mn.micronaut.inject.groovy.test
     testImplementation mn.micronaut.inject.java.test
     testImplementation mn.micronaut.inject.kotlin
     testImplementation mn.micronaut.inject.kotlin.test

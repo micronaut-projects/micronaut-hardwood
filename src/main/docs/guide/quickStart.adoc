@@ -12,6 +12,14 @@ ksp("io.micronaut.hardwood:micronaut-hardwood-processor")
 ksp("io.micronaut.sourcegen:micronaut-sourcegen-generator-kotlin")
 ----
 
+Groovy runs the processor from the class path that it compiles with, so it belongs in the `compileOnly` configuration, next to `micronaut-inject-groovy`. It needs Micronaut 5.3 or later, which compiles the generated class together with your own:
+
+[source,groovy]
+----
+compileOnly("io.micronaut:micronaut-inject-groovy")
+compileOnly("io.micronaut.hardwood:micronaut-hardwood-processor")
+----
+
 Annotate a type with ann:hardwood.annotation.ParquetSchema[], and with ann:serde.annotation.Serdeable[] so that it can be read and written:
 
 snippet::io.micronaut.hardwood.docs.Person[]

@@ -9,7 +9,7 @@ Micronaut Hardwood reads and writes [Apache Parquet](https://parquet.apache.org)
 - `hardwood-serde/` is `micronaut-hardwood-serde`: `ParquetEncoder` and `ParquetDecoder` are the Micronaut Serialization encoder and decoder for Hardwood's rows, and `ParquetSerdeRegistry` has the serializers they are used with. `ParquetMapper` is the public API on top of them. The registry is not a bean, so other formats are not affected.
 - `benchmarks/` compares the encoder and decoder with rows written and read by hand: `./gradlew :micronaut-benchmarks:jmh`.
 - `hardwood-bom/` is the BOM. It manages the `dev.hardwood` artifacts but not the compression libraries Hardwood uses, because other modules use those too.
-- `test-suite/` compiles the guide's examples in a normal build. The guide includes its sources as snippets.
+- `test-suite/`, `test-suite-kotlin/` and `test-suite-groovy/` compile the guide's examples in a normal build. The guide includes their sources as snippets, one tab for each language, so an example needs all three. Only the Groovy suite uses Micronaut 5.3, because older versions do not compile generated sources in a Groovy build.
 - `buildSrc/src/main/groovy/io.micronaut.build.internal.hardwood-*.gradle` holds the convention plugins.
 - `.agents/skills/` is shared agent guidance synced from micronaut-project-template.
 

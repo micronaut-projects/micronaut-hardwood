@@ -1,0 +1,26 @@
+plugins {
+    id 'groovy'
+    id 'java-library'
+    id 'io.micronaut.build.internal.hardwood-base'
+}
+
+// The module works with older versions of Micronaut, except for Groovy
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == 'io.micronaut') {
+            useVersion(libs.versions.micronaut.groovy.get())
+        }
+    }
+}
+
+dependencies {
+    // Groovy finds the processors on the class path that it compiles with
+    testCompileOnly mn.micronaut.inject.groovy
+    testCompileOnly projects.micronautHardwoodProcessor
+
+    testImplementation projects.micronautHardwoodSerde
+    testImplementation mn.jackson.annotations
+    testImplementation mnTest.micronaut.test.spock
+    testRuntimeOnly mnTest.junit.platform.launcher
+    testRuntimeOnly mnLogging.logback.classic
+}

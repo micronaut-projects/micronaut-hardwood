@@ -97,8 +97,9 @@ record RequiredColumns(SerdeIntrospections introspections) {
     }
 
     /**
-     * Check the columns for the constructor of a type. A property that is set in another way keeps the
-     * value that the constructor gave it, so it can be missing.
+     * Check the columns for the constructor of a type. A property that is set in another way has a value
+     * already, so it can be missing. Micronaut Serialization keeps that value, but sets a primitive to
+     * zero if it has not generated a deserializer, as for Kotlin.
      *
      * @param type    The type
      * @param names   The names that its deserializer looks for
