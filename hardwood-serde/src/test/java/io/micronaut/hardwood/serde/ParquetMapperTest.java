@@ -274,13 +274,16 @@ class ParquetMapperTest {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), other));
         assertEquals("There is no Parquet schema for [" + Box.class.getCanonicalName() + "<java.lang.Integer>]. Declare a bean of the type ParquetSchemaDefinition<Box<Integer>>",
             e.getMessage());
+        e = assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Unknown.class));
+        assertEquals("There is no Parquet schema for [" + Unknown.class.getCanonicalName() + "]. Declare a bean of the type ParquetSchemaDefinition<Unknown>", e.getMessage());
     }
 
     @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
     void aSchemaWithoutATypeArgumentIsUsedForThoseThatItIncludes(@TempDir Path directory) throws IOException {
         assertEquals("any", writeOne(directory.resolve("any.parquet"), (Argument) Argument.of(AnyCounter.class, Long.class), new AnyCounter<>(1)));
-        assertEquals("raw", writeOne(directory.resolve("raw.parquet"), (Argument) Argument.of(RawCounter.class, Long.class), new RawCounter<>(1)));
+        assertEquals("raw", writeOne(directory.resolve("raw.parquet"), (Argument) Argument.of(RawCounter.class), new RawCounter<>(1)));
+        assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(RawCounter.class, Long.class)));
         assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(NumberCounter.class, Long.class)));
         assertEquals("bounded", writeOne(directory.resolve("bounded.parquet"), (Argument) Argument.of(BoundedCounter.class, Long.class), new BoundedCounter<>(1)));
         assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(ObjectCounter.class, String.class)));
@@ -292,6 +295,7 @@ class ParquetMapperTest {
     void aTypeVariableWithABoundIsNotTheSameAsItsBound(@TempDir Path directory) throws IOException {
         assertEquals("exact", writeOne(directory.resolve("exact.parquet"), (Argument) Argument.of(VariableCounter.class, Number.class), new VariableCounter<>(1)));
         assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(VariableCounter.class, Long.class)));
+        assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(Pair.class, String.class, Long.class)));
     }
 
     @Test
@@ -473,6 +477,14 @@ class ParquetMapperTest {
     }
 
     @Serdeable
+    record Unknown<T>(T value) {
+    }
+
+    @Serdeable
+    record Pair<A, B>(int count) {
+    }
+
+    @Serdeable
     record AnyCounter<T>(int count) {
     }
 
@@ -509,6 +521,22 @@ class ParquetMapperTest {
         @Override
         public FileSchema schema() {
             return GenericSchemas.counter("variable");
+        }
+    }
+
+    @Singleton
+    @Requires(property = "spec.name", value = "ParquetMapperTest")
+    static class PairSchema<T> implements ParquetSchemaDefinition<Pair<T, T>> {
+
+        @Override
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        public Class<Pair<T, T>> type() {
+            return (Class) Pair.class;
+        }
+
+        @Override
+        public FileSchema schema() {
+            return GenericSchemas.counter("pair");
         }
     }
 
