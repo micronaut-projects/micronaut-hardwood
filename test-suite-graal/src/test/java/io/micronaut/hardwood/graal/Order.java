@@ -9,12 +9,14 @@ import org.jspecify.annotations.Nullable;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 /**
- * Has a column of every kind, with nothing registered for reflection by hand.
+ * Has columns of most kinds, with nothing registered for reflection by hand.
  */
 @Serdeable
 @ParquetSchema
@@ -23,7 +25,10 @@ public record Order(@ParquetField(encoding = ColumnEncoding.DELTA_BINARY_PACKED)
                     Status status,
                     @ParquetField(precision = 10, scale = 2) BigDecimal total,
                     LocalDate day,
+                    LocalTime time,
+                    LocalDateTime delivery,
                     Instant placed,
+                    boolean gift,
                     @Nullable Address address,
                     List<Line> lines,
                     Map<String, Integer> stock,
