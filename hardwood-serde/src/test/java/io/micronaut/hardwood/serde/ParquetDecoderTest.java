@@ -216,6 +216,13 @@ class ParquetDecoderTest {
                 next(skipped);
                 skipped.skipValue();
                 skipped.finishStructure(true);
+                assertFalse(skipped.hasNextArrayValue());
+                assertTrue(column.equals("list") || skipped.decodeKey() == null);
+                skipped.close();
+
+                Decoder untouched = open(rows, column);
+                untouched.finishStructure(true);
+                untouched.close();
             }
         }
     }

@@ -150,6 +150,11 @@ abstract class ParquetDecoder implements Decoder {
     abstract boolean hasUnread();
 
     /**
+     * Move past all elements or fields.
+     */
+    abstract void skipUnread();
+
+    /**
      * @return A decoder with the current value, which it keeps when this one or the row moves on
      */
     abstract ParquetDecoder copy();
@@ -371,7 +376,8 @@ abstract class ParquetDecoder implements Decoder {
             case Struct struct -> structDecoder(struct, type);
             case MapOf map -> {
                 Argument<?>[] arguments = type.getTypeParameters();
-                Class<?> keyType = arguments.length == 2 ? arguments[0].getType() : Object.class;
+                // The type parameters of an object that is read from a map have another meaning
+                Class<?> keyType = arguments.length == 2 && Map.class.isAssignableFrom(type.getType()) ? arguments[0].getType() : Object.class;
                 requireKeys(map, keyType);
                 yield new MapDecoder(this, mapValue(), map, type, keyType);
             }
@@ -489,8 +495,9 @@ abstract class ParquetDecoder implements Decoder {
 
     @Override
     public final void finishStructure(boolean consumeLeftElements) {
-        // Nothing has to move past the values that are left
-        if (!consumeLeftElements && hasUnread()) {
+        if (consumeLeftElements) {
+            skipUnread();
+        } else if (hasUnread()) {
             throw new IllegalStateException("Not all elements of the column [" + parentPath() + "] have been read");
         }
     }
@@ -667,12 +674,18 @@ abstract class ParquetDecoder implements Decoder {
         }
 
         @Override
+        void skipUnread() {
+            index = size;
+            valueLeft = false;
+            unknownKey = false;
+        }
+
+        @Override
         ParquetDecoder copy() {
             StructDecoder copy;
             if (struct instanceof RowReader) {
-                @Nullable Object[] values = new Object[size];
-                values[index] = CapturedDecoder.capture(struct, column(), index);
-                copy = new CapturedDecoder(this, struct, node, type, values);
+                @Nullable Object[] value = {CapturedDecoder.capture(struct, column(), index)};
+                copy = new CapturedDecoder(this, struct, node, type, value, index);
             } else {
                 // Hardwood keeps the row of a nested value
                 copy = new StructDecoder(this, struct, node, type);
@@ -687,10 +700,20 @@ abstract class ParquetDecoder implements Decoder {
      */
     private static final class CapturedDecoder extends StructDecoder {
         private final @Nullable Object[] values;
+        private final int first;
 
-        CapturedDecoder(ParquetDecoder parent, StructAccessor row, Struct node, Argument<?> type, @Nullable Object[] values) {
+        /**
+         * @param parent The decoder that the values are from
+         * @param row    The row
+         * @param node   The columns of the row
+         * @param type   The type the row is read as
+         * @param values The values of all columns, or of one
+         * @param first  The index of the column with the first value
+         */
+        CapturedDecoder(ParquetDecoder parent, StructAccessor row, Struct node, Argument<?> type, @Nullable Object[] values, int first) {
             super(parent, row, node, type);
             this.values = values;
+            this.first = first;
         }
 
         /**
@@ -737,12 +760,12 @@ abstract class ParquetDecoder implements Decoder {
 
         @Override
         boolean isNull() {
-            return values[super.index] == null;
+            return values[super.index - first] == null;
         }
 
         @Override
         Object value() {
-            return Objects.requireNonNull(values[super.index]);
+            return Objects.requireNonNull(values[super.index - first]);
         }
 
         @Override
@@ -797,7 +820,7 @@ abstract class ParquetDecoder implements Decoder {
 
         @Override
         ParquetDecoder copy() {
-            CapturedDecoder copy = new CapturedDecoder(this, super.struct, super.node, super.type, values);
+            CapturedDecoder copy = new CapturedDecoder(this, super.struct, super.node, super.type, values, first);
             ((StructDecoder) copy).index = super.index;
             return copy;
         }
@@ -923,6 +946,11 @@ abstract class ParquetDecoder implements Decoder {
         @Override
         boolean hasUnread() {
             return index < size;
+        }
+
+        @Override
+        void skipUnread() {
+            index = size;
         }
 
         @Override
@@ -1095,6 +1123,13 @@ abstract class ParquetDecoder implements Decoder {
         }
 
         @Override
+        void skipUnread() {
+            index = entries.size();
+            valueLeft = false;
+            unknownKey = false;
+        }
+
+        @Override
         ParquetDecoder copy() {
             MapDecoder copy = new MapDecoder(this, map, node, type, keyType);
             copy.index = index;
@@ -1195,7 +1230,7 @@ abstract class ParquetDecoder implements Decoder {
 
         @Override
         ParquetDecoder structDecoder(Struct struct, Argument<?> type) {
-            return values == null ? super.structDecoder(struct, type) : new CapturedDecoder(this, row, struct, type, values);
+            return values == null ? super.structDecoder(struct, type) : new CapturedDecoder(this, row, struct, type, values, 0);
         }
 
         @Override
@@ -1206,6 +1241,11 @@ abstract class ParquetDecoder implements Decoder {
         @Override
         boolean hasUnread() {
             return false;
+        }
+
+        @Override
+        void skipUnread() {
+            // The record is not an element of anything
         }
 
         @Override

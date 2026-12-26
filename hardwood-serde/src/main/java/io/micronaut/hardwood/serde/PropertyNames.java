@@ -82,9 +82,9 @@ final class PropertyNames {
             return null;
         }
         if (!isOfSerialization(deserializer, introspection) || introspection.hasBuilder() && !introspection.getBeanType().isRecord()
-            || hasOtherNames(introspection.getAnnotationMetadata())
+            || hasOtherNames(introspection.getAnnotationMetadata()) || hasOtherNames(type.getAnnotationMetadata())
             || type.getAnnotationMetadata().isAnnotationPresent(SerdeConfig.SerIgnored.class)
-            || List.of(introspection.stringValues(SerdeConfig.class, SerdeConfig.FEATURES_WITH)).contains(ANY_CASE)
+            || isAnyCase(introspection.getAnnotationMetadata()) || isAnyCase(type.getAnnotationMetadata())
             || introspection.getConstructor().getAnnotationMetadata().stringValue(Creator.class, "mode").filter(SerdeConfig.SerCreatorMode.DELEGATING.name()::equals).isPresent()) {
             return null;
         }
@@ -165,6 +165,10 @@ final class PropertyNames {
     private static boolean hasOtherNames(AnnotationMetadata metadata) {
         return OTHER_NAMES.stream().anyMatch(metadata::isAnnotationPresent)
             || OTHER_NAME_MEMBERS.stream().anyMatch(member -> metadata.isPresent(SerdeConfig.class, member));
+    }
+
+    private static boolean isAnyCase(AnnotationMetadata metadata) {
+        return List.of(metadata.stringValues(SerdeConfig.class, SerdeConfig.FEATURES_WITH)).contains(ANY_CASE);
     }
 
     private static boolean isOfSerialization(Deserializer<?> deserializer, BeanIntrospection<?> introspection) {

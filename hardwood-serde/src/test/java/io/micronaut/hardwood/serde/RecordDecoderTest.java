@@ -43,6 +43,7 @@ import dev.hardwood.writer.StructBuilder;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Introspected;
+import io.micronaut.core.beans.BeanIntrospection;
 import io.micronaut.core.bind.annotation.Bindable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.json.tree.JsonNode;
@@ -334,6 +335,18 @@ class RecordDecoderTest {
     }
 
     @Test
+    void namesMatchInAnyCaseIfThePropertyWithTheTypeAsksForIt() throws IOException {
+        FileSchema schema = FileSchema.builder("x")
+            .primitive("ID", PhysicalType.INT64, REQUIRED)
+            .primitive("Name", LogicalType.string(), REQUIRED)
+            .build();
+        Argument<Person> type = BeanIntrospection.getIntrospection(AnyCase.class).getRequiredProperty("person", Person.class).asArgument();
+
+        assertEquals(List.of(new Person(1, "Ada", null)),
+            ParquetFixture.decode(context, type, InputFile.of(file(schema, row -> row.setLong("ID", 1).setString("Name", "Ada")))));
+    }
+
+    @Test
     void readsEveryColumnForAnUntypedRecord() throws IOException {
         FileSchema schema = FileSchema.builder("x")
             .primitive("id", PhysicalType.INT64, REQUIRED)
@@ -448,6 +461,19 @@ class RecordDecoderTest {
         SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, IntKeys.class, file));
         assertEquals("Cannot read keys of the type Integer from the map in the column [ages], which has keys of the type LONG", e.getMessage());
         assertEquals(List.of(new LongKeys(Map.of(1L, 2))), ParquetFixture.decode(context, LongKeys.class, file));
+    }
+
+    @Test
+    void theTypeParametersOfAnObjectAreNotThoseOfAMap() throws IOException {
+        FileSchema schema = FileSchema.builder("x")
+            .map("value", REQUIRED, key -> key.primitive(PhysicalType.BOOLEAN), value -> value.primitive(PhysicalType.INT32, REQUIRED))
+            .build();
+        ByteBuffer file = file(schema, row -> row.setMap("value", map -> {
+            map.addBooleanKey(true).setIntValue(1);
+            map.addBooleanKey(false).setIntValue(2);
+        }));
+
+        assertEquals(List.of(new Answers(new Pair<>(1, 2))), ParquetFixture.decode(context, Answers.class, file));
     }
 
     @Test
@@ -639,6 +665,18 @@ class RecordDecoderTest {
 
     @Serdeable
     record DoubleKeys(Map<Double, Integer> map) {
+    }
+
+    @Serdeable
+    record Pair<A, B>(@JsonProperty("true") A yes, @JsonProperty("false") B no) {
+    }
+
+    @Serdeable
+    record Answers(Pair<Integer, Integer> value) {
+    }
+
+    @Serdeable
+    record AnyCase(@JsonFormat(with = JsonFormat.Feature.ACCEPT_CASE_INSENSITIVE_PROPERTIES) Person person) {
     }
 
     @Serdeable
