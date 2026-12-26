@@ -3,6 +3,7 @@ package io.micronaut.hardwood.shape;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonValue;
+import dev.hardwood.metadata.PhysicalType;
 import dev.hardwood.schema.FileSchema;
 import dev.hardwood.schema.SchemaNode;
 import io.micronaut.hardwood.annotation.ParquetSchema;
@@ -36,6 +37,8 @@ class ValueMemberShapeTest {
             assertEquals(value.isObject(), column instanceof SchemaNode.GroupNode, () -> column.name() + " is written as " + value.getValue());
         }
         assertTrue(json.get("ignoredField").isObject());
+        assertEquals(1, json.get("level").getIntValue());
+        assertEquals(PhysicalType.INT32, schema.getColumn("level").type());
     }
 
     @ParquetSchema
