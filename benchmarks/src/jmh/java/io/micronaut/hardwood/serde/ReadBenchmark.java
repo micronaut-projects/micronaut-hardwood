@@ -128,8 +128,8 @@ public class ReadBenchmark {
                 }
                 return;
             }
-            try (RecordDecoder<T> decoder = new RecordDecoder<>(registry, fileReader.getFileSchema(), Argument.of(type));
-                 RowReader rows = fileReader.buildRowReader().projection(decoder.projection()).build()) {
+            RecordDecoder<T> decoder = new RecordDecoder<>(registry, fileReader.getFileSchema(), Argument.of(type));
+            try (RowReader rows = fileReader.buildRowReader().projection(decoder.projection()).build()) {
                 while (rows.hasNext()) {
                     rows.next();
                     blackhole.consume(decoder.read(rows));

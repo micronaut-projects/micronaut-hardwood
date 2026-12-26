@@ -15,6 +15,7 @@
  */
 package io.micronaut.hardwood.serde;
 
+import dev.hardwood.reader.RowReader;
 import dev.hardwood.row.PqBooleanList;
 import dev.hardwood.row.PqDoubleList;
 import dev.hardwood.row.PqFloatList;
@@ -41,6 +42,7 @@ import org.jspecify.annotations.Nullable;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -50,6 +52,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -62,12 +65,27 @@ import java.util.UUID;
 @Internal
 abstract class ParquetDecoder implements Decoder {
 
-    private static final Map<Class<?>, Integer> KEY_BITS = Map.of(Byte.class, Byte.SIZE, Short.class, Short.SIZE, Integer.class, Integer.SIZE, Long.class, Long.SIZE);
+    /**
+     * The size of the signed integers that a float and a double hold exactly.
+     */
+    private static final int FLOAT_BITS = 25;
+    private static final int DOUBLE_BITS = 54;
+    private static final Map<Class<?>, Integer> KEY_BITS = Map.of(
+        Byte.class, Byte.SIZE,
+        Short.class, Short.SIZE,
+        Integer.class, Integer.SIZE,
+        Long.class, Long.SIZE,
+        Float.class, FLOAT_BITS,
+        Double.class, DOUBLE_BITS
+    );
 
     private final RequiredColumns required;
+    private final @Nullable ParquetDecoder parent;
+    private @Nullable String parentPath;
 
-    private ParquetDecoder(RequiredColumns required) {
+    private ParquetDecoder(RequiredColumns required, @Nullable ParquetDecoder parent) {
         this.required = required;
+        this.parent = parent;
     }
 
     /**
@@ -79,7 +97,7 @@ abstract class ParquetDecoder implements Decoder {
      * @return The decoder
      */
     static ParquetDecoder of(StructAccessor row, Struct columns, RequiredColumns required) {
-        return new RootDecoder(row, columns, required);
+        return new RootDecoder(row, columns, required, null);
     }
 
     /**
@@ -125,9 +143,33 @@ abstract class ParquetDecoder implements Decoder {
     abstract void next();
 
     /**
-     * @return A decoder at the same value that moves on its own
+     * @return Whether there are elements or fields that have not been read
+     */
+    abstract boolean hasUnread();
+
+    /**
+     * @return A decoder with the current value, which it keeps when this one or the row moves on
      */
     abstract ParquetDecoder copy();
+
+    /**
+     * @param struct The columns of the current value
+     * @param type   The type it is read as
+     * @return A decoder for the fields of the current value
+     */
+    ParquetDecoder structDecoder(Struct struct, Argument<?> type) {
+        return new StructDecoder(this, structValue(), struct, type);
+    }
+
+    /**
+     * @return The path of the structure that this decoder reads
+     */
+    final String parentPath() {
+        if (parentPath != null) {
+            return parentPath;
+        }
+        return parent == null ? "" : parent.path();
+    }
 
     LocalDate decodeDate() throws IOException {
         return (LocalDate) value(Kind.DATE, "a date");
@@ -213,8 +255,15 @@ abstract class ParquetDecoder implements Decoder {
 
     @Override
     public final float decodeFloat() throws IOException {
-        require(Kind.FLOAT, "a float");
-        float value = floatValue();
+        Leaf leaf = leaf("a float");
+        float value;
+        if (leaf.kind() == Kind.FLOAT) {
+            value = floatValue();
+        } else if (leaf.bits() > 0 && leaf.bits() <= FLOAT_BITS) {
+            value = integerValue(leaf);
+        } else {
+            throw mismatch("a float");
+        }
         next();
         return value;
     }
@@ -227,8 +276,8 @@ abstract class ParquetDecoder implements Decoder {
             value = doubleValue();
         } else if (leaf.kind() == Kind.FLOAT) {
             value = floatValue();
-        } else if (leaf.bits() > 0 && leaf.bits() <= Integer.SIZE) {
-            value = intValue();
+        } else if (leaf.bits() > 0 && leaf.bits() <= DOUBLE_BITS) {
+            value = integerValue(leaf);
         } else {
             throw mismatch("a double");
         }
@@ -317,10 +366,12 @@ abstract class ParquetDecoder implements Decoder {
     public final Decoder decodeObject(Argument<?> type) throws IOException {
         requireValue("an object");
         ParquetDecoder decoder = switch (column()) {
-            case Struct struct -> new StructDecoder(this, structValue(), struct, type);
+            case Struct struct -> structDecoder(struct, type);
             case MapOf map -> {
-                requireKeys(map, type);
-                yield new MapDecoder(this, mapValue(), map);
+                Argument<?>[] arguments = type.getTypeParameters();
+                Class<?> keyType = arguments.length == 2 ? arguments[0].getType() : Object.class;
+                requireKeys(map, keyType);
+                yield new MapDecoder(this, mapValue(), map, keyType);
             }
             default -> throw mismatch("an object");
         };
@@ -329,12 +380,21 @@ abstract class ParquetDecoder implements Decoder {
     }
 
     /**
-     * Micronaut Serialization converts the keys from text, which works for the keys that happen to fit.
+     * Micronaut Serialization converts the keys from text, which works for the keys that happen to fit and
+     * can make different keys the same. They follow the same rules as other numbers.
      */
-    private void requireKeys(MapOf map, Argument<?> type) throws SerdeException {
-        Argument<?>[] arguments = type.getTypeParameters();
-        if (arguments.length == 2 && map.key() instanceof Leaf key && key.bits() > KEY_BITS.getOrDefault(arguments[0].getType(), Integer.MAX_VALUE)) {
-            throw new SerdeException("Cannot read keys of the type " + arguments[0].getType().getSimpleName() + " from the map in the column ["
+    private void requireKeys(MapOf map, Class<?> type) throws SerdeException {
+        Integer bits = KEY_BITS.get(type);
+        if (bits == null || !(map.key() instanceof Leaf key) || key.isText()) {
+            return;
+        }
+        boolean fits = switch (key.kind()) {
+            case FLOAT -> type == Float.class || type == Double.class;
+            case DOUBLE -> type == Double.class;
+            default -> key.bits() > 0 && key.bits() <= bits;
+        };
+        if (!fits) {
+            throw new SerdeException("Cannot read keys of the type " + type.getSimpleName() + " from the map in the column ["
                 + path() + "], which has keys of the type " + key.description());
         }
     }
@@ -415,6 +475,7 @@ abstract class ParquetDecoder implements Decoder {
     @Override
     public final Decoder decodeBuffer() {
         ParquetDecoder copy = copy();
+        copy.parentPath = parentPath();
         next();
         return copy;
     }
@@ -426,7 +487,10 @@ abstract class ParquetDecoder implements Decoder {
 
     @Override
     public final void finishStructure(boolean consumeLeftElements) {
-        // Nothing depends on the values that are left
+        // Nothing has to move past the values that are left
+        if (!consumeLeftElements && hasUnread()) {
+            throw new IllegalStateException("Not all elements of the column [" + parentPath() + "] have been read");
+        }
     }
 
     @Override
@@ -472,18 +536,17 @@ abstract class ParquetDecoder implements Decoder {
     /**
      * Reads the fields of a struct.
      */
-    private static final class StructDecoder extends ParquetDecoder implements KeysAwareDecoder {
-        private final ParquetDecoder parent;
+    private static class StructDecoder extends ParquetDecoder implements KeysAwareDecoder {
         private final StructAccessor struct;
         private final Struct node;
         private final Argument<?> type;
         private final int size;
         private int index = -1;
         private boolean unknownKey;
+        private boolean valueLeft;
 
         StructDecoder(ParquetDecoder parent, StructAccessor struct, Struct node, Argument<?> type) {
-            super(parent.required);
-            this.parent = parent;
+            super(parent.required, parent);
             this.struct = struct;
             this.node = node;
             this.type = type;
@@ -493,9 +556,9 @@ abstract class ParquetDecoder implements Decoder {
         @Override
         public int decodeKey(Keys keys) throws IOException {
             if (!node.isBound(keys)) {
-                super.required.check(type, keys, node, parent.path());
+                super.required.check(type, keys, node, parentPath());
             }
-            if (++index >= size) {
+            if (!moveOn()) {
                 return MATCH_END_OBJECT;
             }
             int key = node.keyOf(keys, index);
@@ -507,10 +570,17 @@ abstract class ParquetDecoder implements Decoder {
         public @Nullable String decodeKey() {
             if (unknownKey) {
                 unknownKey = false;
-            } else {
+                return column().name();
+            }
+            return moveOn() ? column().name() : null;
+        }
+
+        private boolean moveOn() {
+            if (index < size) {
                 index++;
             }
-            return index < size ? column().name() : null;
+            valueLeft = index < size;
+            return valueLeft;
         }
 
         @Override
@@ -520,7 +590,7 @@ abstract class ParquetDecoder implements Decoder {
 
         @Override
         String path() {
-            return RequiredColumns.path(parent.path(), index < 0 || index >= size ? "" : column().name());
+            return RequiredColumns.path(parentPath(), index < 0 || index >= size ? "" : column().name());
         }
 
         @Override
@@ -586,12 +656,147 @@ abstract class ParquetDecoder implements Decoder {
         @Override
         void next() {
             // The next key moves on
+            valueLeft = false;
+        }
+
+        @Override
+        boolean hasUnread() {
+            return valueLeft || index + 1 < size;
         }
 
         @Override
         ParquetDecoder copy() {
-            StructDecoder copy = new StructDecoder(parent, struct, node, type);
+            StructDecoder copy;
+            if (struct instanceof RowReader) {
+                @Nullable Object[] values = new Object[size];
+                values[index] = CapturedDecoder.capture(struct, column(), index);
+                copy = new CapturedDecoder(this, struct, node, type, values);
+            } else {
+                // Hardwood keeps the row of a nested value
+                copy = new StructDecoder(this, struct, node, type);
+            }
             copy.index = index;
+            return copy;
+        }
+    }
+
+    /**
+     * Reads fields of a row that Hardwood has moved on from.
+     */
+    private static final class CapturedDecoder extends StructDecoder {
+        private final @Nullable Object[] values;
+
+        CapturedDecoder(ParquetDecoder parent, StructAccessor row, Struct node, Argument<?> type, @Nullable Object[] values) {
+            super(parent, row, node, type);
+            this.values = values;
+        }
+
+        /**
+         * @param row    The row
+         * @param column The column
+         * @param index  The index of the column
+         * @return The value that the methods below return
+         */
+        static @Nullable Object capture(StructAccessor row, ColumnNode column, int index) {
+            if (row.isNull(index)) {
+                return null;
+            }
+            return switch (column) {
+                case Struct ignored -> row.getStruct(index);
+                case ListOf ignored -> row.getList(index);
+                case MapOf ignored -> row.getMap(index);
+                case Leaf leaf -> switch (leaf.kind()) {
+                    case BOOLEAN -> row.getBoolean(index);
+                    case INT -> row.getInt(index);
+                    case LONG -> row.getLong(index);
+                    case FLOAT -> row.getFloat(index);
+                    case DOUBLE -> row.getDouble(index);
+                    case TEXT -> row.getString(index);
+                    case BINARY -> row.getBinary(index);
+                    // It is refused when it is read
+                    case UNSUPPORTED -> leaf;
+                    default -> row.getValue(index);
+                };
+            };
+        }
+
+        /**
+         * @param row  The row
+         * @param node The columns of the row
+         * @return The values of all columns
+         */
+        static @Nullable Object[] capture(StructAccessor row, Struct node) {
+            @Nullable Object[] values = new Object[node.columns.length];
+            for (int i = 0; i < values.length; i++) {
+                values[i] = capture(row, node.columns[i], i);
+            }
+            return values;
+        }
+
+        @Override
+        boolean isNull() {
+            return values[super.index] == null;
+        }
+
+        @Override
+        Object value() {
+            return Objects.requireNonNull(values[super.index]);
+        }
+
+        @Override
+        boolean booleanValue() {
+            return (Boolean) value();
+        }
+
+        @Override
+        int intValue() {
+            return (Integer) value();
+        }
+
+        @Override
+        long longValue() {
+            return (Long) value();
+        }
+
+        @Override
+        float floatValue() {
+            return (Float) value();
+        }
+
+        @Override
+        double doubleValue() {
+            return (Double) value();
+        }
+
+        @Override
+        String textValue() {
+            return value() instanceof byte[] bytes ? new String(bytes, StandardCharsets.UTF_8) : (String) value();
+        }
+
+        @Override
+        byte[] binaryValue() {
+            return ((byte[]) value()).clone();
+        }
+
+        @Override
+        StructAccessor structValue() {
+            return (StructAccessor) value();
+        }
+
+        @Override
+        PqList listValue() {
+            return (PqList) value();
+        }
+
+        @Override
+        PqMap mapValue() {
+            return (PqMap) value();
+        }
+
+        @Override
+        ParquetDecoder copy() {
+            CapturedDecoder copy = new CapturedDecoder(this, super.struct, super.node, super.type, values);
+            ((StructDecoder) copy).index = super.index;
             return copy;
         }
     }
@@ -600,7 +805,6 @@ abstract class ParquetDecoder implements Decoder {
      * Reads the elements of a list.
      */
     private static final class ListDecoder extends ParquetDecoder {
-        private final ParquetDecoder parent;
         private final PqList list;
         private final ListOf node;
         private final int size;
@@ -613,8 +817,7 @@ abstract class ParquetDecoder implements Decoder {
         private @Nullable PqDoubleList doubles;
 
         ListDecoder(ParquetDecoder parent, PqList list, ListOf node) {
-            super(parent.required);
-            this.parent = parent;
+            super(parent.required, parent);
             this.list = list;
             this.node = node;
             this.size = list.size();
@@ -632,7 +835,7 @@ abstract class ParquetDecoder implements Decoder {
 
         @Override
         String path() {
-            return parent.path();
+            return parentPath();
         }
 
         @Override
@@ -716,8 +919,13 @@ abstract class ParquetDecoder implements Decoder {
         }
 
         @Override
+        boolean hasUnread() {
+            return index < size;
+        }
+
+        @Override
         ParquetDecoder copy() {
-            ListDecoder copy = new ListDecoder(parent, list, node);
+            ListDecoder copy = new ListDecoder(this, list, node);
             copy.index = index;
             return copy;
         }
@@ -727,23 +935,28 @@ abstract class ParquetDecoder implements Decoder {
      * Reads the entries of a map. Micronaut Serialization converts a key from text.
      */
     private static final class MapDecoder extends ParquetDecoder {
-        private final ParquetDecoder parent;
         private final List<PqMap.Entry> entries;
         private final PqMap map;
         private final MapOf node;
+        private final Class<?> keyType;
         private int index = -1;
+        private boolean valueLeft;
 
-        MapDecoder(ParquetDecoder parent, PqMap map, MapOf node) {
-            super(parent.required);
-            this.parent = parent;
+        MapDecoder(ParquetDecoder parent, PqMap map, MapOf node, Class<?> keyType) {
+            super(parent.required, parent);
             this.map = map;
             this.entries = map.getEntries();
             this.node = node;
+            this.keyType = keyType;
         }
 
         @Override
         public @Nullable String decodeKey() throws IOException {
-            if (++index >= entries.size()) {
+            if (index < entries.size()) {
+                index++;
+            }
+            valueLeft = index < entries.size();
+            if (!valueLeft) {
                 return null;
             }
             PqMap.Entry entry = entry();
@@ -752,6 +965,10 @@ abstract class ParquetDecoder implements Decoder {
             }
             if (key.isText()) {
                 return entry.getStringKey();
+            }
+            if (key.kind() == Kind.FLOAT && keyType == Double.class) {
+                // The text of a float is the shortest one for a float, but another double
+                return Double.toString(((Number) entry.getKey()).doubleValue());
             }
             if (key.bits() == 0) {
                 return entry.getKey().toString();
@@ -773,7 +990,7 @@ abstract class ParquetDecoder implements Decoder {
 
         @Override
         String path() {
-            return parent.path();
+            return parentPath();
         }
 
         @Override
@@ -839,11 +1056,17 @@ abstract class ParquetDecoder implements Decoder {
         @Override
         void next() {
             // The next key moves on
+            valueLeft = false;
+        }
+
+        @Override
+        boolean hasUnread() {
+            return valueLeft || index + 1 < entries.size();
         }
 
         @Override
         ParquetDecoder copy() {
-            MapDecoder copy = new MapDecoder(parent, map, node);
+            MapDecoder copy = new MapDecoder(this, map, node, keyType);
             copy.index = index;
             return copy;
         }
@@ -855,11 +1078,14 @@ abstract class ParquetDecoder implements Decoder {
     private static final class RootDecoder extends ParquetDecoder {
         private final StructAccessor row;
         private final Struct node;
+        // Set once the record has to outlast the row
+        private final @Nullable Object @Nullable [] values;
 
-        RootDecoder(StructAccessor row, Struct node, RequiredColumns required) {
-            super(required);
+        RootDecoder(StructAccessor row, Struct node, RequiredColumns required, @Nullable Object @Nullable [] values) {
+            super(required, null);
             this.row = row;
             this.node = node;
+            this.values = values;
         }
 
         @Override
@@ -938,13 +1164,23 @@ abstract class ParquetDecoder implements Decoder {
         }
 
         @Override
+        ParquetDecoder structDecoder(Struct struct, Argument<?> type) {
+            return values == null ? super.structDecoder(struct, type) : new CapturedDecoder(this, row, struct, type, values);
+        }
+
+        @Override
         void next() {
             // There is only one
         }
 
         @Override
+        boolean hasUnread() {
+            return false;
+        }
+
+        @Override
         ParquetDecoder copy() {
-            return this;
+            return values == null ? new RootDecoder(row, node, super.required, CapturedDecoder.capture(row, node)) : this;
         }
     }
 }

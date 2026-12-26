@@ -17,8 +17,17 @@ package io.micronaut.hardwood.serde;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIdentityInfo;
+import com.fasterxml.jackson.annotation.JsonIdentityReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import com.fasterxml.jackson.annotation.ObjectIdGenerators;
 import dev.hardwood.InputFile;
 import dev.hardwood.metadata.LogicalType;
 import dev.hardwood.metadata.PhysicalType;
@@ -27,9 +36,11 @@ import dev.hardwood.metadata.SchemaElement;
 import dev.hardwood.reader.ParquetFileReader;
 import dev.hardwood.reader.RowReader;
 import dev.hardwood.schema.FileSchema;
+import dev.hardwood.writer.MapBuilder;
 import dev.hardwood.writer.StructBuilder;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.core.annotation.Introspected;
 import io.micronaut.core.bind.annotation.Bindable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.json.tree.JsonNode;
@@ -116,10 +127,102 @@ class RecordDecoderTest {
     }
 
     @Test
-    void readsNoValuesIfTheFileHasNoneOfTheColumns() throws IOException {
-        ByteBuffer file = file(FileSchema.builder("x").primitive("other", PhysicalType.INT64, REQUIRED).build(), row -> row.setLong("other", 1));
+    void readsOneColumnIfTheFileHasNoneOfTheProperties() throws IOException {
+        FileSchema schema = FileSchema.builder("x")
+            .list("list", REQUIRED, element -> element.primitive(PhysicalType.INT64, REQUIRED))
+            .primitive("text", LogicalType.string(), REQUIRED)
+            .primitive("other", PhysicalType.INT64, REQUIRED)
+            .primitive("last", PhysicalType.INT32, REQUIRED)
+            .build();
+        ByteBuffer file = file(schema, row -> row.setList("list", list -> { }).setString("text", "a").setLong("other", 1).setInt("last", 2));
 
         assertEquals(List.of(new Named(null, 3)), ParquetFixture.decode(context, Named.class, file));
+        assertEquals(List.of("other"), projection(Named.class, schema));
+    }
+
+    @Test
+    void openingAFileRunsNoCodeOfTheApplication() throws IOException {
+        FileSchema schema = FileSchema.builder("x").primitive("name", LogicalType.string(), REQUIRED).primitive("other", PhysicalType.INT32, REQUIRED).build();
+        ByteBuffer file = file(schema, row -> row.setString("name", "Ada").setInt("other", 1));
+
+        Counted.created = 0;
+        assertEquals(List.of("name"), projection(Counted.class, schema));
+        assertEquals(0, Counted.created);
+        assertEquals("Ada", ParquetFixture.decode(context, Counted.class, file).getFirst().getName());
+        assertEquals(1, Counted.created);
+
+        try (ApplicationContext custom = ApplicationContext.run(Map.of("test.custom-deserializer", true))) {
+            CustomDeserializer deserializer = custom.getBean(CustomDeserializer.class);
+            RecordDecoder<Custom> decoder = new RecordDecoder<>(ParquetFixture.registry(custom), schema, Argument.of(Custom.class));
+            assertTrue(decoder.projection().projectsAll());
+            assertEquals(0, deserializer.records);
+            assertEquals(List.of(new Custom("Ada 1")), ParquetFixture.decode(custom, Custom.class, file));
+            assertEquals(1, deserializer.records);
+        }
+    }
+
+    @Test
+    void readsTheColumnOfEveryKindOfProperty() throws IOException {
+        FileSchema schema = FileSchema.builder("x")
+            .primitive("arg", PhysicalType.INT32, REQUIRED)
+            .primitive("old_arg", PhysicalType.INT32, REQUIRED)
+            .primitive("set_ter", PhysicalType.INT32, REQUIRED)
+            .primitive("method", PhysicalType.INT32, REQUIRED)
+            .primitive("field", PhysicalType.INT32, REQUIRED)
+            .primitive("read_only", PhysicalType.INT32, REQUIRED)
+            .primitive("ignored", PhysicalType.INT32, REQUIRED)
+            .build();
+
+        assertEquals(List.of("arg", "old_arg", "set_ter", "method", "ignored"), projection(Mixed.class, schema));
+        assertEquals(List.of("field"), projection(Fields.class, schema));
+        ByteBuffer file = file(schema, row -> row
+            .setInt("arg", 1).setInt("old_arg", 1).setInt("set_ter", 2).setInt("method", 3).setInt("field", 4).setInt("read_only", 5).setInt("ignored", 6));
+        Mixed mixed = ParquetFixture.decode(context, Mixed.class, file).getFirst();
+        assertEquals(List.of(1, 2, 3, 0), List.of(mixed.arg, mixed.setter, mixed.method, mixed.ignored));
+        assertEquals(4, ParquetFixture.decode(context, Fields.class, file).getFirst().field);
+    }
+
+    @Test
+    void readsEveryColumnForATypeThatIsNotReadByItsProperties() throws IOException {
+        FileSchema schema = FileSchema.builder("x")
+            .primitive("kind", LogicalType.string(), REQUIRED)
+            .primitive("city", LogicalType.string(), REQUIRED)
+            .primitive("id", PhysicalType.INT32, REQUIRED)
+            .build();
+        ByteBuffer file = file(schema, row -> row.setString("kind", "b").setString("city", "Rome").setInt("id", 1));
+
+        assertEquals(List.of(new Second(1)), ParquetFixture.decode(context, Subtyped.class, file));
+        assertEquals(List.of(new Unwrapping(1, new Address("Rome", null))), ParquetFixture.decode(context, Unwrapping.class, file));
+    }
+
+    @Test
+    void anIgnoredPropertyDoesNotNeedAColumn() throws IOException {
+        ByteBuffer file = file(FileSchema.builder("x").primitive("name", LogicalType.string(), REQUIRED).build(), row -> row.setString("name", "Ada"));
+
+        assertEquals(List.of(new WithIgnored("Ada", 0)), ParquetFixture.decode(context, WithIgnored.class, file));
+
+        FileSchema schema = FileSchema.builder("x").primitive("name", LogicalType.string(), REQUIRED).primitive("secret", PhysicalType.INT32, REQUIRED).build();
+        assertEquals(List.of(new WithIgnored("Ada", 0)),
+            ParquetFixture.decode(context, WithIgnored.class, file(schema, row -> row.setString("name", "Ada").setInt("secret", 1))));
+    }
+
+    @Test
+    void identifiersBelongToOneRecord() throws IOException {
+        FileSchema schema = FileSchema.builder("team")
+            .struct("lead", REQUIRED, lead -> lead.primitive("id", PhysicalType.INT32, REQUIRED).primitive("name", LogicalType.string(), REQUIRED))
+            .primitive("deputy", PhysicalType.INT32, REQUIRED)
+            .build();
+        List<Team> teams = ParquetFixture.decode(context, Team.class, ParquetFixture.byHand(schema, List.of("Ada", "Bob"), (row, name) -> row
+            .setStruct("lead", lead -> lead.setInt("id", 1).setString("name", name))
+            .setInt("deputy", 1)));
+        assertEquals("Ada", teams.getFirst().deputy().name());
+        assertEquals("Bob", teams.getLast().deputy().name());
+
+        ByteBuffer file = ParquetFixture.byHand(schema, List.of(1, 2), (row, id) -> row
+            .setStruct("lead", lead -> lead.setInt("id", id).setString("name", "Ada"))
+            .setInt("deputy", 1));
+        SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, Team.class, file));
+        assertTrue(e.getMessage().contains("Unable to resolve identifier reference [1]"), e.getMessage());
     }
 
     @Test
@@ -148,9 +251,8 @@ class RecordDecoderTest {
     void aMissingColumnOfAGroupIsRefusedForEveryRecord() throws IOException {
         FileSchema schema = FileSchema.builder("x").struct("value", REQUIRED, value -> value.primitive("other", PhysicalType.INT32, REQUIRED)).build();
         ByteBuffer file = ParquetFixture.byHand(schema, List.of(1, 2), (row, i) -> row.setStruct("value", value -> value.setInt("other", i)));
-        try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(file));
-             RecordDecoder<Outer> decoder = new RecordDecoder<>(ParquetFixture.registry(context), schema, Argument.of(Outer.class));
-             RowReader rows = reader.rowReader()) {
+        RecordDecoder<Outer> decoder = new RecordDecoder<>(ParquetFixture.registry(context), schema, Argument.of(Outer.class));
+        try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(file)); RowReader rows = reader.rowReader()) {
             for (int i = 0; i < 2; i++) {
                 rows.next();
                 assertThrows(SerdeException.class, () -> decoder.read(rows));
@@ -251,6 +353,9 @@ class RecordDecoderTest {
             .primitive("unsigned", LogicalType.intType(32, false), REQUIRED)
             .primitive("aDouble", PhysicalType.FLOAT, REQUIRED)
             .primitive("intAsDouble", PhysicalType.INT32, REQUIRED)
+            .primitive("unsignedAsDouble", LogicalType.intType(32, false), REQUIRED)
+            .primitive("byteAsFloat", LogicalType.intType(8, true), REQUIRED)
+            .primitive("shortAsFloat", LogicalType.intType(16, false), REQUIRED)
             .primitive("decimal", PhysicalType.INT64, REQUIRED)
             .primitive("integer", LogicalType.intType(64, false), REQUIRED)
             .primitive("scaled", LogicalType.decimal(10, 2), REQUIRED)
@@ -263,13 +368,16 @@ class RecordDecoderTest {
             .setInt("unsigned", -1)
             .setFloat("aDouble", 1.5f)
             .setInt("intAsDouble", 3)
+            .setInt("unsignedAsDouble", -1)
+            .setInt("byteAsFloat", -128)
+            .setInt("shortAsFloat", 65_535)
             .setLong("decimal", 12)
             .setLong("integer", -1)
             .setDecimal("scaled", new BigDecimal("5.00"))
             .setDouble("number", 2.5));
 
         assertEquals(
-            List.of(new Numbers((short) -5, 65_535, -7L, 4_294_967_295L, 1.5, 3, BigDecimal.valueOf(12), new BigInteger("18446744073709551615"), BigInteger.valueOf(5), 2.5)),
+            List.of(new Numbers((short) -5, 65_535, -7L, 4_294_967_295L, 1.5, 3, 4_294_967_295d, -128f, 65_535f, BigDecimal.valueOf(12), new BigInteger("18446744073709551615"), BigInteger.valueOf(5), 2.5)),
             ParquetFixture.decode(context, Numbers.class, file));
     }
 
@@ -280,6 +388,7 @@ class RecordDecoderTest {
         assertRefused("Cannot read a byte from the column [value] of the type INT", AByte.class, PhysicalType.INT32, null, row -> row.setInt("value", 1));
         assertRefused("Cannot read a byte from the column [value] of the type INT(8, unsigned)", AByte.class, null, LogicalType.intType(8, false), row -> row.setInt("value", 1));
         assertRefused("Cannot read a float from the column [value] of the type DOUBLE", AFloat.class, PhysicalType.DOUBLE, null, row -> row.setDouble("value", 1));
+        assertRefused("Cannot read a float from the column [value] of the type INT", AFloat.class, PhysicalType.INT32, null, row -> row.setInt("value", 1));
         assertRefused("Cannot read a double from the column [value] of the type LONG", ADouble.class, PhysicalType.INT64, null, row -> row.setLong("value", 1));
         assertRefused("Cannot read the value 1.50 of a column of the type DECIMAL as a BigInteger", Integral.class, null, LogicalType.decimal(5, 2),
             row -> row.setDecimal("value", new BigDecimal("1.5")));
@@ -305,6 +414,52 @@ class RecordDecoderTest {
         SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, IntKeys.class, file));
         assertEquals("Cannot read keys of the type Integer from the map in the column [ages], which has keys of the type LONG", e.getMessage());
         assertEquals(List.of(new LongKeys(Map.of(1L, 2))), ParquetFixture.decode(context, LongKeys.class, file));
+    }
+
+    @Test
+    void differentKeysStayDifferent() throws IOException {
+        FileSchema schema = FileSchema.builder("x")
+            .map("map", REQUIRED, key -> key.primitive(PhysicalType.INT32), value -> value.primitive(PhysicalType.INT32, REQUIRED))
+            .build();
+        // The same number as a float
+        ByteBuffer file = file(schema, row -> row.setMap("map", map -> {
+            map.addIntKey(16_777_216).setIntValue(1);
+            map.addIntKey(16_777_217).setIntValue(2);
+        }));
+
+        SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, FloatKeys.class, file));
+        assertEquals("Cannot read keys of the type Float from the map in the column [map], which has keys of the type INT", e.getMessage());
+        assertEquals(List.of(new DoubleKeys(Map.of(16_777_216d, 1, 16_777_217d, 2))), ParquetFixture.decode(context, DoubleKeys.class, file));
+    }
+
+    @Test
+    void keysAreReadAsAnyTypeThatHoldsThem() throws IOException {
+        ByteBuffer shorts = keys(LogicalType.intType(16, false), null, map -> map.addIntKey(65_535).setIntValue(1));
+        assertEquals(List.of(new FloatKeys(Map.of(65_535f, 1))), ParquetFixture.decode(context, FloatKeys.class, shorts));
+
+        ByteBuffer floats = keys(null, PhysicalType.FLOAT, map -> map.addKey(0.1f).setIntValue(1));
+        assertEquals(List.of(new FloatKeys(Map.of(0.1f, 1))), ParquetFixture.decode(context, FloatKeys.class, floats));
+        assertEquals(List.of(new DoubleKeys(Map.of((double) 0.1f, 1))), ParquetFixture.decode(context, DoubleKeys.class, floats));
+
+        ByteBuffer doubles = keys(null, PhysicalType.DOUBLE, map -> map.addKey(0.1).setIntValue(1));
+        assertEquals(List.of(new DoubleKeys(Map.of(0.1, 1))), ParquetFixture.decode(context, DoubleKeys.class, doubles));
+        assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, FloatKeys.class, doubles));
+
+        ByteBuffer dates = keys(LogicalType.date(), null, map -> map.addKey(LocalDate.EPOCH).setIntValue(1));
+        assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, DoubleKeys.class, dates));
+    }
+
+    private static ByteBuffer keys(@Nullable LogicalType logicalType, @Nullable PhysicalType physicalType, Consumer<MapBuilder> filler) throws IOException {
+        FileSchema schema = FileSchema.builder("x")
+            .map("map", REQUIRED, key -> {
+                if (logicalType == null) {
+                    key.primitive(physicalType);
+                } else {
+                    key.primitive(logicalType);
+                }
+            }, value -> value.primitive(PhysicalType.INT32, REQUIRED))
+            .build();
+        return file(schema, row -> row.setMap("map", filler));
     }
 
     @Test
@@ -364,6 +519,17 @@ class RecordDecoderTest {
     }
 
     @Test
+    void binaryDataIsNotReused() throws IOException {
+        FileSchema schema = FileSchema.builder("x").primitive("value", PhysicalType.BYTE_ARRAY, REQUIRED).build();
+        List<Data> records = ParquetFixture.decode(context, Data.class, ParquetFixture.byHand(schema, List.of(1, 2), (row, i) ->
+            row.setBinary("value", new byte[] {i.byteValue(), 7})));
+
+        assertArrayEquals(new byte[] {1, 7}, records.getFirst().value());
+        records.getFirst().value()[1] = 0;
+        assertArrayEquals(new byte[] {2, 7}, records.getLast().value());
+    }
+
+    @Test
     void optionalPropertiesCanBeMissing() throws IOException {
         ByteBuffer file = file(FileSchema.builder("x").primitive("other", PhysicalType.INT32, REQUIRED).build(), row -> row.setInt("other", 1));
         Optionals optionals = ParquetFixture.decode(context, Optionals.class, file).getFirst();
@@ -381,9 +547,7 @@ class RecordDecoderTest {
     }
 
     private List<String> projection(Class<?> type, FileSchema schema) throws IOException {
-        try (RecordDecoder<?> decoder = new RecordDecoder<>(ParquetFixture.registry(context), schema, Argument.of(type))) {
-            return decoder.projection().getProjectedColumnNames();
-        }
+        return new RecordDecoder<>(ParquetFixture.registry(context), schema, Argument.of(type)).projection().getProjectedColumnNames();
     }
 
     private static ByteBuffer file(FileSchema schema, Consumer<StructBuilder> filler) throws IOException {
@@ -415,8 +579,8 @@ class RecordDecoderTest {
     }
 
     @Serdeable
-    record Numbers(short aShort, int anInt, long aLong, long unsigned, double aDouble, double intAsDouble, BigDecimal decimal, BigInteger integer,
-                   BigInteger scaled, Number number) {
+    record Numbers(short aShort, int anInt, long aLong, long unsigned, double aDouble, double intAsDouble, double unsignedAsDouble,
+                   float byteAsFloat, float shortAsFloat, BigDecimal decimal, BigInteger integer, BigInteger scaled, Number number) {
     }
 
     @Serdeable
@@ -433,6 +597,45 @@ class RecordDecoderTest {
 
     @Serdeable
     record LongKeys(Map<Long, Integer> ages) {
+    }
+
+    @Serdeable
+    record FloatKeys(Map<Float, Integer> map) {
+    }
+
+    @Serdeable
+    record DoubleKeys(Map<Double, Integer> map) {
+    }
+
+    @Serdeable
+    record WithIgnored(String name, @JsonIgnore int secret) {
+    }
+
+    @Serdeable
+    record Team(Member lead, @JsonIdentityReference(alwaysAsId = true) Member deputy) {
+    }
+
+    @Serdeable
+    @JsonIdentityInfo(generator = ObjectIdGenerators.PropertyGenerator.class, property = "id")
+    record Member(int id, String name) {
+    }
+
+    @Serdeable
+    record Unwrapping(int id, @JsonUnwrapped Address home) {
+    }
+
+    @Serdeable
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @JsonSubTypes(@JsonSubTypes.Type(value = Second.class, name = "b"))
+    sealed interface Subtyped {
+    }
+
+    @Serdeable
+    record Second(int id) implements Subtyped {
+    }
+
+    @Serdeable
+    record Custom(String name) {
     }
 
     @Serdeable
@@ -506,6 +709,66 @@ class RecordDecoderTest {
     }
 
     @Serdeable
+    static class Counted {
+        static int created;
+
+        private String name = "";
+
+        Counted() {
+            created++;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String name) {
+            this.name = name;
+        }
+    }
+
+    @Serdeable
+    @Introspected(accessKind = Introspected.AccessKind.FIELD)
+    static class Fields {
+        public int field;
+    }
+
+    @Serdeable(naming = SnakeCaseStrategy.class)
+    static class Mixed {
+        final int arg;
+        int setter;
+        int method;
+        int ignored;
+
+        @JsonCreator
+        Mixed(@JsonProperty("arg") @JsonAlias("old_arg") int arg) {
+            this.arg = arg;
+        }
+
+        public int getArg() {
+            return arg;
+        }
+
+        public void setSetTer(int setter) {
+            this.setter = setter;
+        }
+
+        @JsonSetter("method")
+        public void assign(int method) {
+            this.method = method;
+        }
+
+        public int getReadOnly() {
+            return 0;
+        }
+
+        @JsonIgnore
+        public void setIgnored(int ignored) {
+            this.ignored = ignored;
+        }
+    }
+
+    @Serdeable
     static class Open {
         long id;
         final Map<String, Object> values = new HashMap<>();
@@ -521,6 +784,24 @@ class RecordDecoderTest {
         @JsonAnySetter
         public void set(String name, Object value) {
             values.put(name, value);
+        }
+    }
+
+    @Singleton
+    @Requires(property = "test.custom-deserializer")
+    static class CustomDeserializer implements Deserializer<Custom> {
+        int records;
+
+        @Override
+        public Custom deserialize(Decoder decoder, DecoderContext context, Argument<? super Custom> type) throws IOException {
+            records++;
+            StringBuilder values = new StringBuilder();
+            try (Decoder object = decoder.decodeObject(type)) {
+                while (object.decodeKey() != null) {
+                    values.append(values.isEmpty() ? "" : " ").append(object.decodeArbitrary());
+                }
+            }
+            return new Custom(values.toString());
         }
     }
 

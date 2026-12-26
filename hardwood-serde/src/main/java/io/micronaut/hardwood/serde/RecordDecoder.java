@@ -15,6 +15,8 @@
  */
 package io.micronaut.hardwood.serde;
 
+import dev.hardwood.metadata.PhysicalType;
+import dev.hardwood.metadata.RepetitionType;
 import dev.hardwood.reader.RowReader;
 import dev.hardwood.schema.ColumnProjection;
 import dev.hardwood.schema.FileSchema;
@@ -22,7 +24,6 @@ import dev.hardwood.schema.SchemaNode;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import io.micronaut.serde.Deserializer;
-import io.micronaut.serde.Keys;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -34,10 +35,10 @@ import java.util.Set;
  * @param <T> The type of the records
  */
 @Internal
-final class RecordDecoder<T> implements AutoCloseable {
+final class RecordDecoder<T> {
 
     private final Argument<T> type;
-    private final Deserializer.DecoderContext context;
+    private final ParquetSerdeRegistry registry;
     private final Deserializer<? extends T> deserializer;
     private final RequiredColumns required;
     private final ColumnNode.Struct columns;
@@ -52,25 +53,36 @@ final class RecordDecoder<T> implements AutoCloseable {
     @SuppressWarnings({"unchecked", "rawtypes"})
     RecordDecoder(ParquetSerdeRegistry registry, FileSchema schema, Argument<T> type) throws IOException {
         this.type = type;
-        this.context = registry.newDecoderContext(null);
-        this.deserializer = context.findDeserializer(type).createSpecific(context, (Argument) type);
+        this.registry = registry;
+        try (Deserializer.DecoderContext context = registry.newDecoderContext(null)) {
+            this.deserializer = context.findDeserializer(type).createSpecific(context, (Argument) type);
+        }
         this.required = new RequiredColumns(registry.introspections());
         SchemaNode.GroupNode file = schema.getRootNode();
-        Keys keys = ColumnProbe.probe(file, (Deserializer) deserializer, context, type);
-        ColumnNode.Struct selected = null;
-        if (keys != null) {
-            Set<String> names = Set.copyOf(Arrays.asList(ColumnNode.Struct.names(keys)));
-            selected = new ColumnNode.Struct(file, names::contains);
-            required.check(type, keys, selected, "");
+        Set<String> names = PropertyNames.of(registry.introspections(), type, deserializer);
+        columns = new ColumnNode.Struct(file, names == null ? column -> true : names::contains);
+        if (names != null) {
+            required.check(type, names, false, columns, "");
         }
-        // A file has to be read by at least one of its columns for the number of its records
-        if (selected == null || selected.columns.length == 0 || selected.columns.length == file.children().size()) {
-            columns = new ColumnNode.Struct(file, column -> true);
+        if (columns.unread.isEmpty()) {
             projection = ColumnProjection.all();
+        } else if (columns.columns.length == 0) {
+            projection = ColumnProjection.columns(columnToCount(file));
         } else {
-            columns = selected;
-            projection = ColumnProjection.columns(Arrays.stream(selected.columns).map(ColumnNode::name).distinct().toArray(String[]::new));
+            projection = ColumnProjection.columns(Arrays.stream(columns.columns).map(ColumnNode::name).distinct().toArray(String[]::new));
         }
+    }
+
+    /**
+     * The number of records is only known by reading a column.
+     */
+    private static String columnToCount(SchemaNode.GroupNode file) {
+        return file.children().stream()
+            .filter(column -> column instanceof SchemaNode.PrimitiveNode primitive && primitive.type() != PhysicalType.BYTE_ARRAY
+                && primitive.repetitionType() != RepetitionType.REPEATED)
+            .findFirst()
+            .orElseGet(() -> file.children().getFirst())
+            .name();
     }
 
     /**
@@ -83,18 +95,16 @@ final class RecordDecoder<T> implements AutoCloseable {
     }
 
     /**
-     * Read the record of the current row.
+     * Read the record of the current row. Every record is a document of its own, so it cannot refer to an
+     * object in another one.
      *
      * @param rows The rows of the file
      * @return The record
      * @throws IOException if the record cannot be read
      */
     T read(RowReader rows) throws IOException {
-        return deserializer.deserialize(ParquetDecoder.of(rows, columns, required), context, type);
-    }
-
-    @Override
-    public void close() throws IOException {
-        context.close();
+        try (Deserializer.DecoderContext context = registry.newDecoderContext(null)) {
+            return deserializer.deserialize(ParquetDecoder.of(rows, columns, required), context, type);
+        }
     }
 }

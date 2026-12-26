@@ -26,6 +26,7 @@ import io.micronaut.serde.KeysSupport;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
@@ -211,6 +212,10 @@ sealed interface ColumnNode {
         private static final int KEY_NAMES = KeysSupport.indexOf(new ParquetKeysProvider());
 
         final ColumnNode[] columns;
+        /**
+         * The names of the columns that were not selected.
+         */
+        final List<String> unread;
         private final String name;
         private final Map<String, Integer> indexes;
         private @Nullable Keys keys;
@@ -227,6 +232,7 @@ sealed interface ColumnNode {
                 .filter(column -> selected.test(column.name()))
                 .map(Struct::column)
                 .toArray(ColumnNode[]::new);
+            this.unread = group.children().stream().map(SchemaNode::name).filter(selected.negate()).toList();
             this.indexes = CollectionUtils.newHashMap(columns.length);
             for (int i = 0; i < columns.length; i++) {
                 indexes.put(columns[i].name(), i);
@@ -259,6 +265,17 @@ sealed interface ColumnNode {
          */
         int indexOf(String key) {
             return indexes.getOrDefault(key, UNKNOWN);
+        }
+
+        /**
+         * Whether there is a column.
+         *
+         * @param column     The column name
+         * @param ignoreCase Whether the case of the name matters
+         * @return True if there is
+         */
+        boolean has(String column, boolean ignoreCase) {
+            return indexes.containsKey(column) || ignoreCase && indexes.keySet().stream().anyMatch(column::equalsIgnoreCase);
         }
 
         /**
@@ -301,13 +318,7 @@ sealed interface ColumnNode {
                 return;
             }
             keyColumns = Arrays.stream(names(keys)).mapToInt(this::indexOf).toArray();
-            columnKeys = new int[columns.length];
-            Arrays.fill(columnKeys, UNKNOWN);
-            for (int i = 0; i < keyColumns.length; i++) {
-                if (keyColumns[i] != UNKNOWN) {
-                    columnKeys[keyColumns[i]] = i;
-                }
-            }
+            columnKeys = Arrays.stream(columns).mapToInt(column -> keys.indexOf(column.name())).toArray();
             this.keys = keys;
         }
 

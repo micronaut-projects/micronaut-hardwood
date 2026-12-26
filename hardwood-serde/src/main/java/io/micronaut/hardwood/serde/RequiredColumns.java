@@ -21,13 +21,15 @@ import io.micronaut.core.beans.BeanIntrospection;
 import io.micronaut.core.beans.exceptions.IntrospectionException;
 import io.micronaut.core.bind.annotation.Bindable;
 import io.micronaut.core.type.Argument;
+import io.micronaut.inject.annotation.AnnotationMetadataHierarchy;
 import io.micronaut.serde.Keys;
 import io.micronaut.serde.SerdeIntrospections;
 import io.micronaut.serde.config.annotation.SerdeConfig;
-import io.micronaut.serde.config.naming.PropertyNamingStrategy;
 import io.micronaut.serde.exceptions.SerdeException;
 
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -44,8 +46,7 @@ record RequiredColumns(SerdeIntrospections introspections) {
     private static final Set<String> OPTIONAL_PRIMITIVES = Set.of("java.util.OptionalInt", "java.util.OptionalLong", "java.util.OptionalDouble");
 
     /**
-     * Check the columns for the constructor of a type. A property that is set in another way keeps the
-     * value that the constructor gave it, so it can be missing.
+     * Check the columns that a deserializer turns out to look for.
      *
      * @param type    The type
      * @param keys    The names that its deserializer looks for
@@ -54,7 +55,28 @@ record RequiredColumns(SerdeIntrospections introspections) {
      * @throws SerdeException if a required column is missing
      */
     void check(Argument<?> type, Keys keys, ColumnNode.Struct columns, String path) throws SerdeException {
-        Set<String> missing = Arrays.stream(ColumnNode.Struct.names(keys)).filter(name -> !has(columns, name)).collect(Collectors.toSet());
+        for (String column : columns.unread) {
+            if (keys.indexOf(column) >= 0) {
+                throw new SerdeException("The column [" + path(path, column) + "] was not read from the file, because the properties of ["
+                    + type.getType().getName() + "] do not show that it is needed");
+            }
+        }
+        check(type, List.of(ColumnNode.Struct.names(keys)), keys.caseInsensitive(), columns, path);
+    }
+
+    /**
+     * Check the columns for the constructor of a type. A property that is set in another way keeps the
+     * value that the constructor gave it, so it can be missing.
+     *
+     * @param type       The type
+     * @param names      The names that its deserializer looks for
+     * @param ignoreCase Whether the case of the names matters
+     * @param columns    The columns of the file
+     * @param path       The path of the group with the columns
+     * @throws SerdeException if a required column is missing
+     */
+    void check(Argument<?> type, Collection<String> names, boolean ignoreCase, ColumnNode.Struct columns, String path) throws SerdeException {
+        Set<String> missing = names.stream().filter(name -> !columns.has(name, ignoreCase)).collect(Collectors.toSet());
         if (missing.isEmpty()) {
             return;
         }
@@ -66,10 +88,13 @@ record RequiredColumns(SerdeIntrospections introspections) {
             return;
         }
         for (Argument<?> argument : introspection.getConstructorArguments()) {
-            AnnotationMetadata metadata = argument.getAnnotationMetadata();
-            String name = name(introspection, argument);
-            if (missing.contains(name) && isRequired(argument)
-                && Arrays.stream(metadata.stringValues(SerdeConfig.class, SerdeConfig.ALIASES)).noneMatch(alias -> has(columns, alias))) {
+            // A record has the annotations on the property
+            AnnotationMetadata metadata = introspection.getProperty(argument.getName())
+                .<AnnotationMetadata>map(property -> new AnnotationMetadataHierarchy(property.getAnnotationMetadata(), argument.getAnnotationMetadata()))
+                .orElseGet(argument::getAnnotationMetadata);
+            String name = PropertyNames.name(introspection, argument.getName(), metadata);
+            if (missing.contains(name) && isRequired(argument) && !PropertyNames.isIgnored(metadata)
+                && Arrays.stream(metadata.stringValues(SerdeConfig.class, SerdeConfig.ALIASES)).noneMatch(alias -> columns.has(alias, ignoreCase))) {
                 throw new SerdeException("The file has no column [" + path(path, name) + "], which [" + type.getType().getName()
                     + "] requires. Make the property nullable or give it a default value to read files without the column");
             }
@@ -80,22 +105,8 @@ record RequiredColumns(SerdeIntrospections introspections) {
         return parent.isEmpty() || name.isEmpty() ? parent + name : parent + "." + name;
     }
 
-    private static boolean has(ColumnNode.Struct columns, String name) {
-        return columns.indexOf(name) >= 0;
-    }
-
     private static boolean isRequired(Argument<?> argument) {
         return !argument.isNullable() && !argument.isOptional() && !OPTIONAL_PRIMITIVES.contains(argument.getType().getName())
             && argument.getAnnotationMetadata().stringValue(Bindable.class, "defaultValue").isEmpty();
-    }
-
-    private static String name(BeanIntrospection<?> introspection, Argument<?> argument) {
-        AnnotationMetadata metadata = argument.getAnnotationMetadata();
-        return metadata.stringValue(SerdeConfig.class, SerdeConfig.PROPERTY)
-            .or(() -> metadata.stringValue(SerdeConfig.class, SerdeConfig.NAMING)
-                .or(() -> introspection.stringValue(SerdeConfig.class, SerdeConfig.NAMING))
-                .flatMap(PropertyNamingStrategy::forName)
-                .map(strategy -> strategy.translate(argument)))
-            .orElse(argument.getName());
     }
 }
