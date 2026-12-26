@@ -30,8 +30,8 @@ import java.util.stream.Stream;
 
 /**
  * Finds the schema of exactly one type. The schema of a supertype does not have all columns, and the one
- * of {@code Box<Long>} is not the one of {@code Box<String>}. A schema that is declared for {@code Box} or
- * {@code Box<?>} is used if there is none for the type arguments that are asked for.
+ * of {@code Box<Long>} is not the one of {@code Box<String>}. A schema that is declared for {@code Box<?>} is
+ * used if there is none for the type arguments that are asked for.
  *
  * @param type The type that is written
  */
@@ -79,12 +79,11 @@ record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchem
     }
 
     /**
-     * Whether a type is declared as {@code Box} or {@code Box<?>}. A type parameter with a bound is not enough,
-     * because there may be other bounds that are not known here.
+     * Whether a type is declared as {@code Box<?>}. {@code Box} and the {@code Box<T>} of a generic bean look
+     * the same here, and what is known of {@code T} does not tell which type arguments it allows.
      */
     private static boolean isForAnyArguments(Argument<?> described) {
         return Stream.of(described.getTypeParameters()).allMatch(parameter -> parameter instanceof WildcardArgument<?> wildcard
-            ? !wildcard.hasLowerBound() && wildcard.getUpperBounds().stream().allMatch(bound -> bound.getType() == Object.class)
-            : parameter.isTypeVariable() && parameter.getType() == Object.class);
+            && !wildcard.hasLowerBound() && wildcard.getUpperBounds().stream().allMatch(bound -> bound.getType() == Object.class));
     }
 }
