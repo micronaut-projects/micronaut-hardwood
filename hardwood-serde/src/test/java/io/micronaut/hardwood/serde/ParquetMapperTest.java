@@ -269,16 +269,20 @@ class ParquetMapperTest {
 
         assertEquals("text", writeOne(directory.resolve("text.parquet"), text, new Box<>("a")));
         assertEquals("number", writeOne(directory.resolve("number.parquet"), number, new Box<>(1L)));
+        // This one names the type parameter after the type and not T
+        assertEquals("text", writeOne(directory.resolve("named.parquet"), (Argument) Argument.of(Box.class, Argument.STRING), new Box<>("a")));
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), other));
         assertTrue(e.getMessage().startsWith("There is no Parquet schema for [" + Box.class.getCanonicalName() + "<java.lang.Integer>]"), e.getMessage());
     }
 
     @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
-    void aSchemaWithoutTypeArgumentsIsUsedForAllOfThem(@TempDir Path directory) throws IOException {
-        Argument<Counter<Long>> type = Argument.of((Class) Counter.class, Long.class);
-
-        assertEquals("counter", writeOne(directory.resolve("counter.parquet"), type, new Counter<>(1)));
+    void aSchemaWithoutATypeArgumentIsUsedForThoseThatItIncludes(@TempDir Path directory) throws IOException {
+        assertEquals("any", writeOne(directory.resolve("any.parquet"), (Argument) Argument.of(AnyCounter.class, Long.class), new AnyCounter<>(1)));
+        assertEquals("raw", writeOne(directory.resolve("raw.parquet"), (Argument) Argument.of(RawCounter.class, Long.class), new RawCounter<>(1)));
+        assertEquals("numbers", writeOne(directory.resolve("numbers.parquet"), (Argument) Argument.of(NumberCounter.class, Long.class), new NumberCounter<>(1)));
+        assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(NumberCounter.class, String.class)));
+        assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(ObjectCounter.class, String.class)));
     }
 
     private <T> String writeOne(Path path, Argument<T> type, T value) throws IOException {
@@ -448,7 +452,19 @@ class ParquetMapperTest {
     }
 
     @Serdeable
-    record Counter<T>(int count) {
+    record AnyCounter<T>(int count) {
+    }
+
+    @Serdeable
+    record RawCounter<T>(int count) {
+    }
+
+    @Serdeable
+    record NumberCounter<T>(int count) {
+    }
+
+    @Serdeable
+    record ObjectCounter<T>(int count) {
     }
 
     @Factory
@@ -466,8 +482,28 @@ class ParquetMapperTest {
         }
 
         @Singleton
-        ParquetSchemaDefinition<Counter<?>> counter() {
-            return definition(Counter.class, FileSchema.builder("counter").primitive("count", PhysicalType.INT32, RepetitionType.REQUIRED).build());
+        ParquetSchemaDefinition<AnyCounter<?>> any() {
+            return definition(AnyCounter.class, counter("any"));
+        }
+
+        @Singleton
+        @SuppressWarnings("rawtypes")
+        ParquetSchemaDefinition<RawCounter> raw() {
+            return definition(RawCounter.class, counter("raw"));
+        }
+
+        @Singleton
+        ParquetSchemaDefinition<NumberCounter<? extends Number>> numbers() {
+            return definition(NumberCounter.class, counter("numbers"));
+        }
+
+        @Singleton
+        ParquetSchemaDefinition<ObjectCounter<Object>> objects() {
+            return definition(ObjectCounter.class, counter("objects"));
+        }
+
+        private static FileSchema counter(String name) {
+            return FileSchema.builder(name).primitive("count", PhysicalType.INT32, RepetitionType.REQUIRED).build();
         }
 
         @SuppressWarnings("unchecked")

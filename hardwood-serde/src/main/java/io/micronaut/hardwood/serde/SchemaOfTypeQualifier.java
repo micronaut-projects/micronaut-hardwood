@@ -18,19 +18,21 @@ package io.micronaut.hardwood.serde;
 import io.micronaut.context.Qualifier;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
+import io.micronaut.core.type.WildcardArgument;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
 import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.BeanType;
-import org.jspecify.annotations.Nullable;
 
-import java.util.Arrays;
 import java.util.List;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
  * Finds the schema of exactly one type. The schema of a supertype does not have all columns, and the one
- * of {@code Box<Long>} is not the one of {@code Box<String>}. A schema that is declared for {@code Box}
- * without a type argument is used if there is none for the type arguments that are asked for.
+ * of {@code Box<Long>} is not the one of {@code Box<String>}. A schema that is declared for {@code Box} or
+ * {@code Box<?>} is used if there is none for the type arguments that are asked for.
  *
  * @param type The type that is written
  */
@@ -40,27 +42,44 @@ record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchem
 
     @Override
     public <B extends BeanType<ParquetSchemaDefinition>> Stream<B> reduce(Class<ParquetSchemaDefinition> beanType, Stream<B> candidates) {
-        List<B> sameClass = candidates.filter(candidate -> {
-            Argument<?> described = describedType(candidate);
-            return described != null && described.getType() == type.getType();
-        }).toList();
+        List<B> sameClass = candidates.filter(candidate -> isDescribed(candidate, described -> described.getType() == type.getType())).toList();
         if (type.getTypeParameters().length == 0) {
             return sameClass.stream();
         }
-        List<B> sameType = sameClass.stream().filter(candidate -> type.equalsType(describedType(candidate))).toList();
-        return sameType.isEmpty() ? sameClass.stream().filter(candidate -> isGeneric(describedType(candidate))) : sameType.stream();
+        List<B> sameType = sameClass.stream().filter(candidate -> isDescribed(candidate, described -> isSame(described, type))).toList();
+        return sameType.isEmpty()
+            ? sameClass.stream().filter(candidate -> isDescribed(candidate, described -> includes(described, type)))
+            : sameType.stream();
     }
 
-    private static @Nullable Argument<?> describedType(BeanType<ParquetSchemaDefinition> candidate) {
-        if (candidate instanceof BeanDefinition<ParquetSchemaDefinition> definition) {
-            List<Argument<?>> arguments = definition.getTypeArguments(ParquetSchemaDefinition.class);
-            return arguments.isEmpty() ? null : arguments.getFirst();
-        }
-        return null;
+    private static boolean isDescribed(BeanType<ParquetSchemaDefinition> candidate, Predicate<Argument<?>> described) {
+        return candidate instanceof BeanDefinition<ParquetSchemaDefinition> definition
+            && definition.getTypeArguments(ParquetSchemaDefinition.class).stream().limit(1).anyMatch(described);
     }
 
-    private static boolean isGeneric(@Nullable Argument<?> described) {
-        return described != null
-            && Arrays.stream(described.getTypeParameters()).allMatch(argument -> argument.isTypeVariable() || argument.getType() == Object.class);
+    /**
+     * Compares by position, because {@link Argument#equalsType(Argument)} also compares the names of the
+     * type parameters, which an argument that is created by hand does not have.
+     */
+    private static boolean isSame(Argument<?> described, Argument<?> requested) {
+        return described.getType() == requested.getType() && allParameters(described, requested, SchemaOfTypeQualifier::isSame);
+    }
+
+    private static boolean includes(Argument<?> described, Argument<?> requested) {
+        return described.getTypeParameters().length == 0
+            || allParameters(described, requested, (parameter, argument) -> isOpen(parameter)
+                ? parameter.getType().isAssignableFrom(argument.getType())
+                : isSame(parameter, argument));
+    }
+
+    private static boolean allParameters(Argument<?> described, Argument<?> requested, BiPredicate<Argument<?>, Argument<?>> condition) {
+        Argument<?>[] parameters = described.getTypeParameters();
+        Argument<?>[] arguments = requested.getTypeParameters();
+        return parameters.length == arguments.length
+            && IntStream.range(0, parameters.length).allMatch(i -> condition.test(parameters[i], arguments[i]));
+    }
+
+    private static boolean isOpen(Argument<?> parameter) {
+        return parameter.isTypeVariable() && !(parameter instanceof WildcardArgument<?> wildcard && wildcard.hasLowerBound());
     }
 }
