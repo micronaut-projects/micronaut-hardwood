@@ -54,7 +54,10 @@ Every property maps to a column by its type:
 
 Times and timestamps are stored in microseconds, unless ann:hardwood.annotation.ParquetField[] sets another unit.
 
-A column is `REQUIRED` unless the property is `@Nullable`, or is an `Optional`, `OptionalInt`, `OptionalLong` or `OptionalDouble`; then it is `OPTIONAL`. The same applies to the elements of a list and the values of a map: `List<@Nullable String>` has optional elements. A column is also `OPTIONAL` when the property or its type has a `@JsonInclude` rule that can leave out a value: `NON_EMPTY` for anything but a primitive, and `NON_DEFAULT`.
+A column is `REQUIRED` unless the property is `@Nullable`, or is an `Optional`, `OptionalInt`, `OptionalLong` or `OptionalDouble`; then it is `OPTIONAL`. The same applies to the elements of a list and the values of a map: `List<@Nullable String>` has optional elements. A column is also `OPTIONAL` when serialization can leave out its value, because the property or its type has:
+
+* a `@JsonInclude` rule that applies to it: `NON_EMPTY` for anything but a primitive, and `NON_DEFAULT`; or
+* a `@JsonView`, because the view may not be active.
 
 WARNING: With Micronaut Core 5.2, a type-use annotation on an array of primitives, such as `byte @Nullable []`, is not recognized and the column is `REQUIRED`. Use `Optional<byte[]>`, or annotate the property with `@io.micronaut.core.annotation.Nullable`.
 

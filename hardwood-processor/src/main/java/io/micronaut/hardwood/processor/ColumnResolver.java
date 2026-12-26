@@ -274,7 +274,7 @@ final class ColumnResolver {
 
     private Slot key(ClassElement type) {
         boolean supported = !type.isArray()
-            && (type.isEnum() && SerdeShape.valueMember(type) == null || KEY_TYPES.contains(type.getName()));
+            && (SerdeShape.isEnum(type) && SerdeShape.valueMember(type) == null || KEY_TYPES.contains(type.getName()));
         FieldOptions options = FieldOptions.of(type.getAnnotationMetadata());
         ColumnType leaf = supported ? columnType(type, options) : null;
         if (leaf == null) {
@@ -321,7 +321,7 @@ final class ColumnResolver {
     }
 
     private @Nullable ColumnType leaf(ClassElement type, FieldOptions options) {
-        if (type.isEnum()) {
+        if (SerdeShape.isEnum(type)) {
             requireSupported(SerdeShape.unsupported(type));
             return new Logical(LogicalType.enumType());
         }

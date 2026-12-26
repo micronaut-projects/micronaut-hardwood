@@ -44,9 +44,24 @@ import java.util.stream.Collectors;
 final class SerdeShape {
 
     private static final String DEFAULT_SERIALIZER = "io.micronaut.serde.Serializer";
+    private static final List<String> NAMING_ANNOTATIONS = List.of(
+        "com.fasterxml.jackson.annotation.JsonProperty",
+        "com.fasterxml.jackson.annotation.JsonGetter"
+    );
     private static final String UNWRAP_SINGLE_ELEMENTS = "WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED";
 
     private SerdeShape() {
+    }
+
+    /**
+     * Whether a type is an enum. {@link ClassElement#isEnum()} is false for the argument of a type variable
+     * that is inherited, such as the element of a {@code List<Kind>} seen as a collection.
+     *
+     * @param type The type
+     * @return True if it is an enum
+     */
+    static boolean isEnum(ClassElement type) {
+        return type.isEnum() || !type.isArray() && !type.getName().equals(Enum.class.getName()) && type.isAssignable(Enum.class);
     }
 
     /**
@@ -79,8 +94,9 @@ final class SerdeShape {
      */
     static boolean isSelected(ClassElement type, PropertyElement property, String translatedName) {
         String name = property.stringValue(SerdeConfig.class, SerdeConfig.PROPERTY)
-            // Set by the serialization processor from the naming strategy, so not an explicit name
-            .filter(explicitName -> !explicitName.equals(translatedName))
+            // The serialization processor also sets the name that comes from the naming strategy
+            .filter(explicitName -> !explicitName.equals(translatedName)
+                || NAMING_ANNOTATIONS.stream().anyMatch(annotation -> property.stringValue(annotation).filter(explicitName::equals).isPresent()))
             .orElseGet(property::getName);
         if (!type.booleanValue(SerdeConfig.SerIgnored.class, SerdeConfig.SerIgnored.ALLOW_SERIALIZE).orElse(false)
             && List.of(type.stringValues(SerdeConfig.SerIgnored.class)).contains(name)) {
@@ -91,7 +107,8 @@ final class SerdeShape {
     }
 
     /**
-     * Whether the inclusion rule can make serialization leave out a value that is not null.
+     * Whether serialization can leave out a value that is not null, because of an inclusion rule or because
+     * the property belongs to a view that is not active.
      *
      * @param type      The type that has the property
      * @param property  The property
@@ -99,6 +116,9 @@ final class SerdeShape {
      * @return True if the value can be left out
      */
     static boolean canOmit(ClassElement type, PropertyElement property, ClassElement valueType) {
+        if (property.isPresent(SerdeConfig.class, SerdeConfig.VIEWS) || type.isPresent(SerdeConfig.class, SerdeConfig.VIEWS)) {
+            return true;
+        }
         SerdeConfig.SerInclude include = property.enumValue(SerdeConfig.class, SerdeConfig.INCLUDE, SerdeConfig.SerInclude.class)
             .or(() -> type.enumValue(SerdeConfig.class, SerdeConfig.INCLUDE, SerdeConfig.SerInclude.class))
             .orElse(SerdeConfig.SerInclude.ALWAYS);
@@ -151,7 +171,7 @@ final class SerdeShape {
             return "has dynamic properties (@JsonAnyGetter)";
         }
         FormatConfiguration format = FormatConfiguration.from(type.getAnnotationMetadata());
-        if (format != null && format.shape() != FormatConfiguration.Shape.ANY && (type.isEnum() || !format.shape().isPojoShape())) {
+        if (format != null && format.shape() != FormatConfiguration.Shape.ANY && (isEnum(type) || !format.shape().isPojoShape())) {
             return "is written in the shape " + format.shape();
         }
         return unsupported(type.getAnnotationMetadata());

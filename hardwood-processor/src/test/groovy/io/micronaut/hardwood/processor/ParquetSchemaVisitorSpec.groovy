@@ -227,7 +227,7 @@ record Company(String name) {
         context.close()
     }
 
-    void "a nested type gets a flat class name"() {
+    void "a nested type does not share its schema class with a type of a similar name"() {
         when:
         def loader = buildClassLoader('test.Outer', source('''
 class Outer {
@@ -235,11 +235,87 @@ class Outer {
     record Inner(long id) {
     }
 }
+
+@ParquetSchema
+record Outer_Inner(String name) {
+}
 '''))
-        FileSchema schema = loader.loadClass('test.Outer_InnerParquetSchema').getField('SCHEMA').get(null)
+        FileSchema nested = loader.loadClass('test.Outer$InnerParquetSchema').getField('SCHEMA').get(null)
+        FileSchema topLevel = loader.loadClass('test.Outer_InnerParquetSchema').getField('SCHEMA').get(null)
 
         then:
-        schema.name == 'inner'
+        nested.name == 'inner'
+        nested.rootNode.children()*.name() == ['id']
+        topLevel.name == 'outer_Inner'
+        topLevel.rootNode.children()*.name() == ['name']
+    }
+
+    void "enums can be the elements of any collection"() {
+        when:
+        FileSchema schema = schemaOf('Holder', '''
+@ParquetSchema
+record Holder(List<Kind> list, Set<@Nullable Kind> set, Kind[] array, Kinds subtype) {
+    enum Kind { HOME, WORK }
+
+    static class Kinds extends ArrayList<Kind> {
+    }
+}
+''')
+
+        then:
+        schema.toString() == FileSchema.builder("holder")
+            .list("list", REQUIRED, e -> e.primitive(LogicalType.enumType(), REQUIRED))
+            .list("set", REQUIRED, e -> e.primitive(LogicalType.enumType(), OPTIONAL))
+            .list("array", REQUIRED, e -> e.primitive(LogicalType.enumType(), REQUIRED))
+            .list("subtype", REQUIRED, e -> e.primitive(LogicalType.enumType(), REQUIRED))
+            .build()
+            .toString()
+    }
+
+    void "a property that belongs to a view is optional"() {
+        when:
+        FileSchema schema = schemaOf('Holder', '''
+@ParquetSchema
+record Holder(long id, @JsonView(Internal.class) long internal, Restricted restricted) {
+    interface Internal {
+    }
+
+    @JsonView(Internal.class)
+    record Restricted(int count) {
+    }
+}
+''')
+
+        then:
+        schema.toString() == FileSchema.builder("holder")
+            .primitive("id", PhysicalType.INT64, REQUIRED)
+            .primitive("internal", PhysicalType.INT64, OPTIONAL)
+            .struct("restricted", REQUIRED, s -> s.primitive("count", PhysicalType.INT32, OPTIONAL))
+            .build()
+            .toString()
+    }
+
+    @Unroll
+    void "a type with a naming strategy refers to a property by its explicit name with #annotation"() {
+        when:
+        FileSchema schema = schemaOf('Holder', """
+@ParquetSchema
+@Serdeable(naming = SnakeCaseStrategy.class)
+$annotation
+record Holder(@JsonProperty("home_city") String homeCity, String zipCode) {
+}
+""")
+
+        then:
+        schema.rootNode.children()*.name() == columns
+
+        where:
+        annotation                              | columns
+        '@JsonIncludeProperties("home_city")'   | ['home_city']
+        '@JsonIncludeProperties("zipCode")'     | ['zip_code']
+        '@JsonIgnoreProperties("home_city")'    | ['zip_code']
+        '@JsonIgnoreProperties("homeCity")'     | ['home_city', 'zip_code']
+        '@JsonIgnoreProperties("zip_code")'     | ['home_city', 'zip_code']
     }
 
     @Unroll
