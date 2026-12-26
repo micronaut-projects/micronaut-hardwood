@@ -32,6 +32,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -68,11 +69,13 @@ class DuckDbTest {
             file.write(ParquetFixture.encode(context, Order.class, orders));
         }
 
-        try (Connection connection = DriverManager.getConnection("jdbc:duckdb:"); Statement statement = connection.createStatement();
-             ResultSet rows = statement.executeQuery("""
+        try (Connection connection = DriverManager.getConnection("jdbc:duckdb:");
+             PreparedStatement statement = connection.prepareStatement("""
                  SELECT id, state::VARCHAR, total, day::VARCHAR, "at"::VARCHAR, "local"::VARCHAR, epoch_us(created), ref::VARCHAR,
                         customer.name, customer.vip, len(tags), tags[2], attributes['x'][2], hex(data), vector[3]
-                 FROM read_parquet('%s') ORDER BY id""".formatted(path))) {
+                 FROM read_parquet(?) ORDER BY id""")) {
+            statement.setString(1, path.toString());
+            ResultSet rows = statement.executeQuery();
             assertTrue(rows.next());
             assertEquals("1|OPEN|12.34|2024-02-29|01:02:03|2024-01-02 03:04:05|1704164645123456|00000000-0000-0001-0000-000000000002|Ada|null|2|b|2|0102|3.0", row(rows));
             assertTrue(rows.next());
@@ -93,7 +96,7 @@ class DuckDbTest {
                            CASE WHEN i %% 2 = 0 THEN {'name': 'Ada', 'vip': NULL::BOOLEAN, 'unused': 1} END AS customer,
                            ['a', 'b'] AS tags, MAP {'x': [1, 2]} AS attributes, 'ab'::BLOB AS data, 'unused' AS unused
                     FROM range(3000) t(i)
-                ) TO '%s' (FORMAT parquet, COMPRESSION gzip, ROW_GROUP_SIZE 1000)""".formatted(path));
+                ) TO '%s' (FORMAT parquet, COMPRESSION gzip, ROW_GROUP_SIZE 1000)""".formatted(path.toString().replace("'", "''")));
         }
         List<Foreign> records;
         try (ApplicationContext context = ApplicationContext.run()) {
