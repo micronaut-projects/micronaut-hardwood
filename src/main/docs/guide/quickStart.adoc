@@ -4,6 +4,14 @@ dependency:micronaut-hardwood-processor[groupId="io.micronaut.hardwood",scope="a
 
 dependency:micronaut-hardwood[groupId="io.micronaut.hardwood"]
 
+Kotlin needs a second processor that writes the Kotlin sources, and both belong in the `ksp` configuration:
+
+[source,kotlin]
+----
+ksp("io.micronaut.hardwood:micronaut-hardwood-processor")
+ksp("io.micronaut.sourcegen:micronaut-sourcegen-generator-kotlin")
+----
+
 Annotate a type with ann:hardwood.annotation.ParquetSchema[]:
 
 snippet::io.micronaut.hardwood.docs.Person[]

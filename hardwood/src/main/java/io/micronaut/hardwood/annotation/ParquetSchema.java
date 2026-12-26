@@ -30,8 +30,10 @@ import java.lang.annotation.Target;
  * without a bean context.</p>
  *
  * <p>Every property that Micronaut Serialization writes becomes a column, named as Micronaut
- * Serialization names it. Primitive properties and references are {@code REQUIRED}; properties that are
- * {@code Nullable} or {@link java.util.Optional} are {@code OPTIONAL}.</p>
+ * Serialization names it. Primitive properties and references are {@code REQUIRED}. Properties that are
+ * {@code Nullable} or {@link java.util.Optional} are {@code OPTIONAL}, and so are those that Micronaut
+ * Serialization can leave out, because of a {@code @JsonView} or a {@code @JsonInclude} rule such as
+ * {@code NON_DEFAULT}.</p>
  *
  * @since 1.0.0
  */
