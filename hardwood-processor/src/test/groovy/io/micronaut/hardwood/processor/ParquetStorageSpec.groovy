@@ -107,6 +107,26 @@ record Home($inner long id) {
         ''                                 | '@ParquetField(encoding = ColumnEncoding.PLAIN)'
     }
 
+    @Unroll
+    void "a column with the path of the group inside #type cannot have a Bloom filter"() {
+        when:
+        definitionOf("""
+@ParquetSchema
+record Holder(@JsonProperty("items.$group") @ParquetField(bloomFilter = true) long flat, $type items) {
+}
+""")
+
+        then:
+        RuntimeException e = thrown()
+        e.message.contains("Cannot generate the Parquet schema of [test.Holder]: there are two columns with the path [items.$group], so neither can have an encoding or a Bloom filter")
+
+        where:
+        type                                  | group
+        'List<String>'                        | 'list'
+        '@ParquetField(dimensions = 3) float[]' | 'list'
+        'Map<String, Long>'                   | 'key_value'
+    }
+
     void "a column with the path of a nested one can be stored in the default way"() {
         expect:
         definitionOf('''

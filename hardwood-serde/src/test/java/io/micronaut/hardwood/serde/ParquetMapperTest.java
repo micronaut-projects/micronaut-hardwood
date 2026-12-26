@@ -33,7 +33,9 @@ import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ColumnEncoding;
 import dev.hardwood.writer.RowWriteResult;
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.core.type.Argument;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
 import io.micronaut.hardwood.annotation.ParquetField;
 import io.micronaut.hardwood.annotation.ParquetSchema;
@@ -259,9 +261,42 @@ class ParquetMapperTest {
     }
 
     @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void theSchemaIsTheOneOfTheTypeArguments(@TempDir Path directory) throws IOException {
+        Argument<Box<String>> text = Argument.of((Class) Box.class, String.class);
+        Argument<Box<Long>> number = Argument.of((Class) Box.class, Long.class);
+        Argument<Box<Integer>> other = Argument.of((Class) Box.class, Integer.class);
+
+        assertEquals("text", writeOne(directory.resolve("text.parquet"), text, new Box<>("a")));
+        assertEquals("number", writeOne(directory.resolve("number.parquet"), number, new Box<>(1L)));
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), other));
+        assertTrue(e.getMessage().startsWith("There is no Parquet schema for [" + Box.class.getCanonicalName() + "<java.lang.Integer>]"), e.getMessage());
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void aSchemaWithoutTypeArgumentsIsUsedForAllOfThem(@TempDir Path directory) throws IOException {
+        Argument<Counter<Long>> type = Argument.of((Class) Counter.class, Long.class);
+
+        assertEquals("counter", writeOne(directory.resolve("counter.parquet"), type, new Counter<>(1)));
+    }
+
+    private <T> String writeOne(Path path, Argument<T> type, T value) throws IOException {
+        try (ParquetRecordWriter<T> writer = parquet.writer(OutputFile.of(path), type)) {
+            writer.write(value);
+        }
+        try (ParquetRecordReader<T> reader = parquet.reader(InputFile.of(path), type)) {
+            assertEquals(List.of(value), reader.stream().toList());
+        }
+        try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(path))) {
+            return reader.getFileSchema().getName();
+        }
+    }
+
+    @Test
     void aTypeWithoutASchemaCanOnlyBeRead() throws IOException {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Plain.class));
-        assertEquals("There is no Parquet schema for [io.micronaut.hardwood.serde.ParquetMapperTest$Plain]. Annotate the type with @ParquetSchema and add"
+        assertEquals("There is no Parquet schema for [io.micronaut.hardwood.serde.ParquetMapperTest.Plain]. Annotate the type with @ParquetSchema and add"
             + " micronaut-hardwood-processor to the annotation processors, or declare a bean of the type ParquetSchemaDefinition<Plain>", e.getMessage());
 
         InMemoryOutputFile file = OutputFile.inMemory();
@@ -405,6 +440,49 @@ class ParquetMapperTest {
     private static List<Path> files(Path directory) throws IOException {
         try (Stream<Path> files = Files.list(directory)) {
             return files.toList();
+        }
+    }
+
+    @Serdeable
+    record Box<T>(T value) {
+    }
+
+    @Serdeable
+    record Counter<T>(int count) {
+    }
+
+    @Factory
+    @Requires(property = "spec.name", value = "ParquetMapperTest")
+    static class GenericSchemas {
+
+        @Singleton
+        ParquetSchemaDefinition<Box<String>> text() {
+            return definition(Box.class, FileSchema.builder("text").primitive("value", LogicalType.string(), RepetitionType.REQUIRED).build());
+        }
+
+        @Singleton
+        ParquetSchemaDefinition<Box<Long>> number() {
+            return definition(Box.class, FileSchema.builder("number").primitive("value", PhysicalType.INT64, RepetitionType.REQUIRED).build());
+        }
+
+        @Singleton
+        ParquetSchemaDefinition<Counter<?>> counter() {
+            return definition(Counter.class, FileSchema.builder("counter").primitive("count", PhysicalType.INT32, RepetitionType.REQUIRED).build());
+        }
+
+        @SuppressWarnings("unchecked")
+        private static <T> ParquetSchemaDefinition<T> definition(Class<?> type, FileSchema schema) {
+            return new ParquetSchemaDefinition<>() {
+                @Override
+                public Class<T> type() {
+                    return (Class<T>) type;
+                }
+
+                @Override
+                public FileSchema schema() {
+                    return schema;
+                }
+            };
         }
     }
 

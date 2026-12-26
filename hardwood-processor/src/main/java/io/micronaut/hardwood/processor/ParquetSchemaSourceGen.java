@@ -65,7 +65,6 @@ final class ParquetSchemaSourceGen {
     private static final String CREATE_METHOD = "createSchema";
     private static final String PRIMITIVE_METHOD = "primitive";
     private static final String CLASS_SUFFIX = "ParquetSchema";
-    private static final String ELEMENT_PATH = ".list.element";
 
     private static final ClassTypeDef FILE_SCHEMA = ClassTypeDef.of(FileSchema.class);
     private static final ClassTypeDef PHYSICAL_TYPE = ClassTypeDef.of(PhysicalType.class);
@@ -173,16 +172,24 @@ final class ParquetSchemaSourceGen {
         storage.accept(path, slot.storage());
         switch (slot.type()) {
             case Struct struct -> struct.columns().forEach(column -> collectStorage(path + "." + column.name(), column.slot(), storage));
-            case ListOf list -> collectStorage(path + ELEMENT_PATH, list.element(), storage);
-            case VectorOf vector -> collectStorage(path + ELEMENT_PATH, vector.element(), storage);
+            case ListOf list -> collectElementStorage(path, list.element(), storage);
+            case VectorOf vector -> collectElementStorage(path, vector.element(), storage);
             case MapOf map -> {
-                collectStorage(path + ".key_value.key", map.key(), storage);
-                collectStorage(path + ".key_value.value", map.value(), storage);
+                String entries = path + ".key_value";
+                storage.accept(entries, Storage.DEFAULT);
+                collectStorage(entries + ".key", map.key(), storage);
+                collectStorage(entries + ".value", map.value(), storage);
             }
             default -> {
                 // a leaf has nothing below it
             }
         }
+    }
+
+    private static void collectElementStorage(String path, Slot element, BiConsumer<String, Storage> storage) {
+        String elements = path + ".list";
+        storage.accept(elements, Storage.DEFAULT);
+        collectStorage(elements + ".element", element, storage);
     }
 
     private static ExpressionDef configure(ExpressionDef config, Map<String, Storage> storage) {
