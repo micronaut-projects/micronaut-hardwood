@@ -78,7 +78,7 @@ final class DefaultParquetMapper implements ParquetMapper {
         return beanContext.findBean(ParquetSchemaDefinition.class, new SchemaOfTypeQualifier(type))
             .orElseThrow(() -> new IllegalArgumentException("There is no Parquet schema for [" + type.getTypeString(false) + "]. "
                 // The processor does not accept a generic type
-                + (type.getTypeParameters().length == 0
+                + (type.getTypeParameters().length == 0 && type.getType().getTypeParameters().length == 0
                     ? "Annotate the type with @ParquetSchema and add micronaut-hardwood-processor to the annotation processors, or declare"
                     : "Declare")
                 + " a bean of the type ParquetSchemaDefinition<" + type.getTypeString(true) + ">"));
