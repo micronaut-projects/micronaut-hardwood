@@ -19,6 +19,8 @@ import dev.hardwood.metadata.LogicalType;
 import dev.hardwood.metadata.PhysicalType;
 import dev.hardwood.metadata.RepetitionType;
 import dev.hardwood.schema.FileSchema;
+import dev.hardwood.writer.ColumnEncoding;
+import dev.hardwood.writer.WriterConfig;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
 import io.micronaut.hardwood.processor.ColumnType.Column;
@@ -45,6 +47,7 @@ import javax.annotation.processing.Generated;
 import javax.lang.model.element.Modifier;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -60,11 +63,13 @@ final class ParquetSchemaSourceGen {
     private static final String CREATE_METHOD = "createSchema";
     private static final String PRIMITIVE_METHOD = "primitive";
     private static final String CLASS_SUFFIX = "ParquetSchema";
+    private static final String ELEMENT_PATH = ".list.element";
 
     private static final ClassTypeDef FILE_SCHEMA = ClassTypeDef.of(FileSchema.class);
     private static final ClassTypeDef PHYSICAL_TYPE = ClassTypeDef.of(PhysicalType.class);
     private static final ClassTypeDef LOGICAL_TYPE = ClassTypeDef.of(LogicalType.class);
     private static final ClassTypeDef TIME_UNIT = ClassTypeDef.of(LogicalType.TimeUnit.class);
+    private static final ClassTypeDef COLUMN_ENCODING = ClassTypeDef.of(ColumnEncoding.class);
     private static final ClassTypeDef REPETITION = ClassTypeDef.of(RepetitionType.class);
 
     private final boolean expressionLambdas;
@@ -111,7 +116,7 @@ final class ParquetSchemaSourceGen {
             .initializer(type.invokeStatic(createSchema))
             .build();
         TypeDef elementType = TypeDef.erasure(element);
-        return ClassDef.builder(className)
+        ClassDef.ClassDefBuilder definition = ClassDef.builder(className)
             .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
             .addJavadoc("The Parquet schema of {@link " + element.getCanonicalName() + "}.")
             .addAnnotation(Singleton.class)
@@ -128,8 +133,61 @@ final class ParquetSchemaSourceGen {
                 .overrides()
                 .returns(FileSchema.class)
                 .build((self, parameters) -> type.getStaticField(schemaField).returning()))
-            .addMethod(createSchema)
-            .build();
+            .addMethod(createSchema);
+        Map<String, Storage> storage = new LinkedHashMap<>();
+        columns.forEach(column -> collectStorage(column.name(), column.slot(), storage));
+        if (!storage.isEmpty()) {
+            definition.addMethod(MethodDef.builder("configure")
+                .addModifiers(Modifier.PUBLIC)
+                .overrides()
+                .addParameter("config", WriterConfig.Builder.class)
+                .returns(WriterConfig.Builder.class)
+                .build((self, parameters) -> configure(parameters.getFirst(), storage).returning()));
+        }
+        return definition.build();
+    }
+
+    /**
+     * Find the leaves that are not stored in the default way.
+     *
+     * @param path    The path that Hardwood knows the column by, with the groups that the format adds
+     * @param slot    The value of the column
+     * @param storage Receives how the leaves are stored by their path
+     */
+    private static void collectStorage(String path, Slot slot, Map<String, Storage> storage) {
+        switch (slot.type()) {
+            case Struct struct -> struct.columns().forEach(column -> collectStorage(path + "." + column.name(), column.slot(), storage));
+            case ListOf list -> collectStorage(path + ELEMENT_PATH, list.element(), storage);
+            case VectorOf vector -> collectStorage(path + ELEMENT_PATH, vector.element(), storage);
+            case MapOf map -> {
+                collectStorage(path + ".key_value.key", map.key(), storage);
+                collectStorage(path + ".key_value.value", map.value(), storage);
+            }
+            case Physical ignored -> collectStorage(path, slot.storage(), storage);
+            case Logical ignored -> collectStorage(path, slot.storage(), storage);
+        }
+    }
+
+    private static void collectStorage(String path, Storage leaf, Map<String, Storage> storage) {
+        if (leaf.encoding() != null || leaf.hasBloomFilter()) {
+            storage.put(path, leaf);
+        }
+    }
+
+    private static ExpressionDef configure(ExpressionDef config, Map<String, Storage> storage) {
+        ExpressionDef chain = config;
+        for (Map.Entry<String, Storage> column : storage.entrySet()) {
+            ExpressionDef path = ExpressionDef.constant(column.getKey());
+            ColumnEncoding encoding = column.getValue().encoding();
+            if (encoding != null) {
+                chain = chain.invoke(method(WriterConfig.Builder.class, "columnEncoding", String.class, ColumnEncoding.class),
+                    path, COLUMN_ENCODING.getStaticField(encoding.name(), COLUMN_ENCODING));
+            }
+            if (column.getValue().hasBloomFilter()) {
+                chain = chain.invoke(method(WriterConfig.Builder.class, "bloomFilter", String.class), path);
+            }
+        }
+        return chain;
     }
 
     private ExpressionDef schema(String schemaName, List<Column> columns) {
@@ -221,8 +279,8 @@ final class ParquetSchemaSourceGen {
 
     private ExpressionDef vectorElement(ExpressionDef builder, VectorOf vector, int depth) {
         Arguments arguments = new Arguments();
-        arguments.add(PhysicalType.class, PHYSICAL_TYPE.getStaticField(vector.element().name(), PHYSICAL_TYPE));
-        Integer elementId = vector.elementId();
+        arguments.add(PhysicalType.class, PHYSICAL_TYPE.getStaticField(vector.type().name(), PHYSICAL_TYPE));
+        Integer elementId = vector.element().fieldId();
         if (elementId != null) {
             arguments.add(Consumer.class, lambda(FileSchema.PrimitiveBuilder.class, "a" + (depth + 1),
                 attributes -> fieldId(attributes, FileSchema.PrimitiveBuilder.class, elementId)));

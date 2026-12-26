@@ -1,0 +1,514 @@
+/*
+ * Copyright 2017-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.hardwood.serde;
+
+import com.fasterxml.jackson.annotation.JsonIdentityInfo;
+import com.fasterxml.jackson.annotation.ObjectIdGenerators;
+import dev.hardwood.HardwoodContext;
+import dev.hardwood.InMemoryOutputFile;
+import dev.hardwood.InputFile;
+import dev.hardwood.OutputFile;
+import dev.hardwood.metadata.ColumnMetaData;
+import dev.hardwood.metadata.CompressionCodec;
+import dev.hardwood.metadata.Encoding;
+import dev.hardwood.metadata.LogicalType;
+import dev.hardwood.metadata.PhysicalType;
+import dev.hardwood.metadata.RepetitionType;
+import dev.hardwood.metadata.RowGroup;
+import dev.hardwood.reader.ParquetFileReader;
+import dev.hardwood.schema.FileSchema;
+import dev.hardwood.writer.ColumnEncoding;
+import dev.hardwood.writer.RowWriteResult;
+import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.hardwood.ParquetSchemaDefinition;
+import io.micronaut.hardwood.annotation.ParquetField;
+import io.micronaut.hardwood.annotation.ParquetSchema;
+import io.micronaut.serde.annotation.Serdeable;
+import io.micronaut.serde.exceptions.SerdeException;
+import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.math.BigDecimal;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class ParquetMapperTest {
+
+    private static final List<Item> ITEMS = List.of(new Item(1, "one"), new Item(2, "two"), new Item(3, "three"));
+
+    private ApplicationContext context;
+    private ParquetMapper parquet;
+
+    @BeforeAll
+    void start() {
+        context = ApplicationContext.run(Map.of("spec.name", "ParquetMapperTest"));
+        parquet = context.getBean(ParquetMapper.class);
+    }
+
+    @AfterAll
+    void stop() {
+        context.close();
+    }
+
+    @Test
+    void readsWhatItWrites(@TempDir Path directory) throws IOException {
+        Path path = directory.resolve("items.parquet");
+        try (ParquetRecordWriter<Item> writer = parquet.writer(OutputFile.of(path), Item.class)) {
+            writer.write(ITEMS.get(0));
+            writer.writeAll(ITEMS.subList(1, 2));
+            writer.writeAll(ITEMS.stream().skip(2));
+        }
+
+        try (ParquetRecordReader<Item> reader = parquet.reader(InputFile.of(path), Item.class)) {
+            assertEquals(ITEMS, list(reader));
+            assertEquals(ITEMS, reader.stream().toList(), "Every iteration starts with the first record");
+        }
+    }
+
+    @Test
+    void theFileAppearsWhenTheWriterIsClosed(@TempDir Path directory) throws IOException {
+        Path path = directory.resolve("items.parquet");
+        try (ParquetRecordWriter<Item> writer = parquet.writer(OutputFile.of(path), Item.class)) {
+            writer.writeAll(ITEMS);
+            assertFalse(Files.exists(path));
+        }
+
+        assertEquals(List.of(path), files(directory));
+    }
+
+    @Test
+    void aRecordThatDoesNotFitLeavesNoFile(@TempDir Path directory) throws IOException {
+        try (ParquetRecordWriter<Item> writer = parquet.writer(OutputFile.of(directory.resolve("items.parquet")), Item.class)) {
+            writer.write(ITEMS.getFirst());
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> writer.write(new Item(2, null)));
+            assertTrue(e.getMessage().contains("name"), e.getMessage());
+            assertThrows(IllegalStateException.class, () -> writer.write(ITEMS.getFirst()));
+        }
+
+        assertEquals(List.of(), files(directory));
+    }
+
+    @Test
+    void aRecordThatCannotBeSerializedLeavesNoFile(@TempDir Path directory) throws IOException {
+        try (ParquetRecordWriter<Fragile> writer = parquet.writer(OutputFile.of(directory.resolve("fragile.parquet")), Fragile.class)) {
+            writer.write(new Fragile("a"));
+            // No column has rejected a value, so this is not a record to leave out
+            assertThrows(SerdeException.class, () -> writer.tryWrite(new Fragile("broken")));
+            assertThrows(IllegalStateException.class, () -> writer.write(new Fragile("b")));
+        }
+
+        assertEquals(List.of(), files(directory));
+    }
+
+    @Test
+    void aFailureOfTheIterationLeavesTheOldFile(@TempDir Path directory) throws IOException {
+        Path path = directory.resolve("items.parquet");
+        try (ParquetRecordWriter<Item> writer = parquet.writer(OutputFile.of(path), Item.class)) {
+            writer.writeAll(ITEMS);
+        }
+        Stream<Item> failing = Stream.of(4, 5, 0).map(i -> new Item(20 / i, "new"));
+
+        try (ParquetRecordWriter<Item> writer = parquet.writer(OutputFile.of(path), Item.class)) {
+            assertThrows(ArithmeticException.class, () -> writer.writeAll(failing));
+        }
+
+        assertEquals(List.of(path), files(directory));
+        try (ParquetRecordReader<Item> reader = parquet.reader(InputFile.of(path), Item.class)) {
+            assertEquals(ITEMS, list(reader));
+        }
+    }
+
+    @Test
+    void theCallerCanDiscardAFile(@TempDir Path directory) throws IOException {
+        try (ParquetRecordWriter<Item> writer = parquet.writer(OutputFile.of(directory.resolve("items.parquet")), Item.class)) {
+            writer.writeAll(ITEMS);
+            writer.abort();
+        }
+
+        assertEquals(List.of(), files(directory));
+    }
+
+    @Test
+    void aRecordThatDoesNotFitCanBeLeftOut() throws IOException {
+        InMemoryOutputFile file = OutputFile.inMemory();
+        try (ParquetRecordWriter<Item> writer = parquet.writer(file, Item.class)) {
+            assertInstanceOf(RowWriteResult.Staged.class, writer.tryWrite(ITEMS.get(0)));
+            RowWriteResult.Rejected rejected = assertInstanceOf(RowWriteResult.Rejected.class, writer.tryWrite(new Item(9, null)));
+            assertEquals("name", rejected.fieldPath());
+            assertInstanceOf(RowWriteResult.Staged.class, writer.tryWrite(ITEMS.get(1)));
+        }
+
+        assertEquals(ITEMS.subList(0, 2), read(file.buffer(), Item.class));
+    }
+
+    @Test
+    void anObjectIsWrittenInFullInEveryRecord() throws IOException {
+        Owner owner = new Owner(1, "Ada");
+        InMemoryOutputFile file = OutputFile.inMemory();
+        try (ParquetRecordWriter<Pet> writer = parquet.writer(file, Pet.class)) {
+            writer.write(new Pet("a", owner));
+            // The owner was seen in a record that is not in the file
+            assertInstanceOf(RowWriteResult.Rejected.class, writer.tryWrite(new Pet(null, owner)));
+            writer.write(new Pet("b", owner));
+        }
+
+        assertEquals(List.of(new Pet("a", owner), new Pet("b", owner)), read(file.buffer(), Pet.class));
+    }
+
+    @Test
+    void theConfigurationApplies() throws IOException {
+        try (ApplicationContext configured = ApplicationContext.run(Map.of(
+            "micronaut.hardwood.threads", 0,
+            "micronaut.hardwood.writer.compression", "gzip",
+            "micronaut.hardwood.writer.compression-level", 9,
+            "micronaut.hardwood.writer.row-group-target-rows", 2,
+            "micronaut.hardwood.writer.precision-loss-policy", "round"
+        ))) {
+            ParquetMapper mapper = configured.getBean(ParquetMapper.class);
+            InMemoryOutputFile file = OutputFile.inMemory();
+            try (ParquetRecordWriter<Price> writer = mapper.writer(file, Price.class)) {
+                writer.writeAll(Stream.of("1.111", "2.226", "3").map(amount -> new Price(new BigDecimal(amount))));
+            }
+
+            try (ParquetRecordReader<Price> reader = mapper.reader(InputFile.of(file.buffer()), Price.class)) {
+                assertEquals(List.of("1.11", "2.23", "3.00"), reader.stream().map(price -> price.amount().toPlainString()).toList());
+            }
+            List<RowGroup> rowGroups = rowGroups(file.buffer());
+            assertEquals(List.of(2L, 1L), rowGroups.stream().map(RowGroup::numRows).toList());
+            assertEquals(CompressionCodec.GZIP, rowGroups.getFirst().columns().getFirst().metaData().codec());
+        }
+    }
+
+    @Test
+    void columnsAreStoredAsTheTypeSays() throws IOException {
+        InMemoryOutputFile file = OutputFile.inMemory();
+        try (ParquetRecordWriter<Event> writer = parquet.writer(file, Event.class)) {
+            writer.writeAll(IntStream.range(0, 1000).mapToObj(i -> new Event(i, i)));
+        }
+
+        List<ColumnMetaData> columns = rowGroups(file.buffer()).getFirst().columns().stream().map(column -> column.metaData()).toList();
+        assertTrue(columns.get(0).encodings().contains(Encoding.DELTA_BINARY_PACKED), columns.get(0).encodings()::toString);
+        assertNotNull(columns.get(0).bloomFilterOffset());
+        assertFalse(columns.get(1).encodings().contains(Encoding.DELTA_BINARY_PACKED));
+        assertNull(columns.get(1).bloomFilterOffset());
+    }
+
+    @Test
+    void aTypeWithoutASchemaCanOnlyBeRead() throws IOException {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Plain.class));
+        assertEquals("There is no Parquet schema for [io.micronaut.hardwood.serde.ParquetMapperTest$Plain]. Annotate the type with @ParquetSchema and add"
+            + " micronaut-hardwood-processor to the annotation processors, or declare a bean of the type ParquetSchemaDefinition<Plain>", e.getMessage());
+
+        InMemoryOutputFile file = OutputFile.inMemory();
+        try (ParquetRecordWriter<Item> writer = parquet.writer(file, Item.class)) {
+            writer.writeAll(ITEMS);
+        }
+        assertEquals(List.of(new Plain("one"), new Plain("two"), new Plain("three")), read(file.buffer(), Plain.class));
+    }
+
+    @Test
+    void theSchemaOfASubclassIsNotTheOneOfItsParent() throws IOException {
+        assertEquals("parent", schemaOf(new Parent(1)));
+        assertEquals("child", schemaOf(new Child(1, 2)));
+    }
+
+    @Test
+    void aBeanSuppliesTheSchemaOfATypeWithoutTheAnnotation() throws IOException {
+        InMemoryOutputFile file = OutputFile.inMemory();
+        try (ParquetRecordWriter<Foreign> writer = parquet.writer(file, Foreign.class)) {
+            writer.write(new Foreign("a"));
+        }
+
+        assertEquals(List.of(new Foreign("a")), read(file.buffer(), Foreign.class));
+    }
+
+    @Test
+    void aFileThatCannotBeReadAsTheTypeIsClosed() throws IOException {
+        InMemoryOutputFile file = OutputFile.inMemory();
+        try (ParquetRecordWriter<Price> writer = parquet.writer(file, Price.class)) {
+            writer.write(new Price(BigDecimal.ONE));
+        }
+        Closeable input = new Closeable(InputFile.of(file.buffer()));
+
+        SerdeException e = assertThrows(SerdeException.class, () -> parquet.reader(input, Item.class));
+        assertTrue(e.getMessage().startsWith("The file has no column ["), e.getMessage());
+        assertTrue(input.closed);
+    }
+
+    @Test
+    void anIterationEnds() throws IOException {
+        InMemoryOutputFile file = OutputFile.inMemory();
+        try (ParquetRecordWriter<Item> writer = parquet.writer(file, Item.class)) {
+            writer.writeAll(ITEMS);
+        }
+        ParquetRecordReader<Item> reader = parquet.reader(InputFile.of(file.buffer()), Item.class);
+        Iterator<Item> complete = reader.iterator();
+        for (Item item : ITEMS) {
+            assertEquals(item, complete.next());
+        }
+        assertFalse(complete.hasNext());
+        assertFalse(complete.hasNext());
+        assertThrows(NoSuchElementException.class, complete::next);
+
+        Iterator<Item> open = reader.iterator();
+        assertEquals(ITEMS.getFirst(), open.next());
+        reader.close();
+        assertThrows(IllegalStateException.class, open::hasNext);
+        assertThrows(IllegalStateException.class, open::next);
+        assertThrows(IllegalStateException.class, reader::iterator);
+    }
+
+    @Test
+    void aRecordThatCannotBeRead() throws IOException {
+        FileSchema schema = FileSchema.builder("x").primitive("name", LogicalType.string(), RepetitionType.OPTIONAL).build();
+        ByteBuffer file = ParquetFixture.byHand(schema, List.of("a", ""), (row, name) -> {
+            if (!name.isEmpty()) {
+                row.setString("name", name);
+            }
+        });
+        try (ParquetRecordReader<Plain> reader = parquet.reader(InputFile.of(file), Plain.class)) {
+            Iterator<Plain> records = reader.iterator();
+            assertEquals(new Plain("a"), records.next());
+            assertInstanceOf(SerdeException.class, assertThrows(UncheckedIOException.class, records::next).getCause());
+        }
+    }
+
+    @Test
+    void allFilesShareOneContextThatClosesWithTheApplication() {
+        ApplicationContext application = ApplicationContext.run();
+        HardwoodContext hardwood = application.getBean(HardwoodContext.class);
+        assertSame(hardwood, application.getBean(HardwoodContext.class));
+        ParquetMapper mapper = application.getBean(ParquetMapper.class);
+        application.close();
+
+        assertThrows(IllegalStateException.class, () -> {
+            try (ParquetRecordWriter<Item> writer = mapper.writer(OutputFile.inMemory(), Item.class)) {
+                writer.writeAll(ITEMS);
+            }
+        });
+    }
+
+    private <T> String schemaOf(T instance) throws IOException {
+        InMemoryOutputFile file = OutputFile.inMemory();
+        @SuppressWarnings("unchecked") Class<T> type = (Class<T>) instance.getClass();
+        try (ParquetRecordWriter<T> writer = parquet.writer(file, type)) {
+            writer.write(instance);
+        }
+        try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(file.buffer()))) {
+            return reader.getFileSchema().getName();
+        }
+    }
+
+    private <T> List<T> read(ByteBuffer file, Class<T> type) throws IOException {
+        try (ParquetRecordReader<T> reader = parquet.reader(InputFile.of(file), type)) {
+            return list(reader);
+        }
+    }
+
+    private static <T> List<T> list(Iterable<T> records) {
+        List<T> list = new ArrayList<>();
+        records.forEach(list::add);
+        return list;
+    }
+
+    private static List<RowGroup> rowGroups(ByteBuffer file) throws IOException {
+        try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(file))) {
+            return reader.getFileMetaData().rowGroups();
+        }
+    }
+
+    private static List<Path> files(Path directory) throws IOException {
+        try (Stream<Path> files = Files.list(directory)) {
+            return files.toList();
+        }
+    }
+
+    /**
+     * The processor does not generate a schema for a type with references.
+     */
+    @Singleton
+    @Requires(property = "spec.name", value = "ParquetMapperTest")
+    static class PetSchema implements ParquetSchemaDefinition<Pet> {
+
+        @Override
+        public Class<Pet> type() {
+            return Pet.class;
+        }
+
+        @Override
+        public FileSchema schema() {
+            return FileSchema.builder("pet")
+                .primitive("name", LogicalType.string(), RepetitionType.REQUIRED)
+                .struct("owner", RepetitionType.REQUIRED, owner -> owner
+                    .primitive("id", PhysicalType.INT32, RepetitionType.REQUIRED)
+                    .primitive("name", LogicalType.string(), RepetitionType.OPTIONAL))
+                .build();
+        }
+    }
+
+    /**
+     * Knows whether it was closed.
+     */
+    private static final class Closeable implements InputFile {
+        private final InputFile file;
+        private boolean closed;
+
+        private Closeable(InputFile file) {
+            this.file = file;
+        }
+
+        @Override
+        public void open() throws IOException {
+            file.open();
+        }
+
+        @Override
+        public ByteBuffer readRange(long offset, int length) throws IOException {
+            return file.readRange(offset, length);
+        }
+
+        @Override
+        public long length() throws IOException {
+            return file.length();
+        }
+
+        @Override
+        public String name() {
+            return file.name();
+        }
+
+        @Override
+        public void close() throws IOException {
+            closed = true;
+            file.close();
+        }
+    }
+
+    @Serdeable
+    @ParquetSchema
+    record Item(int id, String name) {
+    }
+
+    @Serdeable
+    record Plain(String name) {
+    }
+
+    @Serdeable
+    @ParquetSchema
+    record Price(@ParquetField(precision = 9, scale = 2) BigDecimal amount) {
+    }
+
+    @Serdeable
+    @ParquetSchema
+    record Event(@ParquetField(encoding = ColumnEncoding.DELTA_BINARY_PACKED, bloomFilter = true) long id, long value) {
+    }
+
+    @Serdeable
+    record Pet(String name, Owner owner) {
+    }
+
+    @Serdeable
+    @JsonIdentityInfo(generator = ObjectIdGenerators.PropertyGenerator.class, property = "id")
+    record Owner(int id, @Nullable String name) {
+    }
+
+    @Serdeable
+    @ParquetSchema
+    static class Parent {
+        private final int id;
+
+        Parent(int id) {
+            this.id = id;
+        }
+
+        public int getId() {
+            return id;
+        }
+    }
+
+    @Serdeable
+    @ParquetSchema
+    static class Child extends Parent {
+        private final int age;
+
+        Child(int id, int age) {
+            super(id);
+            this.age = age;
+        }
+
+        public int getAge() {
+            return age;
+        }
+    }
+
+    @Serdeable
+    @ParquetSchema
+    record Fragile(String name) {
+
+        @Override
+        public String name() {
+            if (name.equals("broken")) {
+                throw new UnsupportedOperationException("This part is broken");
+            }
+            return name;
+        }
+    }
+
+    @Serdeable
+    record Foreign(String code) {
+    }
+
+    @Singleton
+    @Requires(property = "spec.name", value = "ParquetMapperTest")
+    static class ForeignSchema implements ParquetSchemaDefinition<Foreign> {
+
+        @Override
+        public Class<Foreign> type() {
+            return Foreign.class;
+        }
+
+        @Override
+        public FileSchema schema() {
+            return FileSchema.builder("foreign").primitive("code", LogicalType.string(), RepetitionType.REQUIRED).build();
+        }
+    }
+}

@@ -4,9 +4,9 @@ Micronaut Hardwood reads and writes [Apache Parquet](https://parquet.apache.org)
 
 ## Repository Shape
 
-- `hardwood/` is the `micronaut-hardwood` module: the annotations and the `ParquetSchemaDefinition` contract that generated schemas implement.
+- `hardwood/` is the `micronaut-hardwood` module: the annotations, the `ParquetSchemaDefinition` contract that generated schemas implement, and the configuration under `micronaut.hardwood` with the `HardwoodContext` that all files share.
 - `hardwood-processor/` is `micronaut-hardwood-processor`: `ParquetSchemaVisitor` finds `@ParquetSchema` types, `ColumnResolver` turns their properties into a `ColumnType` tree, and `ParquetSchemaSourceGen` writes that tree as a `FileSchema.builder(...)` chain with Micronaut SourceGen.
-- `hardwood-serde/` is `micronaut-hardwood-serde`: `ParquetEncoder` and `ParquetDecoder` are the Micronaut Serialization encoder and decoder for Hardwood's rows, and `ParquetSerdeRegistry` has the serializers they are used with. The registry is not a bean, so other formats are not affected.
+- `hardwood-serde/` is `micronaut-hardwood-serde`: `ParquetEncoder` and `ParquetDecoder` are the Micronaut Serialization encoder and decoder for Hardwood's rows, and `ParquetSerdeRegistry` has the serializers they are used with. `ParquetMapper` is the public API on top of them. The registry is not a bean, so other formats are not affected.
 - `benchmarks/` compares the encoder and decoder with rows written and read by hand: `./gradlew :micronaut-benchmarks:jmh`.
 - `hardwood-bom/` is the BOM. It manages the `dev.hardwood` artifacts but not the compression libraries Hardwood uses, because other modules use those too.
 - `test-suite/` compiles the guide's examples in a normal build. The guide includes its sources as snippets.

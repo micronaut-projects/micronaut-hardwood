@@ -3,6 +3,8 @@ package io.micronaut.hardwood.processor
 import dev.hardwood.metadata.LogicalType
 import dev.hardwood.metadata.PhysicalType
 import dev.hardwood.schema.FileSchema
+import dev.hardwood.writer.ColumnEncoding
+import dev.hardwood.writer.WriterConfig
 import io.micronaut.annotation.processing.test.AbstractKotlinCompilerSpec
 import io.micronaut.hardwood.ParquetSchemaDefinition
 
@@ -53,6 +55,31 @@ enum class Kind { HOME, WORK }
             .map("byKind", REQUIRED, k -> k.primitive(LogicalType.enumType()), v -> v.struct(REQUIRED, address))
             .build()
             .toString()
+
+        cleanup:
+        context?.close()
+    }
+
+    void "encodings and Bloom filters of a data class"() {
+        when:
+        def context = buildContext('''
+package test
+
+import dev.hardwood.writer.ColumnEncoding
+import io.micronaut.hardwood.annotation.ParquetField
+import io.micronaut.hardwood.annotation.ParquetSchema
+
+@ParquetSchema
+data class Reading(
+    @ParquetField(encoding = ColumnEncoding.DELTA_BINARY_PACKED, bloomFilter = true) val id: Long,
+    val values: List<@ParquetField(encoding = ColumnEncoding.ALP) Double>
+)
+''')
+        def config = context.getBeansOfType(ParquetSchemaDefinition).first().configure(WriterConfig.builder()).build()
+
+        then:
+        config.columnEncodings() == ['id': ColumnEncoding.DELTA_BINARY_PACKED, 'values.list.element': ColumnEncoding.ALP]
+        config.bloomFilters().keySet() == ['id'] as Set
 
         cleanup:
         context?.close()

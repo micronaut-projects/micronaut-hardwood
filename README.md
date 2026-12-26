@@ -7,7 +7,7 @@
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=micronaut-projects_micronaut-hardwood&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=micronaut-projects_micronaut-hardwood)
 [![Revved up by Develocity](https://img.shields.io/badge/Revved%20up%20by-Develocity-06A0CE?logo=Gradle&labelColor=02303A)](https://develocity.micronaut.io/scans)
 
-[Apache Parquet](https://parquet.apache.org) support for the Micronaut framework, based on [Hardwood](https://hardwood.dev): annotate a record and its Parquet schema is generated at compile time.
+[Apache Parquet](https://parquet.apache.org) support for the Micronaut framework, based on [Hardwood](https://hardwood.dev): annotate a record and its Parquet schema is generated at compile time. Micronaut Serialization reads and writes the files.
 
 ## Documentation
 

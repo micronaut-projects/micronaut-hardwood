@@ -16,6 +16,7 @@
 package io.micronaut.hardwood.processor;
 
 import dev.hardwood.metadata.LogicalType;
+import dev.hardwood.writer.ColumnEncoding;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.Internal;
@@ -30,15 +31,17 @@ import org.jspecify.annotations.Nullable;
  * @param scale      The decimal scale
  * @param unit       The time unit
  * @param dimensions The number of elements of a vector
+ * @param storage    How the column is stored
  */
 @Internal
 record FieldOptions(@Nullable Integer fieldId,
                     @Nullable Integer precision,
                     @Nullable Integer scale,
                     LogicalType.@Nullable TimeUnit unit,
-                    @Nullable Integer dimensions) {
+                    @Nullable Integer dimensions,
+                    Storage storage) {
 
-    static final FieldOptions NONE = new FieldOptions(null, null, null, null, null);
+    static final FieldOptions NONE = new FieldOptions(null, null, null, null, null, Storage.DEFAULT);
 
     /**
      * The options in the metadata of a property or type.
@@ -56,7 +59,11 @@ record FieldOptions(@Nullable Integer fieldId,
             integer(annotation, "precision"),
             integer(annotation, "scale"),
             annotation.contains("unit") ? annotation.enumValue("unit", LogicalType.TimeUnit.class).orElse(null) : null,
-            integer(annotation, "dimensions")
+            integer(annotation, "dimensions"),
+            new Storage(
+                annotation.contains("encoding") ? annotation.enumValue("encoding", ColumnEncoding.class).orElse(null) : null,
+                annotation.booleanValue("bloomFilter").orElse(null)
+            )
         );
     }
 
@@ -72,7 +79,8 @@ record FieldOptions(@Nullable Integer fieldId,
             precision != null ? precision : other.precision,
             scale != null ? scale : other.scale,
             unit != null ? unit : other.unit,
-            dimensions != null ? dimensions : other.dimensions
+            dimensions != null ? dimensions : other.dimensions,
+            storage.or(other.storage)
         );
     }
 
@@ -83,7 +91,7 @@ record FieldOptions(@Nullable Integer fieldId,
      * @return The options of the component
      */
     FieldOptions ofComponent() {
-        return new FieldOptions(null, precision, scale, unit, null);
+        return new FieldOptions(null, precision, scale, unit, null, storage);
     }
 
     private static @Nullable Integer integer(AnnotationValue<ParquetField> annotation, String member) {

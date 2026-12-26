@@ -227,8 +227,8 @@ class RoundTripTest {
         FileSchema schema;
         try (ApplicationContext context = ApplicationContext.run()) {
             schema = ParquetFixture.schema(context, Binaries.class);
-            try (ParquetFileWriter writer = ParquetFileWriter.create(file, schema);
-                 RecordEncoder<Binaries> encoder = new RecordEncoder<>(ParquetFixture.registry(context), schema, Argument.of(Binaries.class))) {
+            RecordEncoder<Binaries> encoder = new RecordEncoder<>(ParquetFixture.registry(context), schema, Argument.of(Binaries.class));
+            try (ParquetFileWriter writer = ParquetFileWriter.create(file, schema)) {
                 encoder.write(writer.rowWriter(), record);
                 shared[0] = 2;
                 encoder.write(writer.rowWriter(), record);

@@ -1,0 +1,13 @@
+A type needs a schema to be written, so annotate it with ann:hardwood.annotation.ParquetSchema[] or declare a api:hardwood.ParquetSchemaDefinition[] bean for it.
+
+The file appears when the writer is closed, and not before. If a record cannot be written, the writer fails and closing it discards the file. An earlier file with the same name then stays as it was.
+
+The writer cannot see a failure of the code that produces the records. Closing it after such a failure completes a file with only some of them. To avoid that, either pass all records to `writeAll`, which discards the file if the iteration fails, or call `abort`:
+
+snippet::io.micronaut.hardwood.docs.PersonMapperTest[tags="writeAll", indent=0]
+
+Use `tryWrite` to leave out a record with a value that its column cannot hold, such as a null in a required column or a decimal with too many digits. The file can still be written:
+
+snippet::io.micronaut.hardwood.docs.PersonMapperTest[tags="tryWrite", indent=0]
+
+WARNING: Hardwood keeps the records of a row group in memory until the group is complete. With the default settings, an open writer needs about 320MB of heap. If an application writes several files at the same time, or has a small heap, set `micronaut.hardwood.writer.row-group-buffer-target-bytes` to less than the default of 128MB.

@@ -140,8 +140,8 @@ public class ReadBenchmark {
 
     private <T> ByteBuffer write(Class<T> type, FileSchema schema, List<T> records) throws IOException {
         InMemoryOutputFile file = OutputFile.inMemory();
-        try (ParquetFileWriter writer = ParquetFileWriter.create(file, schema);
-             RecordEncoder<T> encoder = new RecordEncoder<>(registry, schema, Argument.of(type))) {
+        RecordEncoder<T> encoder = new RecordEncoder<>(registry, schema, Argument.of(type));
+        try (ParquetFileWriter writer = ParquetFileWriter.create(file, schema)) {
             for (T instance : records) {
                 encoder.write(writer.rowWriter(), instance);
             }

@@ -16,6 +16,7 @@
 package io.micronaut.hardwood;
 
 import dev.hardwood.schema.FileSchema;
+import dev.hardwood.writer.WriterConfig;
 
 /**
  * The Parquet schema of a Java type.
@@ -43,4 +44,16 @@ public interface ParquetSchemaDefinition<T> {
      * @return The Parquet schema
      */
     FileSchema schema();
+
+    /**
+     * Add what the type says about how its columns are stored, such as
+     * {@link io.micronaut.hardwood.annotation.ParquetField#encoding()}, to the configuration of a file.
+     * This is not part of the schema.
+     *
+     * @param config The configuration of the file
+     * @return The same configuration
+     */
+    default WriterConfig.Builder configure(WriterConfig.Builder config) {
+        return config;
+    }
 }

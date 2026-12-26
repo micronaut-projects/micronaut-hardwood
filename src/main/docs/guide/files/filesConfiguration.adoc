@@ -1,0 +1,42 @@
+All files share the threads of one `HardwoodContext`, which is a bean and closes with the application:
+
+include::{includedir}configurationProperties/io.micronaut.hardwood.HardwoodConfiguration.adoc[]
+
+These settings apply to the files that the api:hardwood.serde.ParquetMapper[] writes:
+
+include::{includedir}configurationProperties/io.micronaut.hardwood.HardwoodWriterConfiguration.adoc[]
+
+For example:
+
+[configuration]
+----
+micronaut:
+  hardwood:
+    writer:
+      compression: ZSTD
+      compression-level: 6
+      row-group-buffer-target-bytes: 32MB
+----
+
+Hardwood needs a library for most codecs, both to write files with them and to read such files. It is not a dependency of this module, so add the one you use:
+
+|===
+|Codec |Library
+
+|`UNCOMPRESSED`, `GZIP`
+|None
+
+|`ZSTD`
+|`com.github.luben:zstd-jni`
+
+|`SNAPPY`
+|`org.xerial.snappy:snappy-java`
+
+|`LZ4_RAW`
+|`at.yawk.lz4:lz4-java`
+
+|`BROTLI`
+|`com.aayushatharva.brotli4j:brotli4j`
+|===
+
+Without a setting, files are compressed with `ZSTD` if its library is there and are not compressed otherwise.

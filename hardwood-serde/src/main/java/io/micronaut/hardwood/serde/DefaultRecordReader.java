@@ -1,0 +1,117 @@
+/*
+ * Copyright 2017-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.hardwood.serde;
+
+import dev.hardwood.reader.ParquetFileReader;
+import dev.hardwood.reader.RowReader;
+import io.micronaut.core.annotation.Internal;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Iterator;
+import java.util.NoSuchElementException;
+
+/**
+ * Reads records from the rows of a file.
+ *
+ * @param <T> The type of the records
+ */
+@Internal
+final class DefaultRecordReader<T> implements ParquetRecordReader<T> {
+
+    private final ParquetFileReader file;
+    private final RecordDecoder<T> decoder;
+    private boolean closed;
+
+    /**
+     * @param file    The file
+     * @param decoder The decoder for the schema of the file
+     */
+    DefaultRecordReader(ParquetFileReader file, RecordDecoder<T> decoder) {
+        this.file = file;
+        this.decoder = decoder;
+    }
+
+    @Override
+    public Iterator<T> iterator() {
+        requireOpen();
+        try {
+            return new RecordIterator(file.buildRowReader().projection(decoder.projection()).build());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void close() throws IOException {
+        closed = true;
+        // This closes the rows of iterations that did not get to the end too
+        file.close();
+    }
+
+    /**
+     * Hardwood still returns the rows that it had decoded before it was closed. An iteration would end after
+     * them as if there were no more.
+     */
+    private void requireOpen() {
+        if (closed) {
+            throw new IllegalStateException("The reader is closed");
+        }
+    }
+
+    /**
+     * Closes the rows after the last one.
+     */
+    private final class RecordIterator implements Iterator<T> {
+        private final RowReader rows;
+        private boolean finished;
+
+        RecordIterator(RowReader rows) {
+            this.rows = rows;
+        }
+
+        @Override
+        public boolean hasNext() {
+            if (finished) {
+                return false;
+            }
+            requireOpen();
+            try {
+                if (rows.hasNext()) {
+                    return true;
+                }
+                finished = true;
+                rows.close();
+                return false;
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+
+        @Override
+        public T next() {
+            if (!hasNext()) {
+                throw new NoSuchElementException("The file has no more records");
+            }
+            try {
+                rows.next();
+                return decoder.read(rows);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+    }
+}

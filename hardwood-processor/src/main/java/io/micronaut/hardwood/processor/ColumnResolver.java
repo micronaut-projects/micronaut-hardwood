@@ -169,7 +169,7 @@ final class ColumnResolver {
     private Slot column(ClassElement type, PropertyElement property, ClassElement propertyType) {
         requireSupported(SerdeShape.unsupported(property.getAnnotationMetadata(), isTemporal(propertyType)));
         Slot slot = slot(property, propertyType);
-        return !slot.optional() && SerdeShape.canOmit(type, property, propertyType) ? new Slot(slot.type(), true, slot.fieldId()) : slot;
+        return !slot.optional() && SerdeShape.canOmit(type, property, propertyType) ? slot.asOptional() : slot;
     }
 
     private void requireSupported(@Nullable String reason) {
@@ -207,8 +207,7 @@ final class ColumnResolver {
     private Slot slot(FieldOptions options, boolean nullable, ClassElement type) {
         ClassElement optionalValue = optionalValue(type);
         if (optionalValue != null) {
-            Slot value = slot(options.or(FieldOptions.of(optionalValue.getAnnotationMetadata())), true, optionalValue);
-            return new Slot(value.type(), true, value.fieldId());
+            return slot(options.or(FieldOptions.of(optionalValue.getAnnotationMetadata())), true, optionalValue).asOptional();
         }
         SerdeShape.ValueMember valueMember = isPlatformType(type) || type.isArray() || type.isPrimitive() ? null : SerdeShape.valueMember(type);
         if (valueMember != null) {
@@ -216,10 +215,11 @@ final class ColumnResolver {
             requireSupported(SerdeShape.unsupported(valueMember.metadata(), isTemporal(valueMember.type())));
             Slot value = nested(type, () -> slot(
                 options.or(FieldOptions.of(valueMember.metadata())), valueMember.element().isNullable(), valueMember.type()));
-            return new Slot(value.type(), value.optional() || nullable || type.isNullable(), value.fieldId());
+            return nullable || type.isNullable() ? value.asOptional() : value;
         }
         boolean optional = isReference(type) && (nullable || type.isNullable()) || !type.isArray() && OPTIONAL_PRIMITIVES.contains(type.getName());
-        return new Slot(columnType(type, options), optional, fieldId(options));
+        ColumnType columnType = columnType(type, options);
+        return new Slot(columnType, optional, fieldId(options), storage(columnType, type, options));
     }
 
     private @Nullable Integer fieldId(FieldOptions options) {
@@ -228,6 +228,19 @@ final class ColumnResolver {
             throw failure("has the field id " + fieldId + ", which is negative");
         }
         return fieldId;
+    }
+
+    private Storage storage(ColumnType columnType, ClassElement type, FieldOptions options) {
+        Storage storage = options.storage();
+        if (columnType instanceof Physical || columnType instanceof Logical) {
+            requireSupported(storage.unsupported(columnType));
+            return storage;
+        }
+        // The component of an array has taken it over
+        if (!type.isArray() && !storage.equals(Storage.DEFAULT)) {
+            throw failure("sets an encoding or a Bloom filter, which only a column with a single value has");
+        }
+        return Storage.DEFAULT;
     }
 
     private ColumnType columnType(ClassElement type, FieldOptions options) {
@@ -275,7 +288,7 @@ final class ColumnResolver {
         if (element.optional() || !(element.type() instanceof Physical physical) || !VECTOR_ELEMENTS.contains(physical.type())) {
             throw failure("sets dimensions, but its elements are not a required boolean, int, long, float or double");
         }
-        return new VectorOf(physical.type(), element.fieldId(), dimensions);
+        return new VectorOf(element, physical.type(), dimensions);
     }
 
     private Slot key(ClassElement type) {
@@ -287,7 +300,7 @@ final class ColumnResolver {
             throw failure("is a map with keys of type [" + type.getName() + "[]".repeat(type.getArrayDimensions())
                 + "]. Supported are strings, enums without @JsonValue, integers, UUID and LocalDate");
         }
-        return new Slot(leaf, false, fieldId(options));
+        return new Slot(leaf, false, fieldId(options), storage(leaf, type, options));
     }
 
     /**

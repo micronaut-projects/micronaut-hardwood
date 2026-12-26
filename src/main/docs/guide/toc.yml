@@ -8,5 +8,11 @@ schemaGeneration:
   schemaFields: Field Options
   schemaNames: Column Names
   schemaUnsupported: Unsupported Annotations
+files:
+  title: Reading and Writing Files
+  filesWriting: Writing
+  filesReading: Reading
+  filesConfiguration: Configuration
+  filesHardwood: Using the Hardwood API
 repository: Repository
 releaseHistory: Release History

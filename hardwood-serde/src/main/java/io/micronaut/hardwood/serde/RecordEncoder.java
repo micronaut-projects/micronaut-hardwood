@@ -16,6 +16,7 @@
 package io.micronaut.hardwood.serde;
 
 import dev.hardwood.schema.FileSchema;
+import dev.hardwood.writer.RowWriteResult;
 import dev.hardwood.writer.RowWriter;
 import dev.hardwood.writer.StructBuilder;
 import io.micronaut.core.annotation.Internal;
@@ -35,10 +36,10 @@ import java.util.function.Consumer;
  * @param <T> The type of the records
  */
 @Internal
-final class RecordEncoder<T> implements AutoCloseable {
+final class RecordEncoder<T> {
 
     private final Argument<T> type;
-    private final Serializer.EncoderContext context;
+    private final SerdeRegistry registry;
     private final Serializer<? super T> serializer;
     private final ParquetEncoder encoder;
     private final Consumer<StructBuilder> filler = this::fill;
@@ -52,9 +53,11 @@ final class RecordEncoder<T> implements AutoCloseable {
      */
     RecordEncoder(SerdeRegistry registry, FileSchema schema, Argument<T> type) throws IOException {
         this.type = type;
+        this.registry = registry;
         this.encoder = new ParquetEncoder(schema);
-        this.context = registry.newEncoderContext(null);
-        this.serializer = context.findSerializer(type).createSpecific(context, type);
+        try (Serializer.EncoderContext context = registry.newEncoderContext(null)) {
+            this.serializer = context.findSerializer(type).createSpecific(context, type);
+        }
     }
 
     /**
@@ -75,9 +78,29 @@ final class RecordEncoder<T> implements AutoCloseable {
         }
     }
 
+    /**
+     * Write a record unless a column cannot hold one of its values, see {@link RowWriter#tryWriteRow(Consumer)}.
+     *
+     * @param rows     The rows of the file
+     * @param instance The record
+     * @return Whether the record is written
+     * @throws IOException if the record cannot be written for another reason, which fails the file
+     */
+    RowWriteResult tryWrite(RowWriter rows, T instance) throws IOException {
+        next = instance;
+        try {
+            return rows.tryWriteRow(filler);
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        } finally {
+            next = null;
+        }
+    }
+
     private void fill(StructBuilder row) {
         encoder.startRecord(row);
-        try {
+        // Every record is a document of its own, so it does not refer to an object in another one
+        try (Serializer.EncoderContext context = registry.newEncoderContext(null)) {
             serializer.serialize(encoder, context, type, Objects.requireNonNull(next));
         } catch (IOException | RuntimeException e) {
             RuntimeException rejection = encoder.rejection();
@@ -89,10 +112,5 @@ final class RecordEncoder<T> implements AutoCloseable {
             }
             throw (RuntimeException) e;
         }
-    }
-
-    @Override
-    public void close() throws IOException {
-        context.close();
     }
 }

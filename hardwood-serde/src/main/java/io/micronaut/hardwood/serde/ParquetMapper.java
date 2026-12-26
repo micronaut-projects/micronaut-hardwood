@@ -1,0 +1,89 @@
+/*
+ * Copyright 2017-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.hardwood.serde;
+
+import dev.hardwood.InputFile;
+import dev.hardwood.OutputFile;
+import io.micronaut.core.type.Argument;
+
+import java.io.IOException;
+
+/**
+ * Reads and writes the records of Parquet files with Micronaut Serialization.
+ *
+ * <p>This is not an {@link io.micronaut.serde.ObjectMapper}, because a Parquet file holds any number of
+ * records and not a single value.</p>
+ *
+ * @since 1.0.0
+ */
+public interface ParquetMapper {
+
+    /**
+     * Create a file for the records of a type.
+     *
+     * @param file The file to write
+     * @param type The type, which is annotated with {@link io.micronaut.hardwood.annotation.ParquetSchema}
+     *             or has a {@link io.micronaut.hardwood.ParquetSchemaDefinition} bean
+     * @param <T>  The type
+     * @return The writer, which has to be closed to complete the file
+     * @throws IOException              if the file cannot be created or the type cannot be serialized
+     * @throws IllegalArgumentException if there is no schema for the type
+     */
+    default <T> ParquetRecordWriter<T> writer(OutputFile file, Class<T> type) throws IOException {
+        return writer(file, Argument.of(type));
+    }
+
+    /**
+     * Create a file for the records of a type.
+     *
+     * @param file The file to write
+     * @param type The type, which is annotated with {@link io.micronaut.hardwood.annotation.ParquetSchema}
+     *             or has a {@link io.micronaut.hardwood.ParquetSchemaDefinition} bean
+     * @param <T>  The type
+     * @return The writer, which has to be closed to complete the file
+     * @throws IOException              if the file cannot be created or the type cannot be serialized
+     * @throws IllegalArgumentException if there is no schema for the type
+     */
+    <T> ParquetRecordWriter<T> writer(OutputFile file, Argument<T> type) throws IOException;
+
+    /**
+     * Open a file to read its records. The file is read by its own schema, so the type does not need one,
+     * and the file can have other columns than the type has properties.
+     *
+     * @param file The file to read, which the reader closes
+     * @param type The type of the records
+     * @param <T>  The type
+     * @return The reader, which has to be closed
+     * @throws IOException if the file cannot be read, the type cannot be deserialized, or the file has no
+     *                     column for a property that the type requires
+     */
+    default <T> ParquetRecordReader<T> reader(InputFile file, Class<T> type) throws IOException {
+        return reader(file, Argument.of(type));
+    }
+
+    /**
+     * Open a file to read its records. The file is read by its own schema, so the type does not need one,
+     * and the file can have other columns than the type has properties.
+     *
+     * @param file The file to read, which the reader closes
+     * @param type The type of the records
+     * @param <T>  The type
+     * @return The reader, which has to be closed
+     * @throws IOException if the file cannot be read, the type cannot be deserialized, or the file has no
+     *                     column for a property that the type requires
+     */
+    <T> ParquetRecordReader<T> reader(InputFile file, Argument<T> type) throws IOException;
+}
