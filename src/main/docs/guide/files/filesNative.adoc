@@ -1,4 +1,4 @@
-Generated schemas and the api:hardwood.serde.ParquetMapper[] work in a GraalVM native image without configuration.
+Generated schemas and the api:hardwood.serde.ParquetMapper[] work in a GraalVM native image without configuration. You do not have to register your types for reflection.
 
 Files that are not compressed or use `GZIP` can be read and written. The other codecs are not available, even with their library on the class path: Hardwood looks for the library by reflection and then reports that it is missing. This has two consequences:
 

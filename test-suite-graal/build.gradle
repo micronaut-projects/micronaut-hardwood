@@ -15,12 +15,3 @@ dependencies {
     testRuntimeOnly mnTest.junit.platform.launcher
     testRuntimeOnly mnLogging.logback.classic
 }
-
-graalvmNative {
-    binaries {
-        all {
-            // Hardwood calls libdeflate through the foreign function API
-            buildArgs.add('--enable-native-access=ALL-UNNAMED')
-        }
-    }
-}
