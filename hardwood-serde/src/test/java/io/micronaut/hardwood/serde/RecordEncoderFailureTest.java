@@ -25,6 +25,7 @@ import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.type.Argument;
 import io.micronaut.hardwood.annotation.ParquetField;
 import io.micronaut.hardwood.annotation.ParquetSchema;
+import io.micronaut.serde.Deserializer;
 import io.micronaut.serde.Encoder;
 import io.micronaut.serde.ObjectMapper;
 import io.micronaut.serde.SerdeRegistry;
@@ -54,8 +55,9 @@ class RecordEncoderFailureTest {
     private static final RepetitionType REQUIRED = RepetitionType.REQUIRED;
 
     @Test
-    void theSettingSelectsTheSerializer() throws IOException {
+    void theSettingsSelectTheSerializerAndDeserializer() throws IOException {
         assertNotEquals(serializer(true), serializer(false));
+        assertNotEquals(deserializer(true), deserializer(false));
     }
 
     @ParameterizedTest
@@ -185,6 +187,14 @@ class RecordEncoderFailureTest {
         try (ApplicationContext context = ApplicationContext.run(settings(runtimeSerializers, "test", true));
              Serializer.EncoderContext encoderContext = ParquetFixture.registry(context).newEncoderContext(null)) {
             return encoderContext.findSerializer(type).createSpecific(encoderContext, type).getClass();
+        }
+    }
+
+    private static Class<?> deserializer(boolean runtimeDeserializers) throws IOException {
+        Argument<Trip> type = Argument.of(Trip.class);
+        try (ApplicationContext context = ApplicationContext.run(Map.of("micronaut.serde.deserialization.disable-generated-deserializer", runtimeDeserializers));
+             Deserializer.DecoderContext decoderContext = ParquetFixture.registry(context).newDecoderContext(null)) {
+            return decoderContext.findDeserializer(type).createSpecific(decoderContext, type).getClass();
         }
     }
 

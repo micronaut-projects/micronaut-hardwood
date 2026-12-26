@@ -26,19 +26,23 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
- * A schema node with what the encoder needs of it resolved once. It is not thread safe, because a struct
- * remembers the keys it was last written with.
+ * A schema node with what the encoder and the decoder need of it resolved once. It is not thread safe,
+ * because a struct remembers the keys it was last written or read with.
  */
 @Internal
 sealed interface ColumnNode {
 
     static ColumnNode of(SchemaNode schema) {
         if (schema instanceof SchemaNode.PrimitiveNode primitive) {
-            return new Leaf(primitive.name(), Kind.of(primitive), unit(primitive.logicalType()), description(primitive));
+            return new Leaf(primitive.name(), Kind.of(primitive), primitive.type(), unit(primitive.logicalType()), bits(primitive), description(primitive));
         }
         SchemaNode.GroupNode group = (SchemaNode.GroupNode) schema;
+        if (group.isVariant()) {
+            return new Leaf(group.name(), Kind.UNSUPPORTED, PhysicalType.BYTE_ARRAY, null, 0, "VARIANT");
+        }
         SchemaNode element = group.getListElement();
         if (element != null) {
             return new ListOf(group.name(), of(element));
@@ -48,10 +52,24 @@ sealed interface ColumnNode {
         if (key != null && value != null) {
             return new MapOf(group.name(), of(key), of(value));
         }
-        return new Struct(group);
+        return new Struct(group, column -> true);
+    }
+
+    private static int bits(SchemaNode.PrimitiveNode node) {
+        if (node.logicalType() instanceof LogicalType.IntType type) {
+            return type.isSigned() ? type.bitWidth() : type.bitWidth() + 1;
+        }
+        return switch (Kind.of(node)) {
+            case INT -> Integer.SIZE;
+            case LONG -> Long.SIZE;
+            default -> 0;
+        };
     }
 
     private static String description(SchemaNode.PrimitiveNode node) {
+        if (node.logicalType() instanceof LogicalType.IntType type) {
+            return "INT(" + type.bitWidth() + (type.isSigned() ? ")" : ", unsigned)");
+        }
         Kind kind = Kind.of(node);
         if (kind != Kind.UNSUPPORTED) {
             return kind.name();
@@ -113,7 +131,8 @@ sealed interface ColumnNode {
                 case FLOAT -> FLOAT;
                 case DOUBLE -> DOUBLE;
                 case BYTE_ARRAY, FIXED_LEN_BYTE_ARRAY -> BINARY;
-                default -> UNSUPPORTED;
+                // Only old writers produce it, always for timestamps
+                case INT96 -> INSTANT;
             };
         }
     }
@@ -121,12 +140,25 @@ sealed interface ColumnNode {
     /**
      * A column that holds a single value.
      *
-     * @param name The name
-     * @param kind The values it takes
-     * @param unit The unit of a time or timestamp
+     * @param name        The name
+     * @param kind        The values it takes
+     * @param type        How the values are stored
+     * @param unit        The unit of a time or timestamp
+     * @param bits        The size of the smallest signed integer that holds every value of the column, or
+     *                    0 if it does not hold integers
      * @param description A description of the type
      */
-    record Leaf(String name, Kind kind, LogicalType.@Nullable TimeUnit unit, String description) implements ColumnNode {
+    record Leaf(String name, Kind kind, PhysicalType type, LogicalType.@Nullable TimeUnit unit, int bits, String description) implements ColumnNode {
+
+        /**
+         * Old writers do not mark text as such.
+         *
+         * @return Whether the values can be read as text
+         */
+        boolean isText() {
+            return kind == Kind.TEXT || kind == Kind.BINARY && type == PhysicalType.BYTE_ARRAY;
+        }
+
         @Override
         public int depth() {
             return 0;
@@ -182,10 +214,18 @@ sealed interface ColumnNode {
         private final Map<String, Integer> indexes;
         private @Nullable Keys keys;
         private int[] keyColumns = new int[0];
+        private int[] columnKeys = new int[0];
 
-        private Struct(SchemaNode.GroupNode group) {
+        /**
+         * @param group    The group
+         * @param selected Selects the columns by name
+         */
+        Struct(SchemaNode.GroupNode group, Predicate<String> selected) {
             this.name = group.name();
-            this.columns = group.children().stream().map(ColumnNode::of).toArray(ColumnNode[]::new);
+            this.columns = group.children().stream()
+                .filter(column -> selected.test(column.name()))
+                .map(ColumnNode::of)
+                .toArray(ColumnNode[]::new);
             this.indexes = CollectionUtils.newHashMap(columns.length);
             for (int i = 0; i < columns.length; i++) {
                 indexes.put(columns[i].name(), i);
@@ -220,12 +260,43 @@ sealed interface ColumnNode {
          * @return The index, or a negative value if there is no such column
          */
         int indexOf(Keys keys, int index) {
-            // Every record of a type is written with the same instance
-            if (this.keys != keys) {
-                keyColumns = Arrays.stream(names(keys)).mapToInt(this::indexOf).toArray();
-                this.keys = keys;
-            }
+            bind(keys);
             return keyColumns[index];
+        }
+
+        /**
+         * The index of the key for a column.
+         *
+         * @param keys   The keys of the type that is read
+         * @param column The index of the column
+         * @return The index, or a negative value if there is no such key
+         */
+        int keyOf(Keys keys, int column) {
+            bind(keys);
+            return columnKeys[column];
+        }
+
+        /**
+         * Look up the columns for a set of keys.
+         *
+         * @param keys The keys
+         * @return Whether the keys are not the ones of the previous call
+         */
+        boolean bind(Keys keys) {
+            // Every record of a type is written and read with the same instance
+            if (this.keys == keys) {
+                return false;
+            }
+            keyColumns = Arrays.stream(names(keys)).mapToInt(this::indexOf).toArray();
+            columnKeys = new int[columns.length];
+            Arrays.fill(columnKeys, UNKNOWN);
+            for (int i = 0; i < keyColumns.length; i++) {
+                if (keyColumns[i] != UNKNOWN) {
+                    columnKeys[keyColumns[i]] = i;
+                }
+            }
+            this.keys = keys;
+            return true;
         }
 
         @Override

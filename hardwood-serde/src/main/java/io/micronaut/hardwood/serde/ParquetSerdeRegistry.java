@@ -19,6 +19,8 @@ import io.micronaut.context.BeanContext;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.convert.ConversionService;
 import io.micronaut.core.type.Argument;
+import io.micronaut.serde.Deserializer;
+import io.micronaut.serde.Serde;
 import io.micronaut.serde.SerdeIntrospections;
 import io.micronaut.serde.Serializer;
 import io.micronaut.serde.config.DeserializationConfiguration;
@@ -32,13 +34,15 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The serializers for Parquet. It is not a bean and does not register any, so the types it treats
- * differently are written as before in the other formats that an application uses.
+ * The serializers and deserializers for Parquet. It is not a bean and does not register any, so the types
+ * it treats differently are written and read as before in the other formats that an application uses.
  */
 @Internal
 final class ParquetSerdeRegistry extends DefaultSerdeRegistry {
 
-    private final Map<Class<?>, NativeSerializer<?>> nativeSerializers;
+    private final SerdeIntrospections introspections;
+    private final Map<Class<?>, NativeSerializer<?>> nativeSerializers = new HashMap<>();
+    private final Map<Class<?>, NativeDeserializer<?>> nativeDeserializers = new HashMap<>();
 
     ParquetSerdeRegistry(BeanContext beanContext,
                          SerdeIntrospections introspections,
@@ -47,15 +51,31 @@ final class ParquetSerdeRegistry extends DefaultSerdeRegistry {
                          SerializationConfiguration serializationConfiguration,
                          DeserializationConfiguration deserializationConfiguration) {
         super(beanContext, introspections, conversionService, new ParquetConfiguration.Values(configuration),
-            new ParquetConfiguration.Writing(serializationConfiguration), deserializationConfiguration);
-        nativeSerializers = new HashMap<>();
+            new ParquetConfiguration.Writing(serializationConfiguration), new ParquetConfiguration.Reading(deserializationConfiguration));
+        this.introspections = introspections;
         NativeSerializer.WRITERS.forEach((type, writer) -> nativeSerializers.put(type, nativeSerializer(type, writer)));
+        NativeDeserializer.READERS.forEach((type, reader) -> nativeDeserializers.put(type, nativeDeserializer(type, reader)));
     }
 
     @SuppressWarnings("unchecked")
     private <T> NativeSerializer<T> nativeSerializer(Class<T> type, NativeSerializer.Writer<?> writer) {
-        Serializer<T> builtIn = Objects.requireNonNull(findInternalSerde(Argument.of(type)), () -> "No serializer for " + type);
-        return new NativeSerializer<>(builtIn, (NativeSerializer.Writer<T>) writer);
+        return new NativeSerializer<>(builtIn(type), (NativeSerializer.Writer<T>) writer);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> NativeDeserializer<T> nativeDeserializer(Class<T> type, NativeDeserializer.Reader<?> reader) {
+        return new NativeDeserializer<>(builtIn(type), (NativeDeserializer.Reader<T>) reader);
+    }
+
+    private <T> Serde<T> builtIn(Class<T> type) {
+        return Objects.requireNonNull(findInternalSerde(Argument.of(type)), () -> "No serializer for " + type);
+    }
+
+    /**
+     * @return The introspections of the types that can be read
+     */
+    SerdeIntrospections introspections() {
+        return introspections;
     }
 
     @SuppressWarnings("unchecked")
@@ -68,5 +88,16 @@ final class ParquetSerdeRegistry extends DefaultSerdeRegistry {
             return (Serializer<? super T>) nativeSerializer;
         }
         return serializer;
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    public <T> Deserializer<? extends T> findDeserializer(Argument<? extends T> type) throws SerdeException {
+        Deserializer<? extends T> deserializer = super.findDeserializer(type);
+        NativeDeserializer<?> nativeDeserializer = nativeDeserializers.get(type.getType());
+        if (nativeDeserializer != null && nativeDeserializer.builtIn() == deserializer) {
+            return (Deserializer<? extends T>) nativeDeserializer;
+        }
+        return deserializer;
     }
 }

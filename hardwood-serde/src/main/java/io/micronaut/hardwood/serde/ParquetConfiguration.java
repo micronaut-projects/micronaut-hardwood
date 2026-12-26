@@ -16,6 +16,7 @@
 package io.micronaut.hardwood.serde;
 
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.serde.config.DeserializationConfiguration;
 import io.micronaut.serde.config.SerdeConfiguration;
 import io.micronaut.serde.config.SerializationConfiguration;
 import io.micronaut.serde.config.annotation.SerdeConfig;
@@ -105,6 +106,60 @@ final class ParquetConfiguration {
         @Override
         public boolean disableGeneratedSerializer() {
             return application.disableGeneratedSerializer();
+        }
+    }
+
+    /**
+     * The settings for reading. Columns that a type does not have are not read from the file at all, so
+     * they cannot be refused, and there is no value that could be mistaken for a list.
+     *
+     * @param application The settings of the application
+     */
+    record Reading(DeserializationConfiguration application) implements DeserializationConfiguration {
+
+        @Override
+        public boolean isIgnoreUnknown() {
+            return true;
+        }
+
+        @Override
+        public int getArraySizeThreshold() {
+            return application.getArraySizeThreshold();
+        }
+
+        @Override
+        public boolean isStrictNullable() {
+            return application.isStrictNullable();
+        }
+
+        @Override
+        public boolean isFailOnNullForPrimitives() {
+            return application.isFailOnNullForPrimitives();
+        }
+
+        @Override
+        public boolean isSubtypesRequireDefaultImpl() {
+            return application.isSubtypesRequireDefaultImpl();
+        }
+
+        @Override
+        public boolean acceptCaseInsensitiveEnums() {
+            return application.acceptCaseInsensitiveEnums();
+        }
+
+        @Override
+        public boolean readUnknownEnumValuesAsNull() {
+            return application.readUnknownEnumValuesAsNull();
+        }
+
+        @Override
+        public boolean readUnknownEnumValuesUsingDefaultValue() {
+            return application.readUnknownEnumValuesUsingDefaultValue();
+        }
+
+        @Override
+        public boolean disableGeneratedDeserializer() {
+            return application.disableGeneratedDeserializer();
         }
     }
 }

@@ -26,7 +26,6 @@ import io.micronaut.core.convert.ConversionService;
 import io.micronaut.core.type.Argument;
 import io.micronaut.hardwood.annotation.ParquetSchema;
 import io.micronaut.serde.SerdeIntrospections;
-import io.micronaut.serde.SerdeRegistry;
 import io.micronaut.serde.annotation.Serdeable;
 import io.micronaut.serde.config.DeserializationConfiguration;
 import io.micronaut.serde.config.SerdeConfiguration;
@@ -67,7 +66,7 @@ import java.util.stream.IntStream;
 @Fork(3)
 public class WriteBenchmark {
 
-    private static final int RECORDS = 100_000;
+    static final int RECORDS = 100_000;
 
     /**
      * How records are written: by hand, or by the encoder with a generated or a runtime serializer.
@@ -78,19 +77,31 @@ public class WriteBenchmark {
     private List<Flat> flat;
     private List<Nested> nested;
     private ApplicationContext context;
-    private SerdeRegistry registry;
+    private ParquetSerdeRegistry registry;
 
     @Setup
     public void setUp() {
-        flat = IntStream.range(0, RECORDS)
+        flat = flatRecords();
+        nested = nestedRecords();
+        context = ApplicationContext.run(Map.of("micronaut.serde.serialization.disable-generated-serializer", writer.equals("runtime")));
+        registry = registry(context);
+    }
+
+    static List<Flat> flatRecords() {
+        return IntStream.range(0, RECORDS)
             .mapToObj(i -> new Flat(i, "name" + i % 1000, i % 90, i * 0.5, LocalDate.EPOCH.plusDays(i % 10_000), Instant.ofEpochSecond(i), i % 3 == 0 ? null : "note"))
             .toList();
-        nested = IntStream.range(0, RECORDS)
+    }
+
+    static List<Nested> nestedRecords() {
+        return IntStream.range(0, RECORDS)
             .mapToObj(i -> new Nested(i, new Address("city" + i % 100, i % 2 == 0 ? null : "10115"), List.of("a" + i % 10, "b"),
                 List.of(new Address("Rome", null), new Address("Oslo", "0150")), Map.of("x", i, "y", 2)))
             .toList();
-        context = ApplicationContext.run(Map.of("micronaut.serde.serialization.disable-generated-serializer", writer.equals("runtime")));
-        registry = new ParquetSerdeRegistry(context, context.getBean(SerdeIntrospections.class), context.getBean(ConversionService.class),
+    }
+
+    static ParquetSerdeRegistry registry(ApplicationContext context) {
+        return new ParquetSerdeRegistry(context, context.getBean(SerdeIntrospections.class), context.getBean(ConversionService.class),
             context.getBean(SerdeConfiguration.class), context.getBean(SerializationConfiguration.class), context.getBean(DeserializationConfiguration.class));
     }
 
