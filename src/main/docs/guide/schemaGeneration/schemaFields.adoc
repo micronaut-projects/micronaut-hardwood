@@ -1,0 +1,27 @@
+Some properties of a column cannot be derived from the Java type. Set them with ann:hardwood.annotation.ParquetField[]:
+
+snippet::io.micronaut.hardwood.docs.Invoice[]
+
+|===
+|Member |Applies to |Description
+
+|`precision`, `scale`
+|`BigDecimal`, `BigInteger`
+|The number of digits in total and after the decimal point. A precision is required, because a Parquet decimal has a fixed one.
+
+|`unit`
+|Times and timestamps
+|`MILLIS`, `MICROS` (the default) or `NANOS`
+
+|`dimensions`
+|Arrays and collections of `boolean`, `int`, `long`, `float` or `double`
+|Declares a vector: a list that always has this number of elements, none of them null.
+
+|`fieldId`
+|Everything
+|The id that table formats such as Apache Iceberg use to identify a column. It has to be unique among the properties of a type.
+|===
+
+The annotation can also be placed on a type argument, where it describes the elements of a list or the keys and values of a map. On an array, `precision`, `scale` and `unit` describe the elements, and `fieldId` and `dimensions` the array.
+
+Setting a member that the type of the property does not have fails the compilation.

@@ -18,9 +18,11 @@ package io.micronaut.hardwood.processor;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.inject.ast.ClassElement;
+import io.micronaut.inject.ast.Element;
 import io.micronaut.inject.ast.ElementQuery;
 import io.micronaut.inject.ast.MethodElement;
 import io.micronaut.inject.ast.PropertyElement;
+import io.micronaut.inject.ast.PropertyElementQuery;
 import io.micronaut.serde.FormatConfiguration;
 import io.micronaut.serde.config.annotation.SerdeConfig;
 import io.micronaut.serde.util.SerdePropertyAccess;
@@ -28,6 +30,8 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * What the Micronaut Serialization metadata of a type or property says about the shape of the output.
@@ -106,6 +110,31 @@ final class SerdeShape {
     }
 
     /**
+     * The member whose value serialization writes in place of an object ({@code @JsonValue}).
+     *
+     * @param type The type
+     * @return The member, or null if the type has none
+     */
+    static @Nullable ValueMember valueMember(ClassElement type) {
+        for (PropertyElement property : type.getBeanProperties(PropertyElementQuery.of(type))) {
+            ClassElement valueType = property.getReadType().orElseGet(property::getGenericType);
+            if (property.hasAnnotation(SerdeConfig.SerValue.class) && isWritten(property, valueType)) {
+                return new ValueMember(property, valueType);
+            }
+        }
+        // The getter of a property that is not written is not a value member either
+        Set<String> getters = type.getBeanProperties(PropertyElementQuery.of(type)).stream()
+            .flatMap(property -> property.getReadMethod().stream())
+            .map(MethodElement::getName)
+            .collect(Collectors.toSet());
+        return type.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance()).stream()
+            .filter(method -> method.hasAnnotation(SerdeConfig.SerValue.class) && !method.hasParameters() && !getters.contains(method.getName()))
+            .findFirst()
+            .map(method -> new ValueMember(method, method.getGenericReturnType()))
+            .orElse(null);
+    }
+
+    /**
      * Why the schema of a type cannot be derived from its properties.
      *
      * @param type The type
@@ -118,11 +147,7 @@ final class SerdeShape {
         if (isPolymorphic(type)) {
             return "is written with a type discriminator, because it or a supertype declares subtypes";
         }
-        if (type.hasAnnotation(SerdeConfig.SerValue.class) || hasMethod(type, SerdeConfig.SerValue.class)
-            || type.getBeanProperties().stream().anyMatch(p -> p.hasAnnotation(SerdeConfig.SerValue.class))) {
-            return "is written as the value of a single member (@JsonValue)";
-        }
-        if (hasMethod(type, SerdeConfig.SerAnyGetter.class)) {
+        if (!type.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance().annotated(m -> m.hasAnnotation(SerdeConfig.SerAnyGetter.class))).isEmpty()) {
             return "has dynamic properties (@JsonAnyGetter)";
         }
         FormatConfiguration format = FormatConfiguration.from(type.getAnnotationMetadata());
@@ -133,14 +158,13 @@ final class SerdeShape {
     }
 
     /**
-     * Why the column of a property cannot be derived from its type.
+     * Why the column of a property or value member cannot be derived from its type.
      *
-     * @param property The property
+     * @param metadata The metadata of the property or member
      * @param temporal Whether the value is a date or time, which has one representation in Parquet
      * @return The reason, or null if it can
      */
-    static @Nullable String unsupported(PropertyElement property, boolean temporal) {
-        AnnotationMetadata metadata = property.getAnnotationMetadata();
+    static @Nullable String unsupported(AnnotationMetadata metadata, boolean temporal) {
         if (metadata.hasAnnotation(SerdeConfig.SerUnwrapped.class)) {
             return "is unwrapped into its parent (@JsonUnwrapped)";
         }
@@ -190,11 +214,12 @@ final class SerdeShape {
             || type.getSuperType().filter(SerdeShape::isPolymorphic).isPresent();
     }
 
-    private static boolean hasMethod(ClassElement type, Class<? extends java.lang.annotation.Annotation> annotation) {
-        return !methods(type, annotation).isEmpty();
-    }
-
-    private static List<MethodElement> methods(ClassElement type, Class<? extends java.lang.annotation.Annotation> annotation) {
-        return type.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance().annotated(metadata -> metadata.hasAnnotation(annotation)));
+    /**
+     * The member whose value stands for its object.
+     *
+     * @param element The property or method
+     * @param type    The type of its value
+     */
+    record ValueMember(Element element, ClassElement type) {
     }
 }

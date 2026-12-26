@@ -25,23 +25,34 @@ Every property maps to a column by its type:
 |`DATE`
 
 |`LocalTime`
-|`TIME(MICROS)`, local
+|`TIME`, local
 
 |`LocalDateTime`
-|`TIMESTAMP(MICROS)`, local
+|`TIMESTAMP`, local
 
 |`Instant`, `OffsetDateTime`, `ZonedDateTime`
-|`TIMESTAMP(MICROS)`, UTC. The original offset or zone is not stored.
+|`TIMESTAMP`, UTC. The original offset or zone is not stored.
+
+|`Duration`
+|`INT64`, the number of nanoseconds
+
+|`BigDecimal`, `BigInteger`
+|`DECIMAL`, with the precision and scale set by ann:hardwood.annotation.ParquetField[]
 
 |A `Collection` or an array
 |`LIST`
 
-|A `Map` with keys that are strings, enums, integers, `UUID` or `LocalDate`
+|A `Map` with keys that are strings, enums without `@JsonValue`, integers, `UUID` or `LocalDate`
 |`MAP`
+
+|A type with a `@JsonValue` member
+|The column of that member
 
 |Any other record or bean
 |A group with a column for each of its properties
 |===
+
+Times and timestamps are stored in microseconds, unless ann:hardwood.annotation.ParquetField[] sets another unit.
 
 A column is `REQUIRED` unless the property is `@Nullable`, or is an `Optional`, `OptionalInt`, `OptionalLong` or `OptionalDouble`; then it is `OPTIONAL`. The same applies to the elements of a list and the values of a map: `List<@Nullable String>` has optional elements. A column is also `OPTIONAL` when the property or its type has a `@JsonInclude` rule that can leave out a value: `NON_EMPTY` for anything but a primitive, and `NON_DEFAULT`.
 

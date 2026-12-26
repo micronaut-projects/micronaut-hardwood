@@ -18,6 +18,7 @@ package io.micronaut.hardwood.processor;
 import dev.hardwood.metadata.LogicalType;
 import dev.hardwood.metadata.PhysicalType;
 import io.micronaut.core.annotation.Internal;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -60,12 +61,21 @@ sealed interface ColumnType {
     }
 
     /**
+     * An array or collection that always has the same number of elements.
+     *
+     * @param element    The type of the elements, which are always required
+     * @param dimensions The number of elements
+     */
+    record VectorOf(PhysicalType element, int dimensions) implements ColumnType {
+    }
+
+    /**
      * A map.
      *
-     * @param key   The key type, which is always required
+     * @param key   The key, which is always required
      * @param value The value
      */
-    record MapOf(ColumnType key, Slot value) implements ColumnType {
+    record MapOf(Slot key, Slot value) implements ColumnType {
     }
 
     /**
@@ -78,11 +88,12 @@ sealed interface ColumnType {
     }
 
     /**
-     * A place that holds a value: a column, a list element or a map value.
+     * A place that holds a value: a column, a list element, or a map key or value.
      *
      * @param type     The type of the value
      * @param optional Whether the value can be null
+     * @param fieldId  The field id, or null if it has none
      */
-    record Slot(ColumnType type, boolean optional) {
+    record Slot(ColumnType type, boolean optional, @Nullable Integer fieldId) {
     }
 }
