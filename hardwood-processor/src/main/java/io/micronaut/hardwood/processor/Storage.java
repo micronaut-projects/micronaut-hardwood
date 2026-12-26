@@ -91,7 +91,12 @@ record Storage(@Nullable ColumnEncoding encoding, @Nullable Boolean bloomFilter)
         }
         FileSchema column = schema.build();
         try {
-            ParquetFileWriter.create(OutputFile.inMemory(), column, config.compression(Compression.uncompressed()).build()).abort();
+            // A writer allocates its buffers when it is created, and this one never gets a row
+            WriterConfig smallest = config.compression(Compression.uncompressed())
+                .rowGroupTargetRows(1)
+                .rowGroupBufferTargetBytes(1)
+                .build();
+            ParquetFileWriter.create(OutputFile.inMemory(), column, smallest).abort();
             return true;
         } catch (IllegalArgumentException e) {
             return false;

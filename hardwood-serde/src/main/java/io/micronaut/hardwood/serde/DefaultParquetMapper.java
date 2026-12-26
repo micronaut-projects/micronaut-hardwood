@@ -28,7 +28,6 @@ import io.micronaut.core.convert.ConversionService;
 import io.micronaut.core.type.Argument;
 import io.micronaut.hardwood.HardwoodWriterConfiguration;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
-import io.micronaut.inject.qualifiers.Qualifiers;
 import io.micronaut.serde.SerdeIntrospections;
 import io.micronaut.serde.config.DeserializationConfiguration;
 import io.micronaut.serde.config.SerdeConfiguration;
@@ -67,7 +66,7 @@ final class DefaultParquetMapper implements ParquetMapper {
 
     @Override
     public <T> ParquetRecordWriter<T> writer(OutputFile file, Argument<T> type) throws IOException {
-        ParquetSchemaDefinition<?> definition = definition(type.getType());
+        ParquetSchemaDefinition<?> definition = definition(type);
         FileSchema schema = definition.schema();
         // Before the file is created, so that there is nothing to discard if it fails
         RecordEncoder<T> encoder = new RecordEncoder<>(registry, schema, type);
@@ -75,11 +74,11 @@ final class DefaultParquetMapper implements ParquetMapper {
         return new DefaultRecordWriter<>(ParquetFileWriter.create(file, schema, hardwoodContext, config), encoder);
     }
 
-    private ParquetSchemaDefinition<?> definition(Class<?> type) {
-        return beanContext.findBean(ParquetSchemaDefinition.class, Qualifiers.byExactTypeArgumentName(type.getTypeName()))
-            .orElseThrow(() -> new IllegalArgumentException("There is no Parquet schema for [" + type.getTypeName()
+    private ParquetSchemaDefinition<?> definition(Argument<?> type) {
+        return beanContext.findBean(ParquetSchemaDefinition.class, new SchemaOfTypeQualifier(type))
+            .orElseThrow(() -> new IllegalArgumentException("There is no Parquet schema for [" + type.getTypeString(false)
                 + "]. Annotate the type with @ParquetSchema and add micronaut-hardwood-processor to the annotation processors, or declare a bean of the type ParquetSchemaDefinition<"
-                + type.getSimpleName() + ">"));
+                + type.getTypeString(true) + ">"));
     }
 
     @Override
