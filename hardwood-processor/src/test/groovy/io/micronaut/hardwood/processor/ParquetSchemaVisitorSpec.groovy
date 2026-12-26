@@ -297,26 +297,41 @@ record Holder(long id, @JsonView(Internal.class) long internal, Restricted restr
     }
 
     @Unroll
-    void "a type with a naming strategy refers to a property by its explicit name with #annotation"() {
-        when:
+    void "a type with a naming strategy refers to a property by its explicit name with #naming and #annotation"() {
+        when: "the type is the root and a nested type"
         FileSchema schema = schemaOf('Holder', """
 @ParquetSchema
 @Serdeable(naming = SnakeCaseStrategy.class)
 $annotation
-record Holder(@JsonProperty("home_city") String homeCity, String zipCode) {
+record Holder($naming("home_city") String homeCity, String zipCode) {
+}
+""")
+        FileSchema nested = schemaOf('Outer', """
+@ParquetSchema
+record Outer(Inner inner) {
+}
+
+@Serdeable(naming = SnakeCaseStrategy.class)
+$annotation
+record Inner($naming("home_city") String homeCity, String zipCode) {
 }
 """)
 
         then:
         schema.rootNode.children()*.name() == columns
+        nested.rootNode.children().first().children()*.name() == columns
 
         where:
-        annotation                              | columns
-        '@JsonIncludeProperties("home_city")'   | ['home_city']
-        '@JsonIncludeProperties("zipCode")'     | ['zip_code']
-        '@JsonIgnoreProperties("home_city")'    | ['zip_code']
-        '@JsonIgnoreProperties("homeCity")'     | ['home_city', 'zip_code']
-        '@JsonIgnoreProperties("zip_code")'     | ['home_city', 'zip_code']
+        [naming, [annotation, columns]] << [
+            ['@JsonProperty', '@jakarta.json.bind.annotation.JsonbProperty'],
+            [
+                ['@JsonIncludeProperties("home_city")', ['home_city']],
+                ['@JsonIncludeProperties("zipCode")', ['zip_code']],
+                ['@JsonIgnoreProperties("home_city")', ['zip_code']],
+                ['@JsonIgnoreProperties("homeCity")', ['home_city', 'zip_code']],
+                ['@JsonIgnoreProperties("zip_code")', ['home_city', 'zip_code']]
+            ]
+        ].combinations()
     }
 
     @Unroll

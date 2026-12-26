@@ -40,10 +40,6 @@ import java.util.List;
 final class SerdeShape {
 
     private static final String DEFAULT_SERIALIZER = "io.micronaut.serde.Serializer";
-    private static final List<String> NAMING_ANNOTATIONS = List.of(
-        "com.fasterxml.jackson.annotation.JsonProperty",
-        "com.fasterxml.jackson.annotation.JsonGetter"
-    );
     private static final String UNWRAP_SINGLE_ELEMENTS = "WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED";
 
     private SerdeShape() {
@@ -77,23 +73,23 @@ final class SerdeShape {
     }
 
     /**
-     * Whether a type selects a property. The serialization processor also marks the properties that the
-     * type ignores, but only on the types it visits, and that can happen after this.
+     * Whether a type selects a property. The serialization processor marks the properties that a type
+     * excludes, but only on the types it visits, and that can happen after this.
      *
      * <p>As in the serialization processor, a type refers to a property by its explicit name if it has one
      * and otherwise by its Java name, not by the name a naming strategy gives it.</p>
      *
-     * @param type           The type that has the property
-     * @param property       The property
-     * @param translatedName The name the naming strategy gives the property
+     * @param type     The type that has the property
+     * @param property The property
+     * @param visited  Whether the serialization processor has named and marked the properties of the type.
+     *                 The names of a strategy look the same as explicit ones from then on
      * @return True if the type does not exclude it
      */
-    static boolean isSelected(ClassElement type, PropertyElement property, String translatedName) {
-        String name = property.stringValue(SerdeConfig.class, SerdeConfig.PROPERTY)
-            // The serialization processor also sets the name that comes from the naming strategy
-            .filter(explicitName -> !explicitName.equals(translatedName)
-                || NAMING_ANNOTATIONS.stream().anyMatch(annotation -> property.stringValue(annotation).filter(explicitName::equals).isPresent()))
-            .orElseGet(property::getName);
+    static boolean isSelected(ClassElement type, PropertyElement property, boolean visited) {
+        if (visited) {
+            return true;
+        }
+        String name = property.stringValue(SerdeConfig.class, SerdeConfig.PROPERTY).orElseGet(property::getName);
         if (!type.booleanValue(SerdeConfig.SerIgnored.class, SerdeConfig.SerIgnored.ALLOW_SERIALIZE).orElse(false)
             && List.of(type.stringValues(SerdeConfig.SerIgnored.class)).contains(name)) {
             return false;
