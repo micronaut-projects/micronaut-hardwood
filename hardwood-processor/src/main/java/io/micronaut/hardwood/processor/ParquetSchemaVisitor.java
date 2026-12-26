@@ -65,11 +65,14 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
             return;
         }
         if (element.isPrivate()) {
-            throw new ProcessingException(element, "Cannot generate the Parquet schema of [" + element.getName() + "]: the type is private");
+            throw failure(element, "the type is private");
+        }
+        if (!element.getDeclaredGenericPlaceholders().isEmpty()) {
+            throw failure(element, "the type is generic, so its columns depend on the type arguments. Declare a ParquetSchemaDefinition bean for each type that is written");
         }
         VisitorContext.Language language = context.getLanguage();
-        SourceGenerator generator = SourceGenerators.findByLanguage(language).orElseThrow(() -> new ProcessingException(element,
-            "Cannot generate the Parquet schema of [" + element.getName() + "]: no Micronaut SourceGen generator for " + language
+        SourceGenerator generator = SourceGenerators.findByLanguage(language).orElseThrow(() -> failure(element,
+            "no Micronaut SourceGen generator for " + language
                 + " is on the processor classpath" + (language == VisitorContext.Language.KOTLIN
                 ? ". Add io.micronaut.sourcegen:micronaut-sourcegen-generator-kotlin to the ksp configuration" : "")));
         String schemaName = element.stringValue(ParquetSchema.class)
@@ -88,6 +91,10 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
                 throw postponed;
             });
         }
+    }
+
+    private static ProcessingException failure(ClassElement element, String reason) {
+        return new ProcessingException(element, "Cannot generate the Parquet schema of [" + element.getName() + "]: " + reason);
     }
 
     private static String defaultSchemaName(ClassElement element) {

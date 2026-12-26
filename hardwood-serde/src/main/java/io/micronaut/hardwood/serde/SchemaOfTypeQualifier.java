@@ -47,7 +47,7 @@ record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchem
         }
         List<B> sameType = sameClass.stream().filter(candidate -> isDescribed(candidate, described -> isSame(described, type))).toList();
         return sameType.isEmpty()
-            ? sameClass.stream().filter(candidate -> isDescribed(candidate, described -> isForAnyArguments(described, type)))
+            ? sameClass.stream().filter(candidate -> isDescribed(candidate, SchemaOfTypeQualifier::isForAnyArguments))
             : sameType.stream();
     }
 
@@ -60,29 +60,31 @@ record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchem
      * {@link Argument#equalsType(Argument)} does not do, because it also compares the names of the type
      * parameters, which an argument that is created by hand does not have, and ignores wildcards.
      */
-    private static boolean isSame(Argument<?> first, Argument<?> second) {
-        if (first instanceof WildcardArgument<?> wildcard && second instanceof WildcardArgument<?> other) {
-            return areSame(wildcard.getUpperBounds(), other.getUpperBounds()) && areSame(wildcard.getLowerBounds(), other.getLowerBounds());
+    private static boolean isSame(Argument<?> described, Argument<?> requested) {
+        if (described instanceof WildcardArgument<?> wildcard) {
+            return requested instanceof WildcardArgument<?> other
+                && areSame(wildcard.getUpperBounds(), other.getUpperBounds())
+                && areSame(wildcard.getLowerBounds(), other.getLowerBounds());
         }
-        return !(first instanceof WildcardArgument<?>) && !(second instanceof WildcardArgument<?>)
-            && first.getType() == second.getType()
-            && areSame(List.of(first.getTypeParameters()), List.of(second.getTypeParameters()));
+        // Only a declaration has a type variable that is open. Argument.of(Box.class, String.class) calls String one too
+        return !described.isTypeVariable()
+            && !(requested instanceof WildcardArgument<?>)
+            && described.getType() == requested.getType()
+            && areSame(List.of(described.getTypeParameters()), List.of(requested.getTypeParameters()));
     }
 
-    private static boolean areSame(List<Argument<?>> first, List<Argument<?>> second) {
-        return first.size() == second.size() && IntStream.range(0, first.size()).allMatch(i -> isSame(first.get(i), second.get(i)));
+    private static boolean areSame(List<Argument<?>> described, List<Argument<?>> requested) {
+        return described.size() == requested.size()
+            && IntStream.range(0, described.size()).allMatch(i -> isSame(described.get(i), requested.get(i)));
     }
 
     /**
-     * Whether a type is declared without type arguments. The compiler gives it the type parameters of its
-     * class then, with the types that they are bounded by.
+     * Whether a type is declared as {@code Box} or {@code Box<?>}. A type parameter with a bound is not enough,
+     * because there may be other bounds that are not known here.
      */
-    private static boolean isForAnyArguments(Argument<?> described, Argument<?> requested) {
-        Argument<?>[] parameters = described.getTypeParameters();
-        Argument<?>[] arguments = requested.getTypeParameters();
-        return parameters.length == 0 || parameters.length == arguments.length
-            && IntStream.range(0, parameters.length).allMatch(i -> parameters[i] instanceof WildcardArgument<?> wildcard
-                ? !wildcard.hasLowerBound() && wildcard.getUpperBounds().stream().allMatch(bound -> bound.getType() == Object.class)
-                : parameters[i].isTypeVariable() && parameters[i].getType().isAssignableFrom(arguments[i].getType()));
+    private static boolean isForAnyArguments(Argument<?> described) {
+        return Stream.of(described.getTypeParameters()).allMatch(parameter -> parameter instanceof WildcardArgument<?> wildcard
+            ? !wildcard.hasLowerBound() && wildcard.getUpperBounds().stream().allMatch(bound -> bound.getType() == Object.class)
+            : parameter.isTypeVariable() && parameter.getType() == Object.class);
     }
 }
