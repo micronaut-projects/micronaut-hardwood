@@ -1,0 +1,50 @@
+Every property maps to a column by its type:
+
+|===
+|Java |Parquet
+
+|`boolean`, `int`, `long`, `float`, `double` and their wrappers
+|`BOOLEAN`, `INT32`, `INT64`, `FLOAT`, `DOUBLE`
+
+|`byte`, `short`
+|`INT(8)`, `INT(16)`, signed
+
+|`String`, `CharSequence`, `char`
+|`STRING`
+
+|An enum
+|`ENUM`
+
+|`UUID`
+|`UUID`
+
+|`byte[]`
+|`BYTE_ARRAY`
+
+|`LocalDate`
+|`DATE`
+
+|`LocalTime`
+|`TIME(MICROS)`, local
+
+|`LocalDateTime`
+|`TIMESTAMP(MICROS)`, local
+
+|`Instant`, `OffsetDateTime`, `ZonedDateTime`
+|`TIMESTAMP(MICROS)`, UTC. The original offset or zone is not stored.
+
+|A `Collection` or an array
+|`LIST`
+
+|A `Map` with keys that are strings, enums, integers, `UUID` or `LocalDate`
+|`MAP`
+
+|Any other record or bean
+|A group with a column for each of its properties
+|===
+
+A column is `REQUIRED` unless the property is `@Nullable`, or is an `Optional`, `OptionalInt`, `OptionalLong` or `OptionalDouble`; then it is `OPTIONAL`. The same applies to the elements of a list and the values of a map: `List<@Nullable String>` has optional elements. A column is also `OPTIONAL` when the property or its type has a `@JsonInclude` rule that can leave out a value: `NON_EMPTY` for anything but a primitive, and `NON_DEFAULT`.
+
+WARNING: With Micronaut Core 5.2, a type-use annotation on an array of primitives, such as `byte @Nullable []`, is not recognized and the column is `REQUIRED`. Use `Optional<byte[]>`, or annotate the property with `@io.micronaut.core.annotation.Nullable`.
+
+The compilation fails, naming the property, when a type has no Parquet representation: for example `Object`, a map with other keys, or a type that contains itself, because a Parquet schema has a fixed depth.

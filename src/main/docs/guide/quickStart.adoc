@@ -1,1 +1,25 @@
-TODO
+Add the annotation processor and the module to your build:
+
+dependency:micronaut-hardwood-processor[groupId="io.micronaut.hardwood",scope="annotationProcessor"]
+
+dependency:micronaut-hardwood[groupId="io.micronaut.hardwood"]
+
+Annotate a type with ann:hardwood.annotation.ParquetSchema[]:
+
+snippet::io.micronaut.hardwood.docs.Person[]
+
+The processor generates `PersonParquetSchema` in the same package, with the schema built as you would write it by hand:
+
+[source,java]
+----
+public static final FileSchema SCHEMA = FileSchema.builder("person")
+    .primitive("id", PhysicalType.INT64, RepetitionType.REQUIRED)
+    .primitive("name", LogicalType.string(), RepetitionType.REQUIRED)
+    .primitive("hired", LogicalType.date(), RepetitionType.OPTIONAL)
+    .list("phones", RepetitionType.OPTIONAL, e -> e.primitive(LogicalType.string(), RepetitionType.REQUIRED))
+    .build();
+----
+
+Use it with Hardwood's writer:
+
+snippet::io.micronaut.hardwood.docs.PersonSchemaTest[tags="write", indent=0]

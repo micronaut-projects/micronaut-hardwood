@@ -1,0 +1,96 @@
+/*
+ * Copyright 2017-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.hardwood.processor;
+
+import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.naming.NameUtils;
+import io.micronaut.core.util.StringUtils;
+import io.micronaut.hardwood.annotation.ParquetSchema;
+import io.micronaut.inject.ast.ClassElement;
+import io.micronaut.inject.beans.visitor.IntrospectedTypeElementVisitor;
+import io.micronaut.inject.processing.ProcessingException;
+import io.micronaut.inject.visitor.TypeElementVisitor;
+import io.micronaut.inject.visitor.VisitorContext;
+import io.micronaut.sourcegen.generator.SourceGenerator;
+import io.micronaut.sourcegen.generator.SourceGenerators;
+
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * Generates a {@link io.micronaut.hardwood.ParquetSchemaDefinition} for every type annotated with
+ * {@link ParquetSchema}.
+ */
+@Internal
+public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSchema, Object> {
+
+    private final Set<String> generated = new HashSet<>();
+
+    @Override
+    public Set<String> getSupportedAnnotationNames() {
+        return Set.of(ParquetSchema.class.getName());
+    }
+
+    @Override
+    public VisitorKind getVisitorKind() {
+        return VisitorKind.ISOLATING;
+    }
+
+    /**
+     * Visitors run from the highest order to the lowest. This one reads the property names that
+     * Micronaut Serialization's {@code SerdeAnnotationVisitor} resolves, so it runs after it.
+     */
+    @Override
+    public int getOrder() {
+        return IntrospectedTypeElementVisitor.POSITION + 50;
+    }
+
+    @Override
+    public void visitClass(ClassElement element, VisitorContext context) {
+        if (!element.hasDeclaredAnnotation(ParquetSchema.class) || !generated.add(element.getName())) {
+            return;
+        }
+        if (element.isPrivate()) {
+            throw new ProcessingException(element, "Cannot generate the Parquet schema of [" + element.getName() + "]: the type is private");
+        }
+        VisitorContext.Language language = context.getLanguage();
+        SourceGenerator generator = SourceGenerators.findByLanguage(language).orElseThrow(() -> new ProcessingException(element,
+            "Cannot generate the Parquet schema of [" + element.getName() + "]: no Micronaut SourceGen generator for " + language
+                + " is on the processor classpath" + (language == VisitorContext.Language.KOTLIN
+                ? ". Add io.micronaut.sourcegen:micronaut-sourcegen-generator-kotlin to the ksp configuration" : "")));
+        String schemaName = element.stringValue(ParquetSchema.class)
+            .filter(StringUtils::isNotEmpty)
+            .orElseGet(() -> defaultSchemaName(element));
+        // The Kotlin generator of SourceGen 2.2 cannot write a lambda with a block body, and the bytecode
+        // generator cannot write a lambda whose expression body returns a value to a void method
+        ParquetSchemaSourceGen sourceGen = new ParquetSchemaSourceGen(language == VisitorContext.Language.KOTLIN);
+        try {
+            generator.write(sourceGen.generate(element, schemaName, new ColumnResolver(element).resolve()), context, element);
+        } catch (ProcessingException e) {
+            throw e;
+        } catch (Exception e) {
+            generated.remove(element.getName());
+            SourceGenerators.handleFatalException(element, ParquetSchema.class, e, postponed -> {
+                throw postponed;
+            });
+        }
+    }
+
+    private static String defaultSchemaName(ClassElement element) {
+        String simpleName = element.getSimpleName();
+        return NameUtils.decapitalize(simpleName.substring(simpleName.lastIndexOf('$') + 1));
+    }
+}
