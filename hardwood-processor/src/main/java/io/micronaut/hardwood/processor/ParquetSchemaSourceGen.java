@@ -200,8 +200,7 @@ final class ParquetSchemaSourceGen {
             }));
             case ListOf list -> arguments.add(Consumer.class, element(list.element(), "e" + depth, depth));
             case VectorOf vector -> arguments.add(Consumer.class, lambda(FileSchema.VectorElementBuilder.class, "e" + depth,
-                builder -> builder.invoke(method(FileSchema.VectorElementBuilder.class, "primitive", PhysicalType.class),
-                    PHYSICAL_TYPE.getStaticField(vector.element().name(), PHYSICAL_TYPE))));
+                builder -> vectorElement(builder, vector, depth)));
             case MapOf map -> {
                 arguments.add(Consumer.class, lambda(FileSchema.KeyBuilder.class, "k" + depth,
                     builder -> declare(builder, FileSchema.KeyBuilder.class, null, map.key(), depth + 1)));
@@ -217,6 +216,17 @@ final class ParquetSchemaSourceGen {
     private ExpressionDef element(Slot slot, String parameter, int depth) {
         return lambda(FileSchema.ElementBuilder.class, parameter,
             builder -> declare(builder, FileSchema.ElementBuilder.class, null, slot, depth + 1));
+    }
+
+    private ExpressionDef vectorElement(ExpressionDef builder, VectorOf vector, int depth) {
+        Arguments arguments = new Arguments();
+        arguments.add(PhysicalType.class, PHYSICAL_TYPE.getStaticField(vector.element().name(), PHYSICAL_TYPE));
+        Integer elementId = vector.elementId();
+        if (elementId != null) {
+            arguments.add(Consumer.class, lambda(FileSchema.PrimitiveBuilder.class, "a" + (depth + 1),
+                attributes -> fieldId(attributes, FileSchema.PrimitiveBuilder.class, elementId)));
+        }
+        return builder.invoke(method(FileSchema.VectorElementBuilder.class, "primitive", arguments.types()), arguments.values);
     }
 
     private static ExpressionDef fieldId(ExpressionDef builder, Class<?> builderType, int fieldId) {

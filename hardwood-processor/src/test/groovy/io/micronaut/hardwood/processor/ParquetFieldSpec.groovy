@@ -196,23 +196,26 @@ record Moment(@JsonValue @ParquetField(unit = TimeUnit.NANOS) Instant value) {
             .toString()
     }
 
-    void "a value member that is ignored does not replace its object"() {
+    void "a property takes over the field id of a value member unless it has one"() {
         expect:
-        schemaOf('Holder', '''
+        fieldIds(schemaOf('Holder', '''
 @ParquetSchema
-record Holder(Code value) {
+record Holder(Code inherited, @ParquetField(fieldId = 8) Code overridden, @ParquetField(fieldId = 9) Optional<Code> optional, List<Code> list) {
 }
 
-class Code {
-    @JsonIgnore
-    @JsonValue
-    public String getText() { return "a"; }
-    public int getNumber() { return 1; }
+record Code(@JsonValue @ParquetField(fieldId = 7) long value) {
 }
-''').toString() == FileSchema.builder("holder")
-            .struct("value", REQUIRED, s -> s.primitive("number", PhysicalType.INT32, REQUIRED))
-            .build()
-            .toString()
+''')) == [inherited: 7, overridden: 8, optional: 9, 'list.list.element': 7]
+    }
+
+    void "the elements of a vector can have a field id"() {
+        expect:
+        fieldIds(schemaOf('Holder', '''
+@ParquetSchema
+record Holder(@ParquetField(fieldId = 6, dimensions = 3) List<@ParquetField(fieldId = 7) Float> vector,
+              @ParquetField(dimensions = 3) List<@ParquetField(fieldId = 8) Float> elementOnly) {
+}
+''')) == [vector: 6, 'vector.list.element': 7, 'elementOnly.list.element': 8]
     }
 
     @Unroll

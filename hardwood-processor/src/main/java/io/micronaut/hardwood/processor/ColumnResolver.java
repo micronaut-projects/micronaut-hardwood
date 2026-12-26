@@ -206,10 +206,10 @@ final class ColumnResolver {
         SerdeShape.ValueMember valueMember = isPlatformType(type) || type.isArray() || type.isPrimitive() ? null : SerdeShape.valueMember(type);
         if (valueMember != null) {
             requireSupported(SerdeShape.unsupported(type));
-            requireSupported(SerdeShape.unsupported(valueMember.element().getAnnotationMetadata(), isTemporal(valueMember.type())));
+            requireSupported(SerdeShape.unsupported(valueMember.metadata(), isTemporal(valueMember.type())));
             Slot value = nested(type, () -> slot(
-                options.or(FieldOptions.of(valueMember.element().getAnnotationMetadata())), valueMember.element().isNullable(), valueMember.type()));
-            return new Slot(value.type(), value.optional() || nullable || type.isNullable(), fieldId(options));
+                options.or(FieldOptions.of(valueMember.metadata())), valueMember.element().isNullable(), valueMember.type()));
+            return new Slot(value.type(), value.optional() || nullable || type.isNullable(), value.fieldId());
         }
         boolean optional = isReference(type) && (nullable || type.isNullable()) || !type.isArray() && OPTIONAL_PRIMITIVES.contains(type.getName());
         return new Slot(columnType(type, options), optional, fieldId(options));
@@ -265,11 +265,10 @@ final class ColumnResolver {
         if (dimensions <= 0) {
             throw failure("has " + dimensions + " dimensions. A vector has at least one");
         }
-        if (element.optional() || element.fieldId() != null
-            || !(element.type() instanceof Physical physical) || !VECTOR_ELEMENTS.contains(physical.type())) {
-            throw failure("sets dimensions, but its elements are not a required boolean, int, long, float or double without a field id");
+        if (element.optional() || !(element.type() instanceof Physical physical) || !VECTOR_ELEMENTS.contains(physical.type())) {
+            throw failure("sets dimensions, but its elements are not a required boolean, int, long, float or double");
         }
-        return new VectorOf(physical.type(), dimensions);
+        return new VectorOf(physical.type(), element.fieldId(), dimensions);
     }
 
     private Slot key(ClassElement type) {

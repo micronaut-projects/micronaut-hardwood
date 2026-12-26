@@ -20,7 +20,6 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.inject.ast.ClassElement;
 import io.micronaut.inject.ast.Element;
 import io.micronaut.inject.ast.ElementQuery;
-import io.micronaut.inject.ast.MethodElement;
 import io.micronaut.inject.ast.PropertyElement;
 import io.micronaut.inject.ast.PropertyElementQuery;
 import io.micronaut.serde.FormatConfiguration;
@@ -30,8 +29,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * What the Micronaut Serialization metadata of a type or property says about the shape of the output.
@@ -139,18 +136,14 @@ final class SerdeShape {
         for (PropertyElement property : type.getBeanProperties(PropertyElementQuery.of(type))) {
             ClassElement valueType = property.getReadType().orElseGet(property::getGenericType);
             if (property.hasAnnotation(SerdeConfig.SerValue.class) && isWritten(property, valueType)) {
-                return new ValueMember(property, valueType);
+                return new ValueMember(property, property.getAnnotationMetadata(), valueType);
             }
         }
-        // The getter of a property that is not written is not a value member either
-        Set<String> getters = type.getBeanProperties(PropertyElementQuery.of(type)).stream()
-            .flatMap(property -> property.getReadMethod().stream())
-            .map(MethodElement::getName)
-            .collect(Collectors.toSet());
+        // An annotated getter counts even if its property is ignored, because serialization calls it as a method
         return type.getEnclosedElements(ElementQuery.ALL_METHODS.onlyInstance()).stream()
-            .filter(method -> method.hasAnnotation(SerdeConfig.SerValue.class) && !method.hasParameters() && !getters.contains(method.getName()))
+            .filter(method -> method.hasAnnotation(SerdeConfig.SerValue.class) && !method.hasParameters())
             .findFirst()
-            .map(method -> new ValueMember(method, method.getGenericReturnType()))
+            .map(method -> new ValueMember(method, method.getMethodAnnotationMetadata(), method.getGenericReturnType()))
             .orElse(null);
     }
 
@@ -237,9 +230,10 @@ final class SerdeShape {
     /**
      * The member whose value stands for its object.
      *
-     * @param element The property or method
-     * @param type    The type of its value
+     * @param element  The property or method
+     * @param metadata Its own annotations, without those of the class that declares it
+     * @param type     The type of its value
      */
-    record ValueMember(Element element, ClassElement type) {
+    record ValueMember(Element element, AnnotationMetadata metadata, ClassElement type) {
     }
 }

@@ -64,9 +64,10 @@ sealed interface ColumnType {
      * An array or collection that always has the same number of elements.
      *
      * @param element    The type of the elements, which are always required
+     * @param elementId  The field id of the elements, or null if they have none
      * @param dimensions The number of elements
      */
-    record VectorOf(PhysicalType element, int dimensions) implements ColumnType {
+    record VectorOf(PhysicalType element, @Nullable Integer elementId, int dimensions) implements ColumnType {
     }
 
     /**

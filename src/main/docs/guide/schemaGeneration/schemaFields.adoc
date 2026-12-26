@@ -19,9 +19,11 @@ snippet::io.micronaut.hardwood.docs.Invoice[]
 
 |`fieldId`
 |Everything
-|The id that table formats such as Apache Iceberg use to identify a column. It has to be unique among the properties of a type.
+|The id that table formats such as Apache Iceberg use to identify a column. It has to be unique among the properties of a type, and Iceberg requires more; see below.
 |===
 
 The annotation can also be placed on a type argument, where it describes the elements of a list or the keys and values of a map. On an array, `precision`, `scale` and `unit` describe the elements, and `fieldId` and `dimensions` the array.
 
 Setting a member that the type of the property does not have fails the compilation.
+
+NOTE: The processor only checks that the ids of the properties of one type differ. Apache Iceberg requires every id to be unique in the https://iceberg.apache.org/spec/#schemas[whole schema], including those of list elements and of map keys and values. A type that is used for two properties repeats the ids of its own properties at both places, so for Iceberg use two types with different ids.
