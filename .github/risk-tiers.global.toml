@@ -1,0 +1,160 @@
+# Risk tier rules for every Micronaut repository, read by .github/scripts/risk-tier.py.
+#
+# This file is not synced: the risk-tier workflow of every repository fetches it from the default branch of
+# micronaut-project-template on each run, so a change here applies everywhere once merged. A repository can have its
+# own .github/risk-tiers.toml in the same format, whose values overwrite these: tables merge key by key, and any other
+# value it sets, lists included, replaces the one here. See MAINTAINING.md, "Risk tiers and AI disclosure".
+#
+# The descriptions are what Jev reads to pick a tier, so the classification is tuned by editing them.
+# Globs are gitignore-style: `**` crosses directories, `*` does not, and a glob without `/` matches at any depth.
+
+# The tier of a file that matches no `paths` below, for the per-file hint Jev gets and for `replay --rules-only`.
+default_tier = "T1"
+
+[jev]
+# Pinned, since aliases such as jev-latest move with each release. The check summary names the model that answered.
+model = "jev-1.14.0"
+# The highest tier with at least this probability wins, so an unsure answer rounds up.
+round_up_at = 0.25
+# Seconds to wait after a push before asking Jev. A newer push cancels the waiting run, so a burst of pushes costs one
+# call, at the price of the check staying pending that long. 0 turns it off.
+debounce_seconds = 180
+# A "changes public API" or "breaking change" answer at or above this probability makes the pull request T2.
+diff_t2_at = 0.5
+instructions = """What is the review risk tier of this pull request to a Micronaut framework module? Judge what the \
+change can break for users of the published artifacts, from the files it changes, their size, the changed lines of \
+main sources, the title, description and labels. Each file carries the tier that path rules alone would give it, as a \
+hint."""
+
+[public_api]
+description = """Micronaut's public API is every public or protected class, interface, method, field, constructor, \
+annotation or annotation member in main sources, except types or members annotated @Internal and code in packages \
+whose name contains 'internal'. Configuration property names, default values and the behaviour of public methods count \
+too."""
+
+[tiers.T0]
+description = "Nothing published changes: tests, documentation, build logic, CI, or files synced from the template."
+# Files that path rules make T0.
+paths = [
+  "**/src/test/**",
+  "**/src/testFixtures/**",
+  "test-suite*/**",
+  "tests/**",
+  "doc-examples/**",
+  "src/main/docs/**",
+  "*.md",
+  "*.adoc",
+  "gradle/**",
+  "buildSrc/**",
+  ".github/**",
+  ".agents/**",
+  ".claude/**",
+  "config/**",
+  ".clineignore",
+  ".editorconfig",
+  ".gitattributes",
+  ".gitignore",
+  ".sdkmanrc",
+  "gradlew",
+  "gradlew.bat",
+  "LICENSE",
+]
+
+[tiers.T1]
+description = "Internal module code or dependency versions: published, but no public API or sensitive area changes."
+# Files that path rules make T1 even when a T0 glob matches them: a version bump can change published dependencies.
+paths = ["gradle/libs.versions.toml"]
+
+[tiers.T2]
+description = "Public API, a change of default behaviour, or anything breaking."
+# Files that make a pull request T2 whatever Jev answers. Repositories list their sensitive areas here.
+paths = []
+# Labels that make a pull request T2 whatever Jev answers.
+labels = ["type: breaking"]
+
+[types]
+# Jev also picks the pull request's type: label, as one more question in the same request as the tier, so it costs no
+# extra call. It is only asked when the pull request has no type: label that a person added, and the workflow only
+# replaces type: labels it added itself. type: breaking is never one of the choices: it is a T2 label, so it stays a
+# maintainer's decision. The criteria are what Jev reads; each key is a label name without its "type: " prefix.
+# Jev's choice is labelled only when its probability reaches this; an unsure answer leaves no type: label.
+min_probability = 0.6
+
+[types.criteria]
+bug = "Fixes behaviour that is wrong: a crash, an error, a wrong result, or something that does not work as documented."
+improvement = "A small, compatible change to an existing feature: better performance, messages, defaults or ergonomics."
+enhancement = "Adds a new feature, API, configuration option or integration that users can use."
+docs = "Only documentation changes: the guide, Javadoc, README or other prose. No code users run changes."
+dependency-upgrade = "Changes the versions of dependencies, plugins or tools, with at most the code changes they need."
+task = "Build logic, CI, tests or repository maintenance that changes nothing users of the published artifacts see."
+
+[issues]
+# The issue-type workflow asks Jev the type: label of each new or edited issue, with the criteria below, in one request.
+# It skips bots, issues whose type: label a person set, and edits that leave the title and description as they were.
+# Jev's choice is labelled only when its probability reaches this; an unsure answer leaves no type: label.
+min_probability = 0.6
+
+[issues.criteria]
+bug = "Reports behaviour that is wrong: a crash, an error, a wrong result, or something that does not work as documented."
+regression = "Reports something that worked in an earlier Micronaut release and fails after upgrading."
+improvement = "Asks for a small, compatible change to an existing feature: better performance, messages, defaults or ergonomics."
+enhancement = "Asks for a new feature, API, configuration option or integration."
+docs = "Reports a problem in, or asks for, documentation: the guide, Javadoc, README or samples."
+dependency-upgrade = "Asks to upgrade a dependency, plugin or tool, or reports that a dependency is outdated or vulnerable."
+task = "Build logic, CI, tests or repository maintenance that changes nothing users of the published artifacts see."
+question = "Asks how to use Micronaut or for help with an application, rather than reporting a defect or asking for a change."
+
+[review]
+# The team the review-policy check asks to review T1 and T2 pull requests that nobody has been asked to review, once the
+# AI review is done. The team's GitHub auto-assignment picks one member, never the author. Code owners GitHub asks itself.
+team = "reviewers"
+# Whether the review-policy check fails until a pull request has the reviews its tier needs, and requests them. On in
+# every repository; a repository could turn it off in its own .github/risk-tiers.toml, where the check then only reports.
+enforce = true
+# Every tier needs the pass of one of these AI reviewers on the latest commit, except for pull requests by bots, which
+# the AI reviewer skips. A review of an earlier commit still counts while the pull request changes the same lines, as
+# after a clean merge of the base branch.
+ai_reviewers = ["cliponaut[bot]"]
+require_ai_pass = true
+# An AI reviewer cannot review the pull requests it opens itself. On those, the newest of its check runs with one of
+# these names on the head commit is its verdict: success approves (enough for T0, which may then merge on its own),
+# failure blocks every tier.
+ai_checks = ["AI review"]
+# Pull requests by these accounts need no review, from people or the AI reviewer: micronaut-build and the Cliponaut App
+# open the files sync pull requests, whose changes were reviewed in the template. `login:prefix` limits an entry to head
+# branches starting with prefix, and to head commits by that login signed by GitHub. A maintainer's change request still blocks them.
+skip_authors = ["micronaut-build", "cliponaut[bot]:sync-files-"]
+# Pull requests with one of these labels need no AI review: the AI reviewer skips them (its routes exclude the same
+# labels), and the people's reviews their tier needs still apply. A merge-up only carries changes already reviewed on
+# the lower branch.
+skip_ai_labels = ["type: merge-up"]
+# People are asked to review once every check on the head commit has passed, the checks the branch requires have
+# reported, and, on pull requests from branches of the repository, these checks too: Sonar reports after CI, and
+# forks get no Sonar analysis until a maintainer runs it.
+wait_for_checks = ["SonarCloud Code Analysis"]
+
+[automerge]
+# T0 pull requests in these repositories merge themselves, without a person's review, once an AI reviewer of [review]
+# has approved their head commit and every check on it has passed. The Cliponaut app runs it. Names or shell-style
+# patterns: "*" is every repository of the organisation. Only the template's copy counts: a repository's own rules
+# cannot change it.
+repositories = ["*"]
+merge_method = "squash"
+
+[kpi]
+# KPI 2 counts a merged pull request as one where people found a correctness defect after the AI pass when Jev's
+# probability reaches this value.
+correctness_at = 0.5
+
+[bots]
+# Pull requests opened by bots are not sent to Jev. GitHub Apps (logins ending in [bot]) are bots, and so are these
+# accounts. A bot other than Renovate gets the tier of the path rules alone.
+logins = ["micronaut-build"]
+
+[bots.renovate]
+logins = ["renovate[bot]"]
+# The tier of each Renovate update type, read from the update table of its description. A pull request that groups
+# several updates takes the highest tier among them. Update types not listed here, or that cannot be read, are T2.
+update_tiers = { major = "T2", minor = "T1", patch = "T0", digest = "T0", pin = "T0", pinDigest = "T0", lockFileMaintenance = "T0" }
+# The type: label of every Renovate pull request, set without asking Jev. Other bots get no type: label.
+type = "dependency-upgrade"

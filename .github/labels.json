@@ -1,0 +1,293 @@
+[
+  {
+    "name": "closed: cannot reproduce",
+    "color": "cfd3d7",
+    "description": "Closed: the reported problem could not be reproduced with the details given"
+  },
+  {
+    "name": "closed: duplicate",
+    "color": "cfd3d7",
+    "description": "Closed: another issue or pull request already covers this",
+    "aliases": [
+      "duplicate"
+    ]
+  },
+  {
+    "name": "closed: invalid",
+    "color": "cfd3d7",
+    "description": "Closed: not a valid report, such as spam or an empty template",
+    "aliases": [
+      "invalid"
+    ]
+  },
+  {
+    "name": "closed: notabug",
+    "color": "cfd3d7",
+    "description": "Closed: the behaviour is intended, or the feature already exists"
+  },
+  {
+    "name": "closed: question",
+    "color": "cfd3d7",
+    "description": "Closed: a usage question rather than a bug or a request, answered in the comments"
+  },
+  {
+    "name": "closed: stale",
+    "color": "cfd3d7",
+    "description": "Closed after a long time without activity"
+  },
+  {
+    "name": "closed: won't fix",
+    "color": "cfd3d7",
+    "description": "Closed: understood, but the team decided not to change it",
+    "aliases": [
+      "wontfix"
+    ]
+  },
+  {
+    "name": "help wanted",
+    "color": "008672",
+    "description": "The team welcomes a pull request from the community for this"
+  },
+  {
+    "name": "info: good first issue",
+    "color": "7057ff",
+    "description": "Small and well scoped, a good first contribution",
+    "aliases": [
+      "good first issue"
+    ]
+  },
+  {
+    "name": "info: workaround available",
+    "color": "bfdadc",
+    "description": "A workaround is described in the comments"
+  },
+  {
+    "name": "lang: groovy",
+    "color": "4298b8",
+    "description": "Specific to Groovy support"
+  },
+  {
+    "name": "lang: kotlin",
+    "color": "a97bff",
+    "description": "Specific to Kotlin support, including KSP and kapt"
+  },
+  {
+    "name": "relates-to: build",
+    "color": "8ceadc",
+    "description": "Related to the Gradle build, CI workflows or publishing"
+  },
+  {
+    "name": "relates-to: graal",
+    "color": "ffa347",
+    "description": "Related to GraalVM native image",
+    "aliases": [
+      "graal"
+    ]
+  },
+  {
+    "name": "status: acknowledged",
+    "color": "0e8a16",
+    "description": "A maintainer accepted the issue for work"
+  },
+  {
+    "name": "status: awaiting feedback",
+    "color": "fef2c0",
+    "description": "Waiting for an answer from the reporter"
+  },
+  {
+    "name": "status: awaiting third-party",
+    "color": "f9d0c4",
+    "description": "Blocked on a change in a third-party library"
+  },
+  {
+    "name": "status: awaiting validation",
+    "color": "fbca04",
+    "description": "New report, waiting for someone to confirm it is a real problem"
+  },
+  {
+    "name": "status: example attached",
+    "color": "c2e0c6",
+    "description": "The reporter attached a sample project that shows the problem"
+  },
+  {
+    "name": "status: future consideration",
+    "color": "d4c5f9",
+    "description": "Not planned now, may be revisited later"
+  },
+  {
+    "name": "status: in progress",
+    "color": "1d76db",
+    "description": "Someone is working on it"
+  },
+  {
+    "name": "status: needs rebase",
+    "color": "e99695",
+    "description": "The pull request must be rebased, or retargeted to another branch"
+  },
+  {
+    "name": "status: next major version",
+    "color": "5319e7",
+    "description": "Can only be done in the next major version, for example because it breaks compatibility"
+  },
+  {
+    "name": "status: pr submitted",
+    "color": "0075ca",
+    "description": "A pull request that addresses this is open"
+  },
+  {
+    "name": "status: stale",
+    "color": "cfd3d7",
+    "description": "No activity for a long time; closed soon unless someone comments"
+  },
+  {
+    "name": "status: under consideration",
+    "color": "d4c5f9",
+    "description": "Being discussed, not accepted yet"
+  },
+  {
+    "name": "status: validated",
+    "color": "2ea44f",
+    "description": "Confirmed as a real bug, with steps or a test that reproduce it"
+  },
+  {
+    "name": "type: breaking",
+    "color": "b60205",
+    "description": "Breaks compatibility for users: API, configuration or behaviour"
+  },
+  {
+    "name": "type: bug",
+    "color": "d73a4a",
+    "description": "Something does not work as documented or intended",
+    "aliases": [
+      "bug"
+    ]
+  },
+  {
+    "name": "type: dependency-upgrade",
+    "color": "0366d6",
+    "description": "Upgrades a dependency or a build plugin",
+    "aliases": [
+      "dependency-upgrade",
+      "dependencies"
+    ]
+  },
+  {
+    "name": "type: deprecated",
+    "color": "e4a11b",
+    "description": "Deprecates an API or option, which stays until the next major version"
+  },
+  {
+    "name": "type: docs",
+    "color": "0e8a16",
+    "description": "Documentation only: the guide, Javadoc or README",
+    "aliases": [
+      "documentation"
+    ]
+  },
+  {
+    "name": "type: enhancement",
+    "color": "a2eeef",
+    "description": "A new feature or capability",
+    "aliases": [
+      "enhancement"
+    ]
+  },
+  {
+    "name": "type: improvement",
+    "color": "7ed6df",
+    "description": "A small improvement to an existing feature"
+  },
+  {
+    "name": "type: merge-up",
+    "color": "c5def5",
+    "description": "Merges a maintenance branch up into a newer one; skips the AI review"
+  },
+  {
+    "name": "type: question",
+    "color": "d876e3",
+    "description": "Asks how to use something rather than reporting a problem",
+    "aliases": [
+      "question"
+    ]
+  },
+  {
+    "name": "type: regression",
+    "color": "e11d21",
+    "description": "Worked in an earlier release and broke in a minor or patch release"
+  },
+  {
+    "name": "type: removed",
+    "color": "6e7781",
+    "description": "Removes an API or option, in a major version"
+  },
+  {
+    "name": "type: task",
+    "color": "c5def5",
+    "description": "Maintenance that is neither a fix nor a feature, such as refactoring or build work"
+  },
+  {
+    "name": "priority: high",
+    "color": "b60205",
+    "description": "Needs attention soon: affects many users or blocks a release"
+  },
+  {
+    "name": "priority: medium",
+    "color": "d93f0b",
+    "description": "Should be addressed in an upcoming release"
+  },
+  {
+    "name": "priority: low",
+    "color": "fef2c0",
+    "description": "Can wait until time allows"
+  },
+  {
+    "name": "hacktoberfest-accepted",
+    "color": "ff7518",
+    "description": "Accepted as a Hacktoberfest contribution"
+  },
+  {
+    "name": "major change",
+    "color": "eb5a46",
+    "description": "A major change in behaviour that the team votes on before merging"
+  },
+  {
+    "name": "found by: fuzzing",
+    "color": "cdb1ae",
+    "description": "Found by automated fuzz testing"
+  },
+  {
+    "name": "relates-to: micronaut 5 prep",
+    "color": "b33fa5",
+    "description": "Preparation work for Micronaut 5"
+  },
+  {
+    "name": "ai-use: none",
+    "color": "ededed",
+    "description": "No AI tool wrote any part of the change"
+  },
+  {
+    "name": "ai-use: assisted",
+    "color": "c5def5",
+    "description": "A person wrote the change with AI help"
+  },
+  {
+    "name": "ai-use: agent-generated",
+    "color": "5319e7",
+    "description": "An agent wrote most of the change and a person reviewed it"
+  },
+  {
+    "name": "risk-tier: T0",
+    "color": "0e8a16",
+    "description": "Build, docs, tests and synced files. Nothing published changes"
+  },
+  {
+    "name": "risk-tier: T1",
+    "color": "fbca04",
+    "description": "Internal module code"
+  },
+  {
+    "name": "risk-tier: T2",
+    "color": "b60205",
+    "description": "Public API, default behaviour, the repository's sensitive areas, or breaking"
+  }
+]
