@@ -47,7 +47,7 @@ record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchem
         }
         List<B> sameType = sameClass.stream().filter(candidate -> isDescribed(candidate, described -> isSame(described, type))).toList();
         return sameType.isEmpty()
-            ? sameClass.stream().filter(candidate -> isDescribed(candidate, SchemaOfTypeQualifier::isForAnyArguments))
+            ? sameClass.stream().filter(candidate -> isDescribed(candidate, described -> isForAnyArguments(described, type)))
             : sameType.stream();
     }
 
@@ -73,9 +73,16 @@ record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchem
         return first.size() == second.size() && IntStream.range(0, first.size()).allMatch(i -> isSame(first.get(i), second.get(i)));
     }
 
-    private static boolean isForAnyArguments(Argument<?> described) {
-        return Stream.of(described.getTypeParameters()).allMatch(parameter -> parameter instanceof WildcardArgument<?> wildcard
-            ? !wildcard.hasLowerBound() && wildcard.getUpperBounds().stream().allMatch(bound -> bound.getType() == Object.class)
-            : parameter.isTypeVariable());
+    /**
+     * Whether a type is declared without type arguments. The compiler gives it the type parameters of its
+     * class then, with the types that they are bounded by.
+     */
+    private static boolean isForAnyArguments(Argument<?> described, Argument<?> requested) {
+        Argument<?>[] parameters = described.getTypeParameters();
+        Argument<?>[] arguments = requested.getTypeParameters();
+        return parameters.length == 0 || parameters.length == arguments.length
+            && IntStream.range(0, parameters.length).allMatch(i -> parameters[i] instanceof WildcardArgument<?> wildcard
+                ? !wildcard.hasLowerBound() && wildcard.getUpperBounds().stream().allMatch(bound -> bound.getType() == Object.class)
+                : parameters[i].isTypeVariable() && parameters[i].getType().isAssignableFrom(arguments[i].getType()));
     }
 }

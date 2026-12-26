@@ -281,7 +281,9 @@ class ParquetMapperTest {
         assertEquals("any", writeOne(directory.resolve("any.parquet"), (Argument) Argument.of(AnyCounter.class, Long.class), new AnyCounter<>(1)));
         assertEquals("raw", writeOne(directory.resolve("raw.parquet"), (Argument) Argument.of(RawCounter.class, Long.class), new RawCounter<>(1)));
         assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(NumberCounter.class, Long.class)));
+        assertEquals("bounded", writeOne(directory.resolve("bounded.parquet"), (Argument) Argument.of(BoundedCounter.class, Long.class), new BoundedCounter<>(1)));
         assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(ObjectCounter.class, String.class)));
+        assertThrows(IllegalArgumentException.class, () -> parquet.writer(OutputFile.inMemory(), Argument.of(VariableCounter.class, String.class)));
     }
 
     @Test
@@ -471,11 +473,35 @@ class ParquetMapperTest {
     }
 
     @Serdeable
+    record BoundedCounter<T extends Number>(int count) {
+    }
+
+    @Serdeable
+    record VariableCounter<T>(int count) {
+    }
+
+    @Serdeable
     record NumberCounter<T>(int count) {
     }
 
     @Serdeable
     record ObjectCounter<T>(int count) {
+    }
+
+    @Singleton
+    @Requires(property = "spec.name", value = "ParquetMapperTest")
+    static class VariableSchema<T extends Number> implements ParquetSchemaDefinition<VariableCounter<T>> {
+
+        @Override
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        public Class<VariableCounter<T>> type() {
+            return (Class) VariableCounter.class;
+        }
+
+        @Override
+        public FileSchema schema() {
+            return GenericSchemas.counter("variable");
+        }
     }
 
     @Factory
@@ -501,6 +527,12 @@ class ParquetMapperTest {
         @SuppressWarnings("rawtypes")
         ParquetSchemaDefinition<RawCounter> raw() {
             return definition(RawCounter.class, counter("raw"));
+        }
+
+        @Singleton
+        @SuppressWarnings("rawtypes")
+        ParquetSchemaDefinition<BoundedCounter> bounded() {
+            return definition(BoundedCounter.class, counter("bounded"));
         }
 
         @Singleton
