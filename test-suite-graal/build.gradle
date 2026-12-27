@@ -5,16 +5,51 @@ plugins {
     id 'org.graalvm.buildtools.native'
 }
 
+configurations {
+    unpacked
+}
+
+// The plugin adds metadata for the codecs, which would hide what HardwoodFeature does not register
+graalvmNative {
+    metadataRepository {
+        excludedModules.addAll(
+            'com.github.luben:zstd-jni',
+            'org.xerial.snappy:snappy-java',
+            'at.yawk.lz4:lz4-java',
+            'com.aayushatharva.brotli4j:brotli4j',
+            'com.aayushatharva.brotli4j:service'
+        )
+    }
+    binaries.configureEach {
+        resources.autodetection {
+            detectionExclusionPatterns.add('.*zstd-jni.*')
+        }
+    }
+}
+
+// A class path can have directories in place of JARs, and one image tests both
+def unpackZstd = tasks.register('unpackZstd', Sync) {
+    from { configurations.unpacked.collect { zipTree(it) } }
+    into layout.buildDirectory.dir('zstd-jni')
+}
+
 dependencies {
+    unpacked libs.zstd.jni
+
     testAnnotationProcessor mn.micronaut.inject.java
     testAnnotationProcessor projects.micronautHardwoodProcessor
 
     testImplementation projects.micronautHardwoodSerde
     testImplementation mnTest.micronaut.test.junit5
     testImplementation mnTest.junit.jupiter.params
-    testRuntimeOnly libs.zstd.jni
+    testRuntimeOnly files(unpackZstd)
     testRuntimeOnly libs.snappy.java
     testRuntimeOnly libs.lz4.java
+    testRuntimeOnly libs.brotli4j
+    // Its native libraries are artifacts of their own
+    ['linux-x86_64', 'linux-aarch64', 'osx-x86_64', 'osx-aarch64', 'windows-x86_64'].each {
+        testRuntimeOnly "com.aayushatharva.brotli4j:native-$it:${libs.versions.brotli4j.get()}"
+    }
     testRuntimeOnly mnTest.junit.jupiter.engine
     testRuntimeOnly mnTest.junit.platform.launcher
     testRuntimeOnly mnLogging.logback.classic
