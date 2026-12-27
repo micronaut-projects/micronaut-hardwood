@@ -17,22 +17,39 @@ package example.standalone;
 
 import io.micronaut.context.ApplicationContextBuilder;
 import io.micronaut.context.ApplicationContextConfigurer;
+import io.micronaut.context.BeanResolutionCustomizer;
 import io.micronaut.context.annotation.ContextConfigurer;
+import io.micronaut.core.type.Argument;
+import io.micronaut.inject.QualifiedBeanType;
 
+import java.util.List;
 import java.util.Map;
 
 /**
- * Gives every application context a configuration that is not valid, if the system property is set.
+ * Changes every application context so that it has no mapper, in the way that the system property names.
  */
 @ContextConfigurer
 public class HostConfigurer implements ApplicationContextConfigurer {
 
-    static final String ENABLED = "example.host-configurer";
+    static final String CHANGE = "example.host-configurer";
 
     @Override
     public void configure(ApplicationContextBuilder builder) {
-        if (Boolean.getBoolean(ENABLED)) {
-            builder.properties(Map.of("micronaut.hardwood.threads", -1));
+        switch (System.getProperty(CHANGE, "")) {
+            case "configuration" -> builder.properties(Map.of("micronaut.hardwood.threads", -1));
+            case "definitions" -> builder.beanDefinitionsProvider(classLoader -> List.of());
+            case "resolution" -> builder.beanResolutionCustomizer(new BeanResolutionCustomizer() {
+                @Override
+                public boolean isCandidateBean(Argument<?> beanType, QualifiedBeanType<?> candidate) {
+                    return false;
+                }
+            });
+            case "scopes" -> builder.customScopeRegistry(context -> {
+                throw new IllegalStateException("No scopes");
+            });
+            default -> {
+                // Other tests need contexts that are not changed
+            }
         }
     }
 }

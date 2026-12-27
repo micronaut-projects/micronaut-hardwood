@@ -18,6 +18,7 @@ package io.micronaut.hardwood.serde;
 import dev.hardwood.InputFile;
 import dev.hardwood.OutputFile;
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.ApplicationContextConfiguration;
 import io.micronaut.context.ApplicationContextConfigurer;
 import io.micronaut.context.DefaultApplicationContextBuilder;
 import io.micronaut.context.env.EnvironmentNamesDeducer;
@@ -138,11 +139,20 @@ record StandaloneParquetMapper(ApplicationContext context, ParquetMapper mapper)
     /**
      * Builds a context that does not depend on the program it is in. A builder applies every
      * {@link ApplicationContextConfigurer} on the class path when it is created, and a context always reads the
-     * names of the active environments. So this one hands only its own settings to the context.
+     * names of the active environments. So this one hands only its own settings to the context, and the defaults for
+     * the others.
      */
     private static final class IsolatedContextBuilder extends DefaultApplicationContextBuilder {
 
         IsolatedContextBuilder(ClassLoader classLoader, Predicate<QualifiedBeanType<?>> beans) {
+            ApplicationContextConfiguration defaults = List::of;
+            beanDefinitionsProvider(defaults.getBeanDefinitionsProvider());
+            beanResolutionCustomizer(defaults.beanResolutionCustomizer());
+            beanResolutionTrace(defaults.getTraceConfiguration());
+            customScopeRegistry(defaults.customScopeRegistryFactory());
+            allowEmptyProviders(defaults.isAllowEmptyProviders());
+            // The one for the class loader
+            resourceResolver(null);
             classLoader(classLoader);
             beansPredicate(beans);
             // One that is disabled has to disable the beans in its package, wherever they come from

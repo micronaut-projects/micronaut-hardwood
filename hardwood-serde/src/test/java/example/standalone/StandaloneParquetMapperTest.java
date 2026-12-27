@@ -42,6 +42,8 @@ import io.micronaut.serde.annotation.Serdeable;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -138,9 +140,10 @@ class StandaloneParquetMapperTest {
         assertTrue(e.getMessage().contains("[micronaut.hardwood.threads] must be zero or greater, but was -1"), e.getMessage());
     }
 
-    @Test
-    void codeThatConfiguresEveryContextDoesNotApply() throws IOException {
-        withProperty(HostConfigurer.ENABLED, "true", () -> {
+    @ParameterizedTest
+    @ValueSource(strings = {"configuration", "definitions", "resolution", "scopes"})
+    void codeThatConfiguresEveryContextDoesNotApply(String change) throws IOException {
+        withProperty(HostConfigurer.CHANGE, change, () -> {
             assertThrows(RuntimeException.class, () -> {
                 try (ApplicationContext context = ApplicationContext.run()) {
                     context.getBean(ParquetMapper.class);
