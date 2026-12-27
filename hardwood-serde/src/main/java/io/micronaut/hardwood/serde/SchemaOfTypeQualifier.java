@@ -22,6 +22,7 @@ import io.micronaut.core.type.WildcardArgument;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
 import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.BeanType;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.function.Predicate;
@@ -49,6 +50,37 @@ record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchem
         List<B> forAnyArguments = matching(sameClass, SchemaOfTypeQualifier::isForAnyArguments);
         // Without type arguments any schema of the class will do, if there is only one
         return forAnyArguments.isEmpty() && type.getTypeParameters().length == 0 ? sameClass.stream() : forAnyArguments.stream();
+    }
+
+    /**
+     * Match programmatically registered {@link ParquetSchemaDefinition} instances using {@link ParquetSchemaDefinition#type()}.
+     *
+     * @param candidates The candidate instances
+     * @param requested  The requested argument
+     * @return The unique matching definition, or null if none match
+     */
+    static @Nullable ParquetSchemaDefinition<?> matchInstance(List<ParquetSchemaDefinition> candidates, Argument<?> requested) {
+        List<ParquetSchemaDefinition> sameClass = candidates.stream()
+            .filter(candidate -> candidate.type().getType() == requested.getType())
+            .toList();
+        List<ParquetSchemaDefinition> sameType = sameClass.stream()
+            .filter(candidate -> isSame(candidate.type(), requested))
+            .toList();
+        if (sameType.size() == 1) {
+            return sameType.getFirst();
+        }
+        if (!sameType.isEmpty()) {
+            return null;
+        }
+        List<ParquetSchemaDefinition> forAnyArguments = sameClass.stream()
+            .filter(candidate -> isForAnyArguments(candidate.type()))
+            .toList();
+        if (forAnyArguments.size() == 1) {
+            return forAnyArguments.getFirst();
+        }
+        return forAnyArguments.isEmpty() && requested.getTypeParameters().length == 0 && sameClass.size() == 1
+            ? sameClass.getFirst()
+            : null;
     }
 
     private static <B extends BeanType<ParquetSchemaDefinition>> List<B> matching(List<B> candidates, Predicate<Argument<?>> described) {

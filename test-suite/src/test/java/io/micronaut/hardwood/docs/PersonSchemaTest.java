@@ -11,6 +11,7 @@ import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ParquetFileWriter;
 import dev.hardwood.writer.RowWriter;
 import dev.hardwood.writer.WriterConfig;
+import io.micronaut.core.type.Argument;
 import io.micronaut.hardwood.HardwoodWriterConfiguration;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
@@ -44,7 +45,7 @@ class PersonSchemaTest {
 
     @Test
     void injectsTheGeneratedSchema() {
-        assertEquals(Person.class, personSchema.type());
+        assertEquals(Argument.of(Person.class), personSchema.type());
         assertSame(PersonParquetSchema.SCHEMA, personSchema.schema());
         assertEquals("""
             message person {

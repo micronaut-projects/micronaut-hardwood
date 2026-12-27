@@ -10,4 +10,6 @@ Use `tryWrite` to leave out a record with a value that its column cannot hold, s
 
 snippet::io.micronaut.hardwood.docs.PersonMapperTest[tags="tryWrite", indent=0]
 
+Both `writer` and `reader` also accept a `java.nio.file.Path` directly, as well as api:hardwood.serde.ParquetWriteOptions[] to override the schema, customize `WriterConfig`, attach footer key-value metadata, or pick a `@JsonView`.
+
 WARNING: Hardwood keeps the records of a row group in memory until the group is complete. With the default settings, an open writer needs about 320MB of heap. If an application writes several files at the same time, or has a small heap, set `micronaut.hardwood.writer.row-group-buffer-target-bytes` to less than the default of 128MB.

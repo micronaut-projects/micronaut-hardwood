@@ -40,3 +40,5 @@ Hardwood needs a library for most codecs, both to write files with them and to r
 |===
 
 Without a setting, files are compressed with `ZSTD` if its library is there and are not compressed otherwise.
+
+NOTE: On JDK 24 and later, Hardwood calls `libdeflate` through the Foreign Function & Memory API. Pass `--enable-native-access=ALL-UNNAMED` to the JVM to avoid native-access warnings or restrictions.

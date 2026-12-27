@@ -28,9 +28,11 @@ import dev.hardwood.metadata.LogicalType;
 import dev.hardwood.metadata.PhysicalType;
 import dev.hardwood.metadata.RepetitionType;
 import dev.hardwood.metadata.RowGroup;
+import dev.hardwood.reader.FilterPredicate;
 import dev.hardwood.reader.ParquetFileReader;
 import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ColumnEncoding;
+import dev.hardwood.writer.Compression;
 import dev.hardwood.writer.RowWriteResult;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Factory;
@@ -425,6 +427,79 @@ class ParquetMapperTest {
     }
 
     @Test
+    void pathOverloadsAndOptionsWork(@TempDir Path directory) throws IOException {
+        Path path = directory.resolve("items.parquet");
+        ParquetWriteOptions writeOptions = ParquetWriteOptions.builder()
+            .writerConfig(builder -> builder.compression(Compression.gzip()))
+            .metadata("owner", "micronaut")
+            .build();
+        try (ParquetRecordWriter<Item> writer = parquet.writer(path, Item.class, writeOptions)) {
+            writer.writeAll(ITEMS.stream());
+        }
+
+        try (ParquetFileReader raw = ParquetFileReader.open(InputFile.of(path))) {
+            assertEquals("micronaut", raw.getFileMetaData().keyValueMetadata().get("owner"));
+            assertEquals(CompressionCodec.GZIP, raw.getFileMetaData().rowGroups().getFirst().columns().getFirst().metaData().codec());
+        }
+
+        try (ParquetRecordReader<Item> reader = parquet.reader(path, Item.class)) {
+            assertEquals(ITEMS, reader.stream().toList());
+        }
+
+        ParquetReadOptions filtered = ParquetReadOptions.builder()
+            .filter(FilterPredicate.gt("id", 1))
+            .build();
+        try (ParquetRecordReader<Item> reader = parquet.reader(path, Item.class, filtered)) {
+            assertEquals(ITEMS.subList(1, 3), reader.stream().toList());
+        }
+
+        // Filter on a column NOT in the projected DTO (Plain only reads "name")
+        try (ParquetRecordReader<Plain> reader = parquet.reader(path, Plain.class, filtered)) {
+            assertEquals(List.of(new Plain("two"), new Plain("three")), reader.stream().toList());
+        }
+
+        ParquetReadOptions paged = ParquetReadOptions.builder().skip(1).limit(1).build();
+        try (ParquetRecordReader<Item> reader = parquet.reader(path, Item.class, paged)) {
+            assertEquals(List.of(ITEMS.get(1)), reader.stream().toList());
+        }
+    }
+
+    @Test
+    void explicitSchemaAndProgrammaticSingletonWork() throws IOException {
+        FileSchema custom = FileSchema.builder("custom")
+            .primitive("name", LogicalType.string(), RepetitionType.REQUIRED)
+            .build();
+        InMemoryOutputFile file = OutputFile.inMemory();
+        try (ParquetRecordWriter<Plain> writer = parquet.writer(file, Plain.class, ParquetWriteOptions.builder().schema(custom).build())) {
+            writer.write(new Plain("hello"));
+        }
+        assertEquals(List.of(new Plain("hello")), read(file.buffer(), Plain.class));
+
+        ParquetSchemaDefinition<Plain> programmatic = new ParquetSchemaDefinition<>() {
+            @Override
+            public Argument<Plain> type() {
+                return Argument.of(Plain.class);
+            }
+
+            @Override
+            public FileSchema schema() {
+                return custom;
+            }
+        };
+        try (ApplicationContext local = ApplicationContext.builder().start()) {
+            local.registerSingleton(ParquetSchemaDefinition.class, programmatic);
+            ParquetMapper mapper = local.getBean(ParquetMapper.class);
+            InMemoryOutputFile out = OutputFile.inMemory();
+            try (ParquetRecordWriter<Plain> writer = mapper.writer(out, Plain.class)) {
+                writer.write(new Plain("world"));
+            }
+            try (ParquetRecordReader<Plain> reader = mapper.reader(InputFile.of(out.buffer()), Plain.class)) {
+                assertEquals(List.of(new Plain("world")), reader.stream().toList());
+            }
+        }
+    }
+
+    @Test
     void allFilesShareOneContextThatClosesWithTheApplication() {
         ApplicationContext application = ApplicationContext.run();
         HardwoodContext hardwood = application.getBean(HardwoodContext.class);
@@ -516,8 +591,8 @@ class ParquetMapperTest {
 
         @Override
         @SuppressWarnings({"unchecked", "rawtypes"})
-        public Class<VariableCounter<T>> type() {
-            return (Class) VariableCounter.class;
+        public Argument<VariableCounter<T>> type() {
+            return (Argument) Argument.of(VariableCounter.class);
         }
 
         @Override
@@ -532,8 +607,8 @@ class ParquetMapperTest {
 
         @Override
         @SuppressWarnings({"unchecked", "rawtypes"})
-        public Class<Pair<T, T>> type() {
-            return (Class) Pair.class;
+        public Argument<Pair<T, T>> type() {
+            return (Argument) Argument.of(Pair.class);
         }
 
         @Override
@@ -605,8 +680,8 @@ class ParquetMapperTest {
         private static <T> ParquetSchemaDefinition<T> definition(Class<?> type, FileSchema schema) {
             return new ParquetSchemaDefinition<>() {
                 @Override
-                public Class<T> type() {
-                    return (Class<T>) type;
+                public Argument<T> type() {
+                    return (Argument<T>) Argument.of(type);
                 }
 
                 @Override
@@ -625,8 +700,8 @@ class ParquetMapperTest {
     static class PetSchema implements ParquetSchemaDefinition<Pet> {
 
         @Override
-        public Class<Pet> type() {
-            return Pet.class;
+        public Argument<Pet> type() {
+            return Argument.of(Pet.class);
         }
 
         @Override
@@ -757,8 +832,8 @@ class ParquetMapperTest {
     static class ForeignSchema implements ParquetSchemaDefinition<Foreign> {
 
         @Override
-        public Class<Foreign> type() {
-            return Foreign.class;
+        public Argument<Foreign> type() {
+            return Argument.of(Foreign.class);
         }
 
         @Override

@@ -33,8 +33,13 @@ import io.micronaut.serde.config.DeserializationConfiguration;
 import io.micronaut.serde.config.SerdeConfiguration;
 import io.micronaut.serde.config.SerializationConfiguration;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /**
  * The mapper that reads and writes with the shared {@link HardwoodContext}.
@@ -47,6 +52,7 @@ final class DefaultParquetMapper implements ParquetMapper {
     private final HardwoodContext hardwoodContext;
     private final HardwoodWriterConfiguration writerConfiguration;
     private final ParquetSerdeRegistry registry;
+    private final Map<Argument<?>, ParquetSchemaDefinition<?>> schemaCache = new ConcurrentHashMap<>();
 
     @SuppressWarnings("checkstyle:ParameterNumber")
     DefaultParquetMapper(BeanContext beanContext,
@@ -65,30 +71,66 @@ final class DefaultParquetMapper implements ParquetMapper {
     }
 
     @Override
-    public <T> ParquetRecordWriter<T> writer(OutputFile file, Argument<T> type) throws IOException {
-        ParquetSchemaDefinition<?> definition = definition(type);
-        FileSchema schema = definition.schema();
+    public <T> ParquetRecordWriter<T> writer(OutputFile file, Argument<T> type, ParquetWriteOptions options) throws IOException {
+        FileSchema explicitSchema = options.schema();
+        ParquetSchemaDefinition<?> definition = explicitSchema != null ? null : definition(type);
+        FileSchema schema = explicitSchema != null ? explicitSchema : definition.schema();
         // Before the file is created, so that there is nothing to discard if it fails
-        RecordEncoder<T> encoder = new RecordEncoder<>(registry, schema, type);
-        WriterConfig config = definition.configure(writerConfiguration.newBuilder()).build();
-        return new DefaultRecordWriter<>(ParquetFileWriter.create(file, schema, hardwoodContext, config), encoder);
+        RecordEncoder<T> encoder = new RecordEncoder<>(registry, schema, type, options.view());
+        WriterConfig.Builder builder = writerConfiguration.newBuilder();
+        if (definition != null) {
+            definition.configure(builder);
+        }
+        Consumer<WriterConfig.Builder> customizer = options.writerConfig();
+        if (customizer != null) {
+            customizer.accept(builder);
+        }
+        WriterConfig config = builder.build();
+        ParquetFileWriter fileWriter = ParquetFileWriter.create(file, schema, hardwoodContext, config);
+        if (!options.metadata().isEmpty()) {
+            fileWriter.keyValueMetadata(options.metadata());
+        }
+        return new DefaultRecordWriter<>(fileWriter, encoder);
     }
 
     private ParquetSchemaDefinition<?> definition(Argument<?> type) {
-        return beanContext.findBean(ParquetSchemaDefinition.class, new SchemaOfTypeQualifier(type))
-            .orElseThrow(() -> new IllegalArgumentException("There is no Parquet schema for [" + type.getTypeString(false) + "]. "
+        ParquetSchemaDefinition<?> cached = schemaCache.get(type);
+        if (cached != null) {
+            return cached;
+        }
+        ParquetSchemaDefinition<?> resolved = lookupDefinition(type);
+        if (resolved == null) {
+            throw new IllegalArgumentException("There is no Parquet schema for [" + type.getTypeString(false) + "]. "
                 // The processor does not accept a generic type
                 + (type.getTypeParameters().length == 0 && type.getType().getTypeParameters().length == 0
                     ? "Annotate the type with @ParquetSchema and add micronaut-hardwood-processor to the annotation processors, or declare"
                     : "Declare")
-                + " a bean of the type ParquetSchemaDefinition<" + type.getTypeString(true) + ">"));
+                + " a bean of the type ParquetSchemaDefinition<" + type.getTypeString(true) + ">");
+        }
+        schemaCache.putIfAbsent(type, resolved);
+        return resolved;
+    }
+
+    @SuppressWarnings("rawtypes")
+    private @Nullable ParquetSchemaDefinition<?> lookupDefinition(Argument<?> type) {
+        ParquetSchemaDefinition<?> qualified = beanContext.findBean(ParquetSchemaDefinition.class, new SchemaOfTypeQualifier(type))
+            .orElse(null);
+        if (qualified != null) {
+            return qualified;
+        }
+        // Fallback only for programmatically registered singleton instances without class-level generic metadata
+        List<ParquetSchemaDefinition> candidates = beanContext.getBeanDefinitions(ParquetSchemaDefinition.class).stream()
+            .filter(definition -> definition.getTypeArguments(ParquetSchemaDefinition.class).isEmpty())
+            .map(definition -> (ParquetSchemaDefinition) beanContext.getBean(definition))
+            .toList();
+        return candidates.isEmpty() ? null : SchemaOfTypeQualifier.matchInstance(candidates, type);
     }
 
     @Override
-    public <T> ParquetRecordReader<T> reader(InputFile file, Argument<T> type) throws IOException {
+    public <T> ParquetRecordReader<T> reader(InputFile file, Argument<T> type, ParquetReadOptions options) throws IOException {
         ParquetFileReader reader = ParquetFileReader.open(file, hardwoodContext);
         try {
-            return new DefaultRecordReader<>(reader, new RecordDecoder<>(registry, reader.getFileSchema(), type));
+            return new DefaultRecordReader<>(reader, new RecordDecoder<>(registry, reader.getFileSchema(), type, options.view()), options);
         } catch (Throwable e) {
             try {
                 reader.close();

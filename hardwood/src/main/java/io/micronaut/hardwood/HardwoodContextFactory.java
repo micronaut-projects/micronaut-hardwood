@@ -18,6 +18,8 @@ package io.micronaut.hardwood;
 import dev.hardwood.HardwoodContext;
 import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.Internal;
 import jakarta.inject.Singleton;
 
@@ -34,9 +36,13 @@ final class HardwoodContextFactory {
      * @return The context
      */
     @Singleton
+    @Requires(missingBeans = HardwoodContext.class)
     @Bean(preDestroy = "close")
     HardwoodContext hardwoodContext(HardwoodConfiguration configuration) {
         Integer threads = configuration.getThreads();
+        if (threads != null && threads < 0) {
+            throw new ConfigurationException("[" + HardwoodConfiguration.PREFIX + ".threads] must be zero or greater, but was " + threads);
+        }
         return threads == null ? HardwoodContext.create() : HardwoodContext.create(threads);
     }
 }

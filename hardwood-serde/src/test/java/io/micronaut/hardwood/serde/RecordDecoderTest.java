@@ -523,7 +523,7 @@ class RecordDecoderTest {
     }
 
     @Test
-    void aRepeatedFieldIsAList() {
+    void aRepeatedFieldIsAList() throws SerdeException {
         // Hardwood does not write these files
         FileSchema schema = FileSchema.fromSchemaElements(List.of(
             new SchemaElement("x", null, null, null, 1, null, null, null, null, null),
@@ -596,6 +596,79 @@ class RecordDecoderTest {
 
         assertEquals(Optional.empty(), optionals.text());
         assertNull(optionals.number());
+    }
+
+    @Test
+    void dottedTopLevelColumnFallsBackToAllProjection() throws IOException {
+        FileSchema schema = FileSchema.builder("x")
+            .primitive("home.id", PhysicalType.INT64, REQUIRED)
+            .primitive("unused", LogicalType.string(), REQUIRED)
+            .build();
+        ByteBuffer file = file(schema, row -> row.setLong("home.id", 42).setString("unused", "skip"));
+
+        List<Dotted> records = ParquetFixture.decode(context, Dotted.class, file);
+        assertEquals(List.of(new Dotted(42)), records);
+        assertTrue(new RecordDecoder<>(ParquetFixture.registry(context), schema, Argument.of(Dotted.class)).projection().projectsAll());
+    }
+
+    @Test
+    void getterLevelNullableAllowsMissingColumn() throws IOException {
+        ByteBuffer file = file(FileSchema.builder("x").primitive("other", PhysicalType.INT32, REQUIRED).build(), row -> row.setInt("other", 1));
+        GetterNullable value = ParquetFixture.decode(context, GetterNullable.class, file).getFirst();
+        assertNull(value.getLabel());
+    }
+
+    @Test
+    void deeplyNestedSchemaExceedingLimitIsRefused() {
+        FileSchema schema = FileSchema.builder("deep")
+            .struct("a", REQUIRED, a -> a.struct("b", REQUIRED, b -> b.primitive("v", PhysicalType.INT32, REQUIRED)))
+            .build();
+        try (ApplicationContext shallow = ApplicationContext.run(Map.of("micronaut.serde.maximum-nesting-depth", 2))) {
+            SerdeException e = assertThrows(SerdeException.class,
+                () -> new RecordDecoder<>(ParquetFixture.registry(shallow), schema, Argument.mapOf(String.class, Object.class)));
+            assertTrue(e.getMessage().contains("maximum nesting depth"), e.getMessage());
+        }
+    }
+
+    @Test
+    void utcTimeColumnIsRefusedAsLocalTime() throws IOException {
+        FileSchema schema = FileSchema.builder("x")
+            .primitive("value", LogicalType.time(true, LogicalType.TimeUnit.MICROS), REQUIRED)
+            .build();
+        ByteBuffer file = file(schema, row -> row.setTime("value", java.time.LocalTime.NOON));
+        assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, LocalTimeHolder.class, file));
+    }
+
+    @Test
+    void emptyProjectedStructReadsMultipleRows() throws IOException {
+        FileSchema schema = FileSchema.builder("x")
+            .primitive("id", PhysicalType.INT32, REQUIRED)
+            .primitive("unused", LogicalType.string(), REQUIRED)
+            .build();
+        ByteBuffer file = ParquetFixture.byHand(schema, List.of(1, 2, 3), (row, i) -> row.setInt("id", i).setString("unused", "x" + i));
+        List<Named> records = ParquetFixture.decode(context, Named.class, file);
+        assertEquals(List.of(new Named(null, 3), new Named(null, 3), new Named(null, 3)), records);
+    }
+
+    @Serdeable
+    record Dotted(@JsonProperty("home.id") long homeId) {
+    }
+
+    @Serdeable
+    record LocalTimeHolder(java.time.LocalTime value) {
+    }
+
+    @Serdeable
+    static final class GetterNullable {
+        private final @Nullable String label;
+
+        GetterNullable(String label) {
+            this.label = label;
+        }
+
+        public @Nullable String getLabel() {
+            return label;
+        }
     }
 
     private <T> void assertRefused(String message, Class<T> type, @Nullable PhysicalType physicalType, @Nullable LogicalType logicalType, Consumer<StructBuilder> filler) {

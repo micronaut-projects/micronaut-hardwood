@@ -7,6 +7,7 @@ import dev.hardwood.metadata.SortingColumn
 import dev.hardwood.metadata.SortingColumn.NullOrder
 import dev.hardwood.reader.ParquetFileReader
 import dev.hardwood.writer.ParquetFileWriter
+import io.micronaut.core.type.Argument
 import io.micronaut.hardwood.HardwoodWriterConfiguration
 import io.micronaut.hardwood.ParquetSchemaDefinition
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
@@ -36,7 +37,7 @@ class PersonSchemaTest extends Specification {
 
     void "injects the generated schema"() {
         expect:
-        personSchema.type() == Person
+        personSchema.type() == Argument.of(Person)
         personSchema.schema().is(PersonParquetSchema.SCHEMA)
         personSchema.schema().toString().strip() == '''
             message person {

@@ -15,6 +15,7 @@
  */
 package io.micronaut.hardwood.processor;
 
+import dev.hardwood.HardwoodContext;
 import dev.hardwood.OutputFile;
 import dev.hardwood.metadata.RepetitionType;
 import dev.hardwood.schema.FileSchema;
@@ -27,6 +28,8 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * How a column is stored, which is not part of its schema.
@@ -40,6 +43,9 @@ record Storage(@Nullable ColumnEncoding encoding, @Nullable Boolean bloomFilter)
     static final Storage DEFAULT = new Storage(null, null);
 
     private static final String COLUMN = "column";
+    // Shared zero-thread context so compile-time validation never spawns Hardwood worker threads
+    private static final HardwoodContext VALIDATION_CONTEXT = HardwoodContext.create(0);
+    private static final Map<ValidationKey, Boolean> ACCEPTED_CACHE = new ConcurrentHashMap<>();
 
     /**
      * These settings, with those that are not set taken from others.
@@ -55,7 +61,7 @@ record Storage(@Nullable ColumnEncoding encoding, @Nullable Boolean bloomFilter)
      * @return Whether nothing is set that a writer has to know
      */
     boolean isDefault() {
-        return encoding == null && !hasBloomFilter();
+        return (encoding == null || encoding == ColumnEncoding.AUTO) && !hasBloomFilter();
     }
 
     /**
@@ -73,35 +79,46 @@ record Storage(@Nullable ColumnEncoding encoding, @Nullable Boolean bloomFilter)
      * @return What is wrong with a setting, or null if all apply
      */
     @Nullable String unsupported(ColumnType leaf) {
-        if (encoding != null && !isAccepted(leaf, WriterConfig.builder().columnEncoding(COLUMN, encoding))) {
+        if (encoding != null && encoding != ColumnEncoding.AUTO && !isAccepted(leaf, encoding, false)) {
             return "sets the encoding " + encoding + ", which its column type does not support";
         }
-        if (hasBloomFilter() && !isAccepted(leaf, WriterConfig.builder().bloomFilter(COLUMN))) {
+        if (hasBloomFilter() && !isAccepted(leaf, null, true)) {
             return "sets a Bloom filter, which its column type does not support";
         }
         return null;
     }
 
-    private static boolean isAccepted(ColumnType leaf, WriterConfig.Builder config) {
-        FileSchema.Builder schema = FileSchema.builder(COLUMN);
-        switch (leaf) {
-            case ColumnType.Physical physical -> schema.primitive(COLUMN, physical.type(), RepetitionType.REQUIRED);
-            case ColumnType.Logical logical -> schema.primitive(COLUMN, logical.type(), RepetitionType.REQUIRED);
-            default -> throw new IllegalArgumentException("Not a leaf: " + leaf);
-        }
-        FileSchema column = schema.build();
-        try {
-            // A writer allocates its buffers when it is created, and this one never gets a row
-            WriterConfig smallest = config.compression(Compression.uncompressed())
+    private static boolean isAccepted(ColumnType leaf, @Nullable ColumnEncoding encoding, boolean bloomFilter) {
+        return ACCEPTED_CACHE.computeIfAbsent(new ValidationKey(leaf, encoding, bloomFilter), key -> {
+            WriterConfig.Builder config = WriterConfig.builder();
+            if (key.encoding() != null) {
+                config.columnEncoding(COLUMN, key.encoding());
+            }
+            if (key.bloomFilter()) {
+                config.bloomFilter(COLUMN);
+            }
+            FileSchema.Builder schema = FileSchema.builder(COLUMN);
+            switch (key.leaf()) {
+                case ColumnType.Physical physical -> schema.primitive(COLUMN, physical.type(), RepetitionType.REQUIRED);
+                case ColumnType.Logical logical -> schema.primitive(COLUMN, logical.type(), RepetitionType.REQUIRED);
+                default -> throw new IllegalArgumentException("Not a leaf: " + key.leaf());
+            }
+            FileSchema column = schema.build();
+            try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.inMemory(), column, VALIDATION_CONTEXT, config
+                .compression(Compression.uncompressed())
                 .rowGroupTargetRows(1)
                 .rowGroupBufferTargetBytes(1)
-                .build();
-            ParquetFileWriter.create(OutputFile.inMemory(), column, smallest).abort();
-            return true;
-        } catch (IllegalArgumentException e) {
-            return false;
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+                .build())) {
+                writer.abort();
+                return true;
+            } catch (IllegalArgumentException e) {
+                return false;
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+    }
+
+    private record ValidationKey(ColumnType leaf, @Nullable ColumnEncoding encoding, boolean bloomFilter) {
     }
 }

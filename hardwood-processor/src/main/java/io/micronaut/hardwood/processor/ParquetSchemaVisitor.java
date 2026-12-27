@@ -24,9 +24,11 @@ import io.micronaut.inject.beans.visitor.IntrospectedTypeElementVisitor;
 import io.micronaut.inject.processing.ProcessingException;
 import io.micronaut.inject.visitor.TypeElementVisitor;
 import io.micronaut.inject.visitor.VisitorContext;
+import io.micronaut.inject.writer.GeneratedFile;
 import io.micronaut.sourcegen.generator.SourceGenerator;
 import io.micronaut.sourcegen.generator.SourceGenerators;
 import io.micronaut.sourcegen.model.ClassDef;
+import io.micronaut.sourcegen.model.ObjectDef;
 
 import java.util.HashSet;
 import java.util.Objects;
@@ -65,11 +67,20 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
         if (!element.hasDeclaredAnnotation(ParquetSchema.class) || !generated.add(element.getName())) {
             return;
         }
-        if (element.isPrivate()) {
-            throw failure(element, "the type is private");
+        if (isPrivateOrEnclosedInPrivate(element)) {
+            throw failure(element, "the type or an enclosing type is private");
         }
         if (!element.getDeclaredGenericPlaceholders().isEmpty()) {
             throw failure(element, "the type is generic, so its columns depend on the type arguments. Declare a ParquetSchemaDefinition bean for each type that is written");
+        }
+        if (SerdeShape.isEnum(element)) {
+            throw failure(element, "an enum is written as a single value, so it has no columns");
+        }
+        if (element.isInterface() || element.isAbstract()) {
+            throw failure(element, "the type is abstract or an interface");
+        }
+        if (element.isInner() && !element.isStatic()) {
+            throw failure(element, "the type is a non-static inner class");
         }
         VisitorContext.Language language = context.getLanguage();
         SourceGenerator generator = SourceGenerators.findByLanguage(language).orElseThrow(() -> failure(element,
@@ -85,11 +96,14 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
         try {
             ClassDef definition = sourceGen.generate(element, schemaName, new ColumnResolver(element).resolve());
             // The generator leaves the class out without an error if the compiler does not accept a source
-            if (language == VisitorContext.Language.GROOVY
-                && context.visitGeneratedSourceFile(definition.getPackageName(), definition.getSimpleName(), element).isEmpty()) {
-                throw failure(element, "Groovy needs Micronaut 5.3 or later to compile generated classes");
+            if (language == VisitorContext.Language.GROOVY) {
+                ObjectDef marked = definition.markAsGenerated();
+                GeneratedFile generatedFile = context.visitGeneratedSourceFile(marked.getPackageName(), marked.getSimpleName(), element)
+                    .orElseThrow(() -> failure(element, "Groovy needs Micronaut 5.3 or later to compile generated classes"));
+                generatedFile.write(writer -> generator.write(marked, writer));
+            } else {
+                generator.write(definition, context, element);
             }
-            generator.write(definition, context, element);
         } catch (ProcessingException e) {
             throw e;
         } catch (Exception e) {
@@ -98,6 +112,17 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
                 throw postponed;
             });
         }
+    }
+
+    private static boolean isPrivateOrEnclosedInPrivate(ClassElement element) {
+        ClassElement current = element;
+        while (current != null) {
+            if (current.isPrivate()) {
+                return true;
+            }
+            current = current.getEnclosingType().orElse(null);
+        }
+        return false;
     }
 
     private static ProcessingException failure(ClassElement element, String reason) {
