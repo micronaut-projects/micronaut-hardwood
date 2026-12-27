@@ -69,7 +69,7 @@ A TypeScript type maps as the Java type that Micronaut compiles it to. A `number
 
 Times and timestamps are stored in microseconds, unless ann:hardwood.annotation.ParquetField[] sets another unit.
 
-A column is `REQUIRED` unless the property is `@Nullable`, or is an `Optional`, `OptionalInt`, `OptionalLong` or `OptionalDouble`; then it is `OPTIONAL`. The same applies to the elements of a list and the values of a map: `List<@Nullable String>` has optional elements. A column is also `OPTIONAL` when serialization can leave out its value, because the property or its type has:
+A column is `REQUIRED` unless the property is `@Nullable`, or is an `Optional`, `OptionalInt`, `OptionalLong` or `OptionalDouble`; then it is `OPTIONAL`. The same applies to the elements of a list and the values of a map: `List<@Nullable String>` has optional elements. An optional of an optional, such as `Optional<OptionalInt>`, fails the compilation, because one column cannot tell which of the two is empty. A column is also `OPTIONAL` when serialization can leave out its value, because the property or its type has:
 
 * a `@JsonInclude` rule that applies to it: `NON_EMPTY` for anything but a primitive, and `NON_DEFAULT`; or
 * a `@JsonView`, because the view may not be active.
