@@ -7,15 +7,15 @@ snippet::io.micronaut.hardwood.docs.Invoice[]
 
 |`precision`, `scale`
 |`BigDecimal`, `BigInteger`
-|The number of digits in total and after the decimal point. A precision is required, because a Parquet decimal has a fixed one.
+|The number of digits in total and after the decimal point. Both types require a precision, because a Parquet decimal has a fixed one. The scale is zero unless it is set, and only a `BigDecimal` can have another one.
 
 |`unit`
 |Times and timestamps
 |`MILLIS`, `MICROS` (the default) or `NANOS`
 
 |`dimensions`
-|Arrays and collections of `boolean`, `int`, `long`, `float` or `double`
-|Declares a vector: a list that always has this number of elements, none of them null.
+|Arrays and collections with elements that are stored as `BOOLEAN`, `INT32`, `INT64`, `FLOAT` or `DOUBLE` and have no logical type
+|Declares a vector: a list that always has this number of elements, none of them null. The elements can be `float` or `Duration`, for example, but not `short` or `LocalDate`, which have a logical type.
 
 |`fieldId`
 |Everything
