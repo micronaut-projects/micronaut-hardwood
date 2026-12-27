@@ -26,6 +26,7 @@ import dev.hardwood.row.PqMap;
 import dev.hardwood.row.StructAccessor;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
+import io.micronaut.core.util.CollectionUtils;
 import io.micronaut.hardwood.serde.ColumnNode.Kind;
 import io.micronaut.hardwood.serde.ColumnNode.Leaf;
 import io.micronaut.hardwood.serde.ColumnNode.ListOf;
@@ -53,6 +54,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -83,11 +85,17 @@ abstract class ParquetDecoder implements Decoder {
 
     private final RequiredColumns required;
     private final @Nullable ParquetDecoder parent;
+    private final int maxDepth;
     private @Nullable String parentPath;
 
     private ParquetDecoder(RequiredColumns required, @Nullable ParquetDecoder parent) {
+        this(required, parent, parent == null ? ColumnNode.DEFAULT_MAX_DEPTH : parent.maxDepth);
+    }
+
+    private ParquetDecoder(RequiredColumns required, @Nullable ParquetDecoder parent, int maxDepth) {
         this.required = required;
         this.parent = parent;
+        this.maxDepth = maxDepth;
     }
 
     /**
@@ -99,7 +107,32 @@ abstract class ParquetDecoder implements Decoder {
      * @return The decoder
      */
     static ParquetDecoder of(StructAccessor row, Struct columns, RequiredColumns required) {
-        return new RootDecoder(row, columns, required, null);
+        return of(row, columns, required, ColumnNode.DEFAULT_MAX_DEPTH);
+    }
+
+    /**
+     * A decoder for a record with an explicit nesting depth limit.
+     *
+     * @param row      The row
+     * @param columns  The columns of the row
+     * @param required Checks that the file has the columns that a type needs
+     * @param maxDepth The maximum allowed nesting depth
+     * @return The decoder
+     */
+    static ParquetDecoder of(StructAccessor row, Struct columns, RequiredColumns required, int maxDepth) {
+        return new RootDecoder(row, columns, required, null, maxDepth);
+    }
+
+    /**
+     * A reusable root decoder for reading rows from one file.
+     *
+     * @param columns  The columns of the row
+     * @param required Checks that the file has the columns that a type needs
+     * @param maxDepth The maximum allowed nesting depth
+     * @return The reusable root decoder
+     */
+    static RootDecoder root(Struct columns, RequiredColumns required, int maxDepth) {
+        return new RootDecoder(null, columns, required, null, maxDepth);
     }
 
     /**
@@ -430,16 +463,19 @@ abstract class ParquetDecoder implements Decoder {
 
     @Override
     public final @Nullable Object decodeArbitrary() throws IOException {
-        return decodeAny(false);
+        return decodeAny(false, 0);
     }
 
     @Override
     public final JsonNode decodeNode() throws IOException {
-        Object value = decodeAny(true);
+        Object value = decodeAny(true, 0);
         return value == null ? JsonNode.nullNode() : JsonNode.from(value);
     }
 
-    private @Nullable Object decodeAny(boolean json) throws IOException {
+    private @Nullable Object decodeAny(boolean json, int depth) throws IOException {
+        if (depth > maxDepth) {
+            throw new SerdeException("Maximum nesting depth of " + maxDepth + " exceeded");
+        }
         if (decodeNull()) {
             return null;
         }
@@ -458,14 +494,14 @@ abstract class ParquetDecoder implements Decoder {
             ParquetDecoder elements = (ParquetDecoder) decodeArray();
             List<@Nullable Object> list = new ArrayList<>();
             while (elements.hasNextArrayValue()) {
-                list.add(elements.decodeAny(json));
+                list.add(elements.decodeAny(json, depth + 1));
             }
             return list;
         }
         ParquetDecoder values = (ParquetDecoder) decodeObject();
         Map<String, @Nullable Object> map = new LinkedHashMap<>();
         for (String key = values.decodeKey(); key != null; key = values.decodeKey()) {
-            map.put(key, values.decodeAny(json));
+            map.put(key, values.decodeAny(json, depth + 1));
         }
         return map;
     }
@@ -566,6 +602,7 @@ abstract class ParquetDecoder implements Decoder {
         public int decodeKey(Keys keys) throws IOException {
             if (!node.isBound(keys)) {
                 super.required.check(type, keys, node, parentPath());
+                node.bind(keys);
             }
             if (!moveOn()) {
                 return MATCH_END_OBJECT;
@@ -840,6 +877,8 @@ abstract class ParquetDecoder implements Decoder {
         private @Nullable PqLongList longs;
         private @Nullable PqFloatList floats;
         private @Nullable PqDoubleList doubles;
+        private @Nullable List<String> strings;
+        private @Nullable List<byte[]> binaries;
 
         ListDecoder(ParquetDecoder parent, PqList list, ListOf node) {
             super(parent.required, parent);
@@ -910,12 +949,18 @@ abstract class ParquetDecoder implements Decoder {
 
         @Override
         String textValue() {
-            return list.strings().get(index);
+            if (strings == null) {
+                strings = list.strings();
+            }
+            return strings.get(index);
         }
 
         @Override
         byte[] binaryValue() {
-            return list.binaries().get(index);
+            if (binaries == null) {
+                binaries = list.binaries();
+            }
+            return binaries.get(index);
         }
 
         @Override
@@ -973,6 +1018,7 @@ abstract class ParquetDecoder implements Decoder {
         private int index = -1;
         private boolean unknownKey;
         private boolean valueLeft;
+        private @Nullable String @Nullable [] cachedKeys;
 
         MapDecoder(ParquetDecoder parent, PqMap map, MapOf node, Argument<?> type, Class<?> keyType) {
             super(parent.required, parent);
@@ -986,16 +1032,20 @@ abstract class ParquetDecoder implements Decoder {
         @Override
         public int decodeKey(Keys keys) throws IOException {
             if (index < 0) {
-                List<String> names = new ArrayList<>(entries.size());
-                for (PqMap.Entry entry : entries) {
-                    names.add(key(entry));
+                @Nullable String[] names = new String[entries.size()];
+                Set<String> keySet = CollectionUtils.newHashSet(entries.size());
+                for (int i = 0; i < entries.size(); i++) {
+                    String name = key(entries.get(i));
+                    names[i] = name;
+                    keySet.add(name);
                 }
-                super.required.check(type, keys, names, parentPath());
+                cachedKeys = names;
+                super.required.check(type, keys, keySet, parentPath());
             }
             if (!moveOn()) {
                 return MATCH_END_OBJECT;
             }
-            int key = keys.indexOf(key(entry()));
+            int key = keys.indexOf(currentKey());
             unknownKey = key == Keys.UNKNOWN_KEY;
             return unknownKey ? MATCH_UNKNOWN_NAME : key;
         }
@@ -1004,9 +1054,17 @@ abstract class ParquetDecoder implements Decoder {
         public @Nullable String decodeKey() throws IOException {
             if (unknownKey) {
                 unknownKey = false;
-                return key(entry());
+                return currentKey();
             }
-            return moveOn() ? key(entry()) : null;
+            return moveOn() ? currentKey() : null;
+        }
+
+        private String currentKey() throws SerdeException {
+            @Nullable String[] names = cachedKeys;
+            if (names != null) {
+                return Objects.requireNonNull(names[index]);
+            }
+            return key(entry());
         }
 
         private boolean moveOn() {
@@ -1140,17 +1198,22 @@ abstract class ParquetDecoder implements Decoder {
     /**
      * Holds a single value, the record.
      */
-    private static final class RootDecoder extends ParquetDecoder {
-        private final StructAccessor row;
+    static final class RootDecoder extends ParquetDecoder {
+        private @Nullable StructAccessor row;
         private final Struct node;
         // Set once the record has to outlast the row
         private final @Nullable Object @Nullable [] values;
 
-        RootDecoder(StructAccessor row, Struct node, RequiredColumns required, @Nullable Object @Nullable [] values) {
-            super(required, null);
+        RootDecoder(@Nullable StructAccessor row, Struct node, RequiredColumns required, @Nullable Object @Nullable [] values, int maxDepth) {
+            super(required, null, maxDepth);
             this.row = row;
             this.node = node;
             this.values = values;
+        }
+
+        RootDecoder reset(StructAccessor row) {
+            this.row = row;
+            return this;
         }
 
         @Override
@@ -1210,7 +1273,7 @@ abstract class ParquetDecoder implements Decoder {
 
         @Override
         StructAccessor structValue() {
-            return row;
+            return Objects.requireNonNull(row);
         }
 
         @Override
@@ -1230,7 +1293,8 @@ abstract class ParquetDecoder implements Decoder {
 
         @Override
         ParquetDecoder structDecoder(Struct struct, Argument<?> type) {
-            return values == null ? super.structDecoder(struct, type) : new CapturedDecoder(this, row, struct, type, values, 0);
+            StructAccessor current = Objects.requireNonNull(row);
+            return values == null ? new StructDecoder(this, current, struct, type) : new CapturedDecoder(this, current, struct, type, values, 0);
         }
 
         @Override
@@ -1250,7 +1314,8 @@ abstract class ParquetDecoder implements Decoder {
 
         @Override
         ParquetDecoder copy() {
-            return values == null ? new RootDecoder(row, node, super.required, CapturedDecoder.capture(row, node)) : this;
+            StructAccessor current = Objects.requireNonNull(row);
+            return values == null ? new RootDecoder(current, node, super.required, CapturedDecoder.capture(current, node), super.maxDepth) : this;
         }
     }
 }

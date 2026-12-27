@@ -22,6 +22,7 @@ import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ColumnEncoding;
 import dev.hardwood.writer.WriterConfig;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.type.Argument;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
 import io.micronaut.hardwood.processor.ColumnType.Column;
 import io.micronaut.hardwood.processor.ColumnType.ListOf;
@@ -33,7 +34,6 @@ import io.micronaut.hardwood.processor.ColumnType.Struct;
 import io.micronaut.hardwood.processor.ColumnType.VectorOf;
 import io.micronaut.inject.ast.ClassElement;
 import io.micronaut.inject.processing.ProcessingException;
-import io.micronaut.sourcegen.model.AnnotationDef;
 import io.micronaut.sourcegen.model.ClassDef;
 import io.micronaut.sourcegen.model.ClassTypeDef;
 import io.micronaut.sourcegen.model.ExpressionDef;
@@ -44,7 +44,6 @@ import io.micronaut.sourcegen.model.TypeDef;
 import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 
-import javax.annotation.processing.Generated;
 import javax.lang.model.element.Modifier;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -62,10 +61,12 @@ import java.util.function.Function;
 final class ParquetSchemaSourceGen {
 
     static final String SCHEMA_FIELD = "SCHEMA";
+    private static final String TYPE_FIELD = "TYPE";
     private static final String CREATE_METHOD = "createSchema";
     private static final String PRIMITIVE_METHOD = "primitive";
     private static final String CLASS_SUFFIX = "ParquetSchema";
 
+    private static final ClassTypeDef ARGUMENT = ClassTypeDef.of(Argument.class);
     private static final ClassTypeDef FILE_SCHEMA = ClassTypeDef.of(FileSchema.class);
     private static final ClassTypeDef PHYSICAL_TYPE = ClassTypeDef.of(PhysicalType.class);
     private static final ClassTypeDef LOGICAL_TYPE = ClassTypeDef.of(LogicalType.class);
@@ -117,18 +118,24 @@ final class ParquetSchemaSourceGen {
             .initializer(type.invokeStatic(createSchema))
             .build();
         TypeDef elementType = TypeDef.erasure(element);
+        TypeDef argumentType = TypeDef.parameterized(Argument.class, elementType);
+        FieldDef typeField = FieldDef.builder(TYPE_FIELD)
+            .ofType(argumentType)
+            .addModifiers(Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
+            .initializer(ARGUMENT.invokeStatic(method(Argument.class, "of", Class.class), ExpressionDef.constant(elementType)))
+            .build();
         ClassDef.ClassDefBuilder definition = ClassDef.builder(className)
             .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
             .addJavadoc("The Parquet schema of {@link " + element.getCanonicalName() + "}.")
             .addAnnotation(Singleton.class)
-            .addAnnotation(AnnotationDef.builder(Generated.class).addMember("value", "Micronaut").build())
             .addSuperinterface(TypeDef.parameterized(ParquetSchemaDefinition.class, elementType))
             .addField(schemaField)
+            .addField(typeField)
             .addMethod(MethodDef.builder("type")
                 .addModifiers(Modifier.PUBLIC)
                 .overrides()
-                .returns(TypeDef.parameterized(Class.class, elementType))
-                .build((self, parameters) -> ExpressionDef.constant(elementType).returning()))
+                .returns(argumentType)
+                .build((self, parameters) -> type.getStaticField(typeField).returning()))
             .addMethod(MethodDef.builder("schema")
                 .addModifiers(Modifier.PUBLIC)
                 .overrides()
@@ -197,7 +204,7 @@ final class ParquetSchemaSourceGen {
         for (Map.Entry<String, Storage> column : storage.entrySet()) {
             ExpressionDef path = ExpressionDef.constant(column.getKey());
             ColumnEncoding encoding = column.getValue().encoding();
-            if (encoding != null) {
+            if (encoding != null && encoding != ColumnEncoding.AUTO) {
                 chain = chain.invoke(method(WriterConfig.Builder.class, "columnEncoding", String.class, ColumnEncoding.class),
                     path, COLUMN_ENCODING.getStaticField(encoding.name(), COLUMN_ENCODING));
             }

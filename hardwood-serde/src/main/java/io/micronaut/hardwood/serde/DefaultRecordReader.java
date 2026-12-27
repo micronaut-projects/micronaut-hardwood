@@ -38,6 +38,7 @@ final class DefaultRecordReader<T> implements ParquetRecordReader<T> {
 
     private final ParquetFileReader file;
     private final RecordDecoder<T> decoder;
+    private final ParquetReadOptions options;
     private boolean closed;
 
     /**
@@ -45,8 +46,18 @@ final class DefaultRecordReader<T> implements ParquetRecordReader<T> {
      * @param decoder The decoder for the schema of the file
      */
     DefaultRecordReader(ParquetFileReader file, RecordDecoder<T> decoder) {
+        this(file, decoder, ParquetReadOptions.defaults());
+    }
+
+    /**
+     * @param file    The file
+     * @param decoder The decoder for the schema of the file
+     * @param options Per-file read options
+     */
+    DefaultRecordReader(ParquetFileReader file, RecordDecoder<T> decoder, ParquetReadOptions options) {
         this.file = file;
         this.decoder = decoder;
+        this.options = options;
     }
 
     @Override
@@ -66,13 +77,26 @@ final class DefaultRecordReader<T> implements ParquetRecordReader<T> {
     }
 
     private static <T> Spliterator<T> spliterator(Iterator<T> records) {
-        return Spliterators.spliteratorUnknownSize(records, Spliterator.ORDERED | Spliterator.NONNULL);
+        return Spliterators.spliteratorUnknownSize(records, Spliterator.ORDERED);
     }
 
     private RecordIterator open() {
         requireOpen();
         try {
-            return new RecordIterator(file.buildRowReader().projection(decoder.projection()).build());
+            ParquetFileReader.RowReaderBuilder builder = file.buildRowReader().projection(decoder.projection());
+            if (options.filter() != null) {
+                builder.filter(options.filter());
+            }
+            if (options.rowGroupFilter() != null) {
+                builder.filter(options.rowGroupFilter());
+            }
+            if (options.skip() != null) {
+                builder.skip(options.skip());
+            }
+            if (options.limit() != null) {
+                builder.head(options.limit());
+            }
+            return new RecordIterator(builder.build());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -117,6 +141,11 @@ final class DefaultRecordReader<T> implements ParquetRecordReader<T> {
                     return true;
                 }
             } catch (IOException e) {
+                try {
+                    finish();
+                } catch (UncheckedIOException suppressed) {
+                    e.addSuppressed(suppressed.getCause());
+                }
                 throw new UncheckedIOException(e);
             }
             finish();

@@ -17,6 +17,7 @@ package io.micronaut.hardwood;
 
 import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.WriterConfig;
+import io.micronaut.core.type.Argument;
 
 /**
  * The Parquet schema of a Java type.
@@ -36,7 +37,7 @@ public interface ParquetSchemaDefinition<T> {
      *
      * @return The Java type
      */
-    Class<T> type();
+    Argument<T> type();
 
     /**
      * The schema files of this type are written with.

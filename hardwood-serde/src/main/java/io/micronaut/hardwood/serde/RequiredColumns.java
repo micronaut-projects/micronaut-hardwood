@@ -119,10 +119,14 @@ record RequiredColumns(SerdeIntrospections introspections) {
             // Its deserializer decides
             return;
         }
+        if (introspection.isPresent(SerdeConfig.class, SerdeConfig.RUNTIME_NAMING)) {
+            // Runtime naming strategies cannot be evaluated statically against constructor parameter names
+            return;
+        }
         for (Argument<?> argument : introspection.getConstructorArguments()) {
             AnnotationMetadata metadata = PropertyNames.metadata(introspection, argument);
             String name = PropertyNames.name(introspection, argument.getName(), metadata);
-            if (missing.contains(name) && isRequired(argument) && !PropertyNames.isIgnored(metadata)
+            if (missing.contains(name) && isRequired(argument, metadata) && !isIgnored(argument, metadata)
                 && Arrays.stream(metadata.stringValues(SerdeConfig.class, SerdeConfig.ALIASES)).noneMatch(present)) {
                 throw new SerdeException(message.apply(name) + ", which [" + type.getType().getName()
                     + "] requires. Make the property nullable or give it a default value to read files without it");
@@ -134,8 +138,20 @@ record RequiredColumns(SerdeIntrospections introspections) {
         return parent.isEmpty() || name.isEmpty() ? parent + name : parent + "." + name;
     }
 
-    private static boolean isRequired(Argument<?> argument) {
-        return !argument.isNullable() && !argument.isOptional() && !OPTIONAL_PRIMITIVES.contains(argument.getType().getName())
-            && argument.getAnnotationMetadata().stringValue(Bindable.class, "defaultValue").isEmpty();
+    private static boolean isIgnored(Argument<?> argument, AnnotationMetadata metadata) {
+        return PropertyNames.isIgnored(metadata)
+            || argument.getType().isAnnotationPresent(SerdeConfig.SerIgnored.SerType.class);
+    }
+
+    private static boolean isRequired(Argument<?> argument, AnnotationMetadata metadata) {
+        return !argument.isNullable()
+            && !metadata.hasStereotype("org.jspecify.annotations.Nullable")
+            && !metadata.hasStereotype("io.micronaut.core.annotation.Nullable")
+            && !metadata.hasStereotype("jakarta.annotation.Nullable")
+            && !metadata.hasStereotype("javax.annotation.Nullable")
+            && !metadata.hasStereotype("org.jetbrains.annotations.Nullable")
+            && !argument.isOptional()
+            && !OPTIONAL_PRIMITIVES.contains(argument.getType().getName())
+            && metadata.stringValue(Bindable.class, "defaultValue").isEmpty();
     }
 }

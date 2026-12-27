@@ -20,6 +20,7 @@ import dev.hardwood.OutputFile;
 import io.micronaut.core.type.Argument;
 
 import java.io.IOException;
+import java.nio.file.Path;
 
 /**
  * Reads and writes the records of Parquet files with Micronaut Serialization.
@@ -43,7 +44,23 @@ public interface ParquetMapper {
      * @throws IllegalArgumentException if there is no schema for the type
      */
     default <T> ParquetRecordWriter<T> writer(OutputFile file, Class<T> type) throws IOException {
-        return writer(file, Argument.of(type));
+        return writer(file, Argument.of(type), ParquetWriteOptions.defaults());
+    }
+
+    /**
+     * Create a file for the records of a type.
+     *
+     * @param file    The file to write
+     * @param type    The type, which is annotated with {@link io.micronaut.hardwood.annotation.ParquetSchema}
+     *                or has a {@link io.micronaut.hardwood.ParquetSchemaDefinition} bean
+     * @param options Per-file write options
+     * @param <T>     The type
+     * @return The writer, which has to be closed to complete the file
+     * @throws IOException              if the file cannot be created or the type cannot be serialized
+     * @throws IllegalArgumentException if there is no schema for the type
+     */
+    default <T> ParquetRecordWriter<T> writer(OutputFile file, Class<T> type, ParquetWriteOptions options) throws IOException {
+        return writer(file, Argument.of(type), options);
     }
 
     /**
@@ -57,21 +74,80 @@ public interface ParquetMapper {
      * @throws IOException              if the file cannot be created or the type cannot be serialized
      * @throws IllegalArgumentException if there is no schema for the type
      */
-    <T> ParquetRecordWriter<T> writer(OutputFile file, Argument<T> type) throws IOException;
+    default <T> ParquetRecordWriter<T> writer(OutputFile file, Argument<T> type) throws IOException {
+        return writer(file, type, ParquetWriteOptions.defaults());
+    }
 
     /**
-     * Open a file to read its records. The file is read by its own schema, so the type does not need one,
-     * and the file can have other columns than the type has properties.
+     * Create a file for the records of a type.
      *
-     * @param file The file to read, which the reader closes
-     * @param type The type of the records
-     * @param <T>  The type
-     * @return The reader, which has to be closed
-     * @throws IOException if the file cannot be read, the type cannot be deserialized, or the file has no
-     *                     column for a property that the type requires
+     * @param file    The file to write
+     * @param type    The type, which is annotated with {@link io.micronaut.hardwood.annotation.ParquetSchema}
+     *                or has a {@link io.micronaut.hardwood.ParquetSchemaDefinition} bean
+     * @param options Per-file write options
+     * @param <T>     The type
+     * @return The writer, which has to be closed to complete the file
+     * @throws IOException              if the file cannot be created or the type cannot be serialized
+     * @throws IllegalArgumentException if there is no schema for the type
      */
-    default <T> ParquetRecordReader<T> reader(InputFile file, Class<T> type) throws IOException {
-        return reader(file, Argument.of(type));
+    <T> ParquetRecordWriter<T> writer(OutputFile file, Argument<T> type, ParquetWriteOptions options) throws IOException;
+
+    /**
+     * Create a file at the given path for the records of a type.
+     *
+     * @param path The path to write
+     * @param type The type
+     * @param <T>  The type
+     * @return The writer, which has to be closed to complete the file
+     * @throws IOException              if the file cannot be created or the type cannot be serialized
+     * @throws IllegalArgumentException if there is no schema for the type
+     */
+    default <T> ParquetRecordWriter<T> writer(Path path, Class<T> type) throws IOException {
+        return writer(OutputFile.of(path), Argument.of(type), ParquetWriteOptions.defaults());
+    }
+
+    /**
+     * Create a file at the given path for the records of a type.
+     *
+     * @param path    The path to write
+     * @param type    The type
+     * @param options Per-file write options
+     * @param <T>     The type
+     * @return The writer, which has to be closed to complete the file
+     * @throws IOException              if the file cannot be created or the type cannot be serialized
+     * @throws IllegalArgumentException if there is no schema for the type
+     */
+    default <T> ParquetRecordWriter<T> writer(Path path, Class<T> type, ParquetWriteOptions options) throws IOException {
+        return writer(OutputFile.of(path), Argument.of(type), options);
+    }
+
+    /**
+     * Create a file at the given path for the records of a type.
+     *
+     * @param path The path to write
+     * @param type The type
+     * @param <T>  The type
+     * @return The writer, which has to be closed to complete the file
+     * @throws IOException              if the file cannot be created or the type cannot be serialized
+     * @throws IllegalArgumentException if there is no schema for the type
+     */
+    default <T> ParquetRecordWriter<T> writer(Path path, Argument<T> type) throws IOException {
+        return writer(OutputFile.of(path), type, ParquetWriteOptions.defaults());
+    }
+
+    /**
+     * Create a file at the given path for the records of a type.
+     *
+     * @param path    The path to write
+     * @param type    The type
+     * @param options Per-file write options
+     * @param <T>     The type
+     * @return The writer, which has to be closed to complete the file
+     * @throws IOException              if the file cannot be created or the type cannot be serialized
+     * @throws IllegalArgumentException if there is no schema for the type
+     */
+    default <T> ParquetRecordWriter<T> writer(Path path, Argument<T> type, ParquetWriteOptions options) throws IOException {
+        return writer(OutputFile.of(path), type, options);
     }
 
     /**
@@ -85,5 +161,108 @@ public interface ParquetMapper {
      * @throws IOException if the file cannot be read, the type cannot be deserialized, or the file has no
      *                     column for a property that the type requires
      */
-    <T> ParquetRecordReader<T> reader(InputFile file, Argument<T> type) throws IOException;
+    default <T> ParquetRecordReader<T> reader(InputFile file, Class<T> type) throws IOException {
+        return reader(file, Argument.of(type), ParquetReadOptions.defaults());
+    }
+
+    /**
+     * Open a file to read its records.
+     *
+     * @param file    The file to read, which the reader closes
+     * @param type    The type of the records
+     * @param options Per-file read options
+     * @param <T>     The type
+     * @return The reader, which has to be closed
+     * @throws IOException if the file cannot be read, the type cannot be deserialized, or the file has no
+     *                     column for a property that the type requires
+     */
+    default <T> ParquetRecordReader<T> reader(InputFile file, Class<T> type, ParquetReadOptions options) throws IOException {
+        return reader(file, Argument.of(type), options);
+    }
+
+    /**
+     * Open a file to read its records. The file is read by its own schema, so the type does not need one,
+     * and the file can have other columns than the type has properties.
+     *
+     * @param file The file to read, which the reader closes
+     * @param type The type of the records
+     * @param <T>  The type
+     * @return The reader, which has to be closed
+     * @throws IOException if the file cannot be read, the type cannot be deserialized, or the file has no
+     *                     column for a property that the type requires
+     */
+    default <T> ParquetRecordReader<T> reader(InputFile file, Argument<T> type) throws IOException {
+        return reader(file, type, ParquetReadOptions.defaults());
+    }
+
+    /**
+     * Open a file to read its records.
+     *
+     * @param file    The file to read, which the reader closes
+     * @param type    The type of the records
+     * @param options Per-file read options
+     * @param <T>     The type
+     * @return The reader, which has to be closed
+     * @throws IOException if the file cannot be read, the type cannot be deserialized, or the file has no
+     *                     column for a property that the type requires
+     */
+    <T> ParquetRecordReader<T> reader(InputFile file, Argument<T> type, ParquetReadOptions options) throws IOException;
+
+    /**
+     * Open a file at the given path to read its records.
+     *
+     * @param path The path to read
+     * @param type The type of the records
+     * @param <T>  The type
+     * @return The reader, which has to be closed
+     * @throws IOException if the file cannot be read, the type cannot be deserialized, or the file has no
+     *                     column for a property that the type requires
+     */
+    default <T> ParquetRecordReader<T> reader(Path path, Class<T> type) throws IOException {
+        return reader(InputFile.of(path), Argument.of(type), ParquetReadOptions.defaults());
+    }
+
+    /**
+     * Open a file at the given path to read its records.
+     *
+     * @param path    The path to read
+     * @param type    The type of the records
+     * @param options Per-file read options
+     * @param <T>     The type
+     * @return The reader, which has to be closed
+     * @throws IOException if the file cannot be read, the type cannot be deserialized, or the file has no
+     *                     column for a property that the type requires
+     */
+    default <T> ParquetRecordReader<T> reader(Path path, Class<T> type, ParquetReadOptions options) throws IOException {
+        return reader(InputFile.of(path), Argument.of(type), options);
+    }
+
+    /**
+     * Open a file at the given path to read its records.
+     *
+     * @param path The path to read
+     * @param type The type of the records
+     * @param <T>  The type
+     * @return The reader, which has to be closed
+     * @throws IOException if the file cannot be read, the type cannot be deserialized, or the file has no
+     *                     column for a property that the type requires
+     */
+    default <T> ParquetRecordReader<T> reader(Path path, Argument<T> type) throws IOException {
+        return reader(InputFile.of(path), type, ParquetReadOptions.defaults());
+    }
+
+    /**
+     * Open a file at the given path to read its records.
+     *
+     * @param path    The path to read
+     * @param type    The type of the records
+     * @param options Per-file read options
+     * @param <T>     The type
+     * @return The reader, which has to be closed
+     * @throws IOException if the file cannot be read, the type cannot be deserialized, or the file has no
+     *                     column for a property that the type requires
+     */
+    default <T> ParquetRecordReader<T> reader(Path path, Argument<T> type, ParquetReadOptions options) throws IOException {
+        return reader(InputFile.of(path), type, options);
+    }
 }
