@@ -38,17 +38,20 @@ import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -227,6 +230,63 @@ class RecordEncoderFailureTest {
     }
 
     @Test
+    void aNullBeforeTheFirstKeyOfAStruct() throws IOException {
+        FileSchema schema = FileSchema.builder("person")
+            .struct("address", RepetitionType.OPTIONAL, a -> a.primitive("city", LogicalType.string(), RepetitionType.OPTIONAL))
+            .build();
+        ParquetEncoder encoder = new ParquetEncoder(schema);
+
+        try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.inMemory(), schema)) {
+            writer.rowWriter().writeRow(row -> {
+                encoder.startRecord(row);
+                SerdeException e = assertThrows(SerdeException.class, () -> {
+                    encoder.encodeObject(Argument.of(Object.class));
+                    encoder.encodeKey("address");
+                    encoder.encodeObject(Argument.of(Object.class));
+                    encoder.encodeNull();
+                });
+                assertEquals("No column key was written before the value", e.getMessage());
+            });
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        nothing | A serializer did not write the record
+        record  | A serializer did not finish the record
+        column  | A serializer did not finish the column [stop.city]
+        twice   | A serializer wrote a second object for a record
+        key     | A serializer did not write a value for the column [stop]
+        nested  | A serializer did not write a value for the column [stop.city]
+        keys    | A serializer did not write a value for the column [stop.city]
+        """)
+    void aSerializerThatDoesNotWriteOneWholeObject(String output, String message) throws IOException {
+        FileSchema schema = FileSchema.builder("route")
+            .struct("stop", RepetitionType.OPTIONAL, s -> s
+                .struct("city", RepetitionType.OPTIONAL, c -> c.primitive("name", LogicalType.string(), RepetitionType.OPTIONAL)))
+            .build();
+        try (ApplicationContext context = ApplicationContext.run(Map.of("test.route-serializer", true))) {
+            SerdeException e = assertThrows(SerdeException.class, () ->
+                ParquetFixture.encode(context, Route.class, schema, List.of(new Route(output))));
+
+            assertEquals(message, e.getMessage());
+        }
+    }
+
+    @Test
+    void everyRecordHasAContextOfItsOwn() throws IOException {
+        try (ApplicationContext context = ApplicationContext.run(settings(false, "test.date-serializer", true))) {
+            FileSchema schema = FileSchema.builder("day").primitive("date", LogicalType.string(), REQUIRED).build();
+            DaySerializer serializer = context.getBean(DaySerializer.class);
+
+            ParquetFixture.encode(context, Day.class, schema, List.of(new Day(LocalDate.EPOCH), new Day(LocalDate.EPOCH)));
+
+            assertEquals(2, serializer.contexts.size());
+            assertNotSame(serializer.contexts.get(0), serializer.contexts.get(1));
+        }
+    }
+
+    @Test
     void rejectedNestedRecordClearsTapeAndSubsequentRecordSucceeds() throws IOException {
         FileSchema schema = FileSchema.builder("trip")
             .primitive("id", PhysicalType.INT64, REQUIRED)
@@ -239,7 +299,7 @@ class RecordEncoderFailureTest {
             RecordEncoder<Trip> encoder = new RecordEncoder<>(ParquetFixture.registry(context), schema, Argument.of(Trip.class));
             assertThrows(IllegalArgumentException.class, () ->
                 encoder.write(writer.rowWriter(), new Trip(1, List.of(new Stop(null, LocalDate.EPOCH)))));
-            // Reuse the same encoder on a fresh file to verify tape and context cleanup after rejection
+            // Reuse the same encoder on a fresh file to verify that the tape is cleared after a rejection
             try (ParquetFileWriter nextWriter = ParquetFileWriter.create(OutputFile.inMemory(), schema)) {
                 encoder.write(nextWriter.rowWriter(), new Trip(2, List.of(new Stop("Rome", LocalDate.EPOCH))));
             }
@@ -299,15 +359,73 @@ class RecordEncoderFailureTest {
     }
 
     @Serdeable
+    record Route(String output) {
+    }
+
+    @Serdeable
+    record Day(LocalDate date) {
+    }
+
+    @Serdeable
     record Code(@JsonValue String value) {
     }
 
     @Singleton
     @Requires(property = "test.date-serializer")
     static class DaySerializer implements Serializer<LocalDate> {
+        private final List<EncoderContext> contexts = new ArrayList<>();
+
         @Override
         public void serialize(Encoder encoder, EncoderContext context, Argument<? extends LocalDate> type, LocalDate value) throws IOException {
+            contexts.add(context);
             encoder.encodeString("day " + value.toEpochDay());
+        }
+    }
+
+    /**
+     * Writes less or more than one whole object.
+     */
+    @Singleton
+    @Requires(property = "test.route-serializer")
+    static class RouteSerializer implements Serializer<Route> {
+        @Override
+        public void serialize(Encoder encoder, EncoderContext context, Argument<? extends Route> type, Route value) throws IOException {
+            switch (value.output()) {
+                case "record" -> encoder.encodeObject(type);
+                case "column" -> {
+                    Encoder route = encoder.encodeObject(type);
+                    route.encodeKey("stop");
+                    Encoder stop = route.encodeObject(type);
+                    stop.encodeKey("city");
+                    Encoder city = stop.encodeObject(type);
+                    city.encodeKey("name");
+                    city.encodeString("Rome");
+                }
+                case "twice" -> {
+                    encoder.encodeObject(type).finishStructure();
+                    encoder.encodeObject(type).finishStructure();
+                }
+                case "key" -> {
+                    Encoder route = encoder.encodeObject(type);
+                    route.encodeKey("stop");
+                    route.finishStructure();
+                }
+                case "nested", "keys" -> {
+                    Encoder route = encoder.encodeObject(type);
+                    route.encodeKey("stop");
+                    Encoder stop = route.encodeObject(type);
+                    stop.encodeKey("city");
+                    if (value.output().equals("keys")) {
+                        stop.encodeKey("city");
+                        stop.encodeNull();
+                    }
+                    stop.finishStructure();
+                    route.finishStructure();
+                }
+                default -> {
+                    // Writes nothing
+                }
+            }
         }
     }
 }

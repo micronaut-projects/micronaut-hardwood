@@ -147,11 +147,7 @@ final class ColumnResolver {
             }
             path.addLast(property.getName());
             if (SerdeShape.isSelected(type, property)) {
-                String name = property.stringValue(SerdeConfig.class, SerdeConfig.PROPERTY)
-                    .orElseGet(() -> translatedName(type, property));
-                if (name.isEmpty()) {
-                    throw failure("has an empty column name");
-                }
+                String name = columnName(type, property);
                 if (!names.add(name)) {
                     throw failure("has the column name [" + name + "], which another property has too");
                 }
@@ -366,6 +362,15 @@ final class ColumnResolver {
                 new Logical(LogicalType.timestamp(true, unit));
             default -> null;
         };
+    }
+
+    private String columnName(ClassElement type, PropertyElement property) {
+        String name = property.stringValue(SerdeConfig.class, SerdeConfig.PROPERTY)
+            .orElseGet(() -> translatedName(type, property));
+        if (name.isEmpty()) {
+            throw failure("has an empty column name");
+        }
+        return name;
     }
 
     /**
