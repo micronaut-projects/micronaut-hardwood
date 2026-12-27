@@ -50,9 +50,12 @@ import org.jspecify.annotations.Nullable;
 import javax.lang.model.element.Modifier;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -150,12 +153,15 @@ final class ParquetSchemaSourceGen {
                 .returns(FileSchema.class)
                 .build((self, parameters) -> type.getStaticField(schemaField).returning()))
             .addMethod(createSchema);
-        constants(columns).forEach((constant, column) -> definition.addField(FieldDef.builder(constant)
-            .ofType(TypeDef.STRING)
-            .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
-            .addJavadoc("The name of a column.")
-            .initializer(ExpressionDef.constant(column))
-            .build()));
+        List<String> constants = constants(element, columns);
+        for (int i = 0; i < constants.size(); i++) {
+            definition.addField(FieldDef.builder(constants.get(i))
+                .ofType(TypeDef.STRING)
+                .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
+                .addJavadoc("The name of a column.")
+                .initializer(ExpressionDef.constant(language == VisitorContext.Language.KOTLIN ? KotlinConstants.placeholder(i) : columns.get(i).name()))
+                .build());
+        }
         Map<String, Storage> storage = storage(element, columns);
         if (!storage.isEmpty()) {
             definition.addMethod(MethodDef.builder("configure")
@@ -170,21 +176,25 @@ final class ParquetSchemaSourceGen {
 
     /**
      * Name the constants for the columns after the properties, because a column name can be any text. A
-     * name that is taken gets an underscore at the end.
+     * name that is taken gets an underscore at the end. That includes the name of the type, which the
+     * generated class refers to: Kotlin would take {@code URL} for the constant.
      *
+     * @param element The type
      * @param columns The columns of the type
-     * @return The column names by the names of their constants
+     * @return The names of the constants, in the order of the columns
      */
-    private static Map<String, String> constants(List<Column> columns) {
-        Map<String, String> constants = new LinkedHashMap<>();
+    private static List<String> constants(ClassElement element, List<Column> columns) {
+        Set<String> taken = new HashSet<>(List.of(element.getSimpleName().split("\\$")));
+        taken.add(SCHEMA_FIELD);
+        Set<String> constants = new LinkedHashSet<>();
         for (Column column : columns) {
             String constant = constantName(column.property());
-            while (constant.equals(SCHEMA_FIELD) || constants.containsKey(constant)) {
+            while (taken.contains(constant) || constants.contains(constant)) {
                 constant += "_";
             }
-            constants.put(constant, column.name());
+            constants.add(constant);
         }
-        return constants;
+        return List.copyOf(constants);
     }
 
     private static String constantName(String property) {

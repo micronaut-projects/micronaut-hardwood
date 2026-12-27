@@ -54,7 +54,8 @@ message person {
             row.setLong(PersonParquetSchema.ID, person.id)
             row.setString(PersonParquetSchema.NAME, person.name)
             row.setDate(PersonParquetSchema.HIRED, person.hired)
-            row.setList(PersonParquetSchema.PHONES, lambda phones: [phones.addString(phone) for phone in person.phones])
+            if person.phones is not None:
+                row.setList(PersonParquetSchema.PHONES, lambda phones: [phones.addString(phone) for phone in person.phones])
 
         with closing(ParquetFileWriter.create(OutputFile.of(path), PersonParquetSchema.SCHEMA)) as writer:
             writer.rowWriter().writeRow(write_person)

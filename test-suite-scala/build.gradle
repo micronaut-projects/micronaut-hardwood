@@ -29,6 +29,15 @@ dependencies {
     testRuntimeOnly mnLogging.logback.classic
 }
 
+// The compiler keeps the classes of sources that have not changed, also if the processor generates other ones now
+def files = services.get(FileSystemOperations)
+tasks.withType(ScalaCompile).configureEach {
+    def outputs = [destinationDirectory, analysisMappingFile, scalaCompileOptions.incrementalOptions.analysisFile]
+    doFirst {
+        files.delete { delete(outputs) }
+    }
+}
+
 tasks.named('test') {
     // ScalaTypesTest runs the compiler, which takes the plugin and the class path from system properties
     def compilerPlugin = configurations.scalaCompilerPlugins.filter { it.name.startsWith('micronaut-inject-scala_') }

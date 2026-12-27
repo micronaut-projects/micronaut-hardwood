@@ -70,11 +70,14 @@ class PersonSchemaTest {
         FileSchema schema = PersonParquetSchema.SCHEMA;
         try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
             RowWriter rows = writer.rowWriter();
-            rows.writeRow(row -> row
-                .setLong(PersonParquetSchema.ID, person.id())
-                .setString(PersonParquetSchema.NAME, person.name())
-                .setDate(PersonParquetSchema.HIRED, person.hired())
-                .setList(PersonParquetSchema.PHONES, phones -> person.phones().forEach(phones::addString)));
+            rows.writeRow(row -> {
+                row.setLong(PersonParquetSchema.ID, person.id())
+                    .setString(PersonParquetSchema.NAME, person.name())
+                    .setDate(PersonParquetSchema.HIRED, person.hired());
+                if (person.phones() != null) {
+                    row.setList(PersonParquetSchema.PHONES, phones -> person.phones().forEach(phones::addString));
+                }
+            });
         }
         // end::write[]
 

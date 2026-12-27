@@ -76,7 +76,8 @@ data class Person(
     val type: String,
     val `is new`: Boolean,
     val `2nd`: String,
-    @JsonProperty("the name that \\$people use for the city where they live, which is too long for one line of source") val city: String
+    @JsonProperty("the name that \\$people use for the city where they live, which is too long for one line of source") val city: String,
+    @JsonProperty("first\\nlast \\"\\\\ \\\$x") val lines: String
 )
 
 annotation class Named(val value: String)
@@ -84,6 +85,7 @@ annotation class Named(val value: String)
 @Named(PersonParquetSchema.ID)
 object Columns {
     const val CITY = PersonParquetSchema.CITY
+    const val LINES = PersonParquetSchema.LINES
 
     @JvmStatic
     fun names() = listOf(
@@ -93,7 +95,8 @@ object Columns {
         PersonParquetSchema.TYPE,
         PersonParquetSchema.IS_NEW,
         PersonParquetSchema._2ND,
-        CITY
+        CITY,
+        LINES
     )
 }
 ''')
@@ -101,9 +104,37 @@ object Columns {
         then:
         context.classLoader.loadClass('test.Columns').names() == [
             'id', 'full_name', 'schema', 'type', 'is new', '2nd',
-            'the name that $people use for the city where they live, which is too long for one line of source'
+            'the name that $people use for the city where they live, which is too long for one line of source',
+            'first\nlast "\\ $x'
         ]
         context.classLoader.loadClass('test.Columns').annotations.find { it.annotationType().simpleName == 'Named' }.value() == 'id'
+
+        cleanup:
+        context?.close()
+    }
+
+    void "a constant does not take the name of the class"() {
+        when:
+        def context = buildContext('''
+package test
+
+import io.micronaut.hardwood.annotation.ParquetSchema
+
+@ParquetSchema
+data class URL(val url: String, val id: Long) {
+    @ParquetSchema
+    data class ID(val url: String, val id: Long)
+}
+
+object Columns {
+    @JvmStatic
+    fun names() = listOf(URLParquetSchema.URL_, URLParquetSchema.ID, `URL$IDParquetSchema`.URL_, `URL$IDParquetSchema`.ID_)
+}
+''')
+
+        then:
+        context.classLoader.loadClass('test.Columns').names() == ['url', 'id', 'url', 'id']
+        context.getBeansOfType(ParquetSchemaDefinition)*.type()*.type*.simpleName as Set == ['URL', 'ID'] as Set
 
         cleanup:
         context?.close()
