@@ -41,7 +41,7 @@ enum class Kind { HOME, WORK }
         }
 
         then:
-        definition.type() == context.classLoader.loadClass('test.Person')
+        definition.type().type == context.classLoader.loadClass('test.Person')
         definition.schema().toString() == FileSchema.builder("person")
             .primitive("id", PhysicalType.INT64, REQUIRED)
             .primitive("age", PhysicalType.INT32, OPTIONAL)
