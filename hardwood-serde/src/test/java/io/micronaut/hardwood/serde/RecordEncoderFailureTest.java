@@ -256,6 +256,9 @@ class RecordEncoderFailureTest {
         record  | A serializer did not finish the record
         column  | A serializer did not finish the column [stop.city]
         twice   | A serializer wrote a second object for a record
+        key     | A serializer did not write a value for the column [stop]
+        nested  | A serializer did not write a value for the column [stop.city]
+        keys    | A serializer did not write a value for the column [stop.city]
         """)
     void aSerializerThatDoesNotWriteOneWholeObject(String output, String message) throws IOException {
         FileSchema schema = FileSchema.builder("route")
@@ -401,6 +404,23 @@ class RecordEncoderFailureTest {
                 case "twice" -> {
                     encoder.encodeObject(type).finishStructure();
                     encoder.encodeObject(type).finishStructure();
+                }
+                case "key" -> {
+                    Encoder route = encoder.encodeObject(type);
+                    route.encodeKey("stop");
+                    route.finishStructure();
+                }
+                case "nested", "keys" -> {
+                    Encoder route = encoder.encodeObject(type);
+                    route.encodeKey("stop");
+                    Encoder stop = route.encodeObject(type);
+                    stop.encodeKey("city");
+                    if (value.output().equals("keys")) {
+                        stop.encodeKey("city");
+                        stop.encodeNull();
+                    }
+                    stop.finishStructure();
+                    route.finishStructure();
                 }
                 default -> {
                     // Writes nothing

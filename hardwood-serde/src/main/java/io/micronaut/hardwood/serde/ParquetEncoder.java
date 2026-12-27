@@ -68,9 +68,10 @@ final class ParquetEncoder implements KeysAwareEncoder {
 
     private final Struct root;
 
-    // The structures that are open, from the record inwards, and the column each struct is at
+    // The structures that are open, from the record inwards, the column each struct is at and whether that has no value yet
     private final ColumnNode[] scopes;
     private final int[] columns;
+    private final boolean[] missing;
     private int depth = NOT_IN_RECORD;
     private boolean recordOpened;
 
@@ -99,6 +100,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
         int treeDepth = root.depth();
         scopes = new ColumnNode[treeDepth];
         columns = new int[treeDepth];
+        missing = new boolean[treeDepth];
     }
 
     /**
@@ -149,6 +151,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
             depth = 0;
             scopes[0] = root;
             columns[0] = NO_COLUMN;
+            missing[0] = false;
             return this;
         }
         ColumnNode column = column();
@@ -177,6 +180,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
         append(op, 0, null);
         scopes[++depth] = structure;
         columns[depth] = NO_COLUMN;
+        missing[depth] = false;
         return this;
     }
 
@@ -188,6 +192,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
         if (scopes[depth] instanceof MapOf && mapValue == size) {
             throw incompleteEntry("a key without a value");
         }
+        requireValue();
         if (depth-- == 0) {
             return;
         }
@@ -211,7 +216,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
             if (column < 0) {
                 throw unknownColumn(Struct.names(keys)[index]);
             }
-            columns[depth] = column;
+            startColumn(column);
         } else {
             encodeKey(Struct.names(keys)[index]);
         }
@@ -228,10 +233,25 @@ final class ParquetEncoder implements KeysAwareEncoder {
                 if (column < 0) {
                     throw unknownColumn(key);
                 }
-                columns[depth] = column;
+                startColumn(column);
             }
             case MapOf map -> encodeMapKey(map, key);
             default -> throw new SerdeException("Column [" + currentPath() + "] is a list and has no key [" + key + "]");
+        }
+    }
+
+    private void startColumn(int column) throws SerdeException {
+        requireValue();
+        columns[depth] = column;
+        missing[depth] = true;
+    }
+
+    /**
+     * Hardwood would write null for a column that has got a key and no value.
+     */
+    private void requireValue() throws SerdeException {
+        if (missing[depth]) {
+            throw new SerdeException("A serializer did not write a value for the column [" + currentPath() + "]");
         }
     }
 
@@ -602,7 +622,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
     }
 
     /**
-     * The column that the next value is for.
+     * The column that the next value is for. It has got its value from here on.
      */
     private ColumnNode column() throws SerdeException {
         requireMapKey();
@@ -612,6 +632,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
                 if (col < 0) {
                     throw new SerdeException("No column key was written before the value");
                 }
+                missing[depth] = false;
                 yield struct.columns[col];
             }
             case ListOf list -> list.element();
