@@ -165,7 +165,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
             throw new SerdeException("No structure is open to finish");
         }
         if (scopes[depth] instanceof MapOf && mapValue == size) {
-            throw new SerdeException("The map in the column [" + currentPath() + "] has a key without a value");
+            throw incompleteEntry("a key without a value");
         }
         if (depth-- == 0) {
             return;
@@ -219,7 +219,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
      */
     private void encodeMapKey(MapOf map, String key) throws IOException {
         if (mapValue == size) {
-            throw new SerdeException("The map in the column [" + currentPath() + "] has a key without a value");
+            throw incompleteEntry("a key without a value");
         }
         Kind kind = map.key() instanceof Leaf leaf ? leaf.kind() : Kind.UNSUPPORTED;
         try {
@@ -575,8 +575,12 @@ final class ParquetEncoder implements KeysAwareEncoder {
 
     private void requireMapKey() throws SerdeException {
         if (scopes[depth] instanceof MapOf && mapValue != size) {
-            throw new SerdeException("The map in the column [" + currentPath() + "] has an entry without a key, which Parquet requires");
+            throw incompleteEntry("an entry without a key, which Parquet requires");
         }
+    }
+
+    private SerdeException incompleteEntry(String problem) {
+        return new SerdeException("The map in the column [" + currentPath() + "] has " + problem);
     }
 
     /**
