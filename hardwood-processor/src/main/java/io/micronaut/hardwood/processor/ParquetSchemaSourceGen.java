@@ -50,9 +50,9 @@ import org.jspecify.annotations.Nullable;
 import javax.lang.model.element.Modifier;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -153,15 +153,12 @@ final class ParquetSchemaSourceGen {
                 .returns(FileSchema.class)
                 .build((self, parameters) -> type.getStaticField(schemaField).returning()))
             .addMethod(createSchema);
-        List<String> constants = constants(element, columns);
-        for (int i = 0; i < constants.size(); i++) {
-            definition.addField(FieldDef.builder(constants.get(i))
-                .ofType(TypeDef.STRING)
-                .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
-                .addJavadoc("The name of a column.")
-                .initializer(ExpressionDef.constant(language == VisitorContext.Language.KOTLIN ? KotlinConstants.placeholder(i) : columns.get(i).name()))
-                .build());
-        }
+        constants(element, columns).forEach((constant, column) -> definition.addField(FieldDef.builder(constant)
+            .ofType(TypeDef.STRING)
+            .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
+            .addJavadoc("The name of a column.")
+            .initializer(ExpressionDef.constant(language == VisitorContext.Language.KOTLIN ? KotlinConstants.placeholder(column) : column))
+            .build()));
         Map<String, Storage> storage = storage(element, columns);
         if (!storage.isEmpty()) {
             definition.addMethod(MethodDef.builder("configure")
@@ -179,22 +176,52 @@ final class ParquetSchemaSourceGen {
      * name that is taken gets an underscore at the end. That includes the name of the type, which the
      * generated class refers to: Kotlin would take {@code URL} for the constant.
      *
+     * <p>A column of a struct has a constant with its path, as filters need it. The columns of the type itself
+     * choose their names first, so that a nested one cannot change them. A path that two nodes of the schema
+     * share, because a name can have a dot, does not lead to either of them, so it has no constant.</p>
+     *
      * @param element The type
      * @param columns The columns of the type
-     * @return The names of the constants, in the order of the columns
+     * @return The names or paths of the columns by the names of their constants
      */
-    private static List<String> constants(ClassElement element, List<Column> columns) {
+    private static Map<String, String> constants(ClassElement element, List<Column> columns) {
         Set<String> taken = new HashSet<>(List.of(element.getSimpleName().split("\\$")));
         taken.add(SCHEMA_FIELD);
-        Set<String> constants = new LinkedHashSet<>();
-        for (Column column : columns) {
-            String constant = constantName(column.property());
-            while (taken.contains(constant) || constants.contains(constant)) {
-                constant += "_";
+        Map<String, String> constants = new LinkedHashMap<>();
+        columns.forEach(column -> constants.put(unique(constantName(column.property()), taken), column.name()));
+        Map<String, String> nested = new LinkedHashMap<>();
+        columns.forEach(column -> nestedConstants(constantName(column.property()), column.name(), column.slot().type(),
+            (name, path) -> nested.put(unique(name, taken), path)));
+        Map<String, Integer> uses = new HashMap<>();
+        columns.forEach(column -> collectStorage(column.name(), column.slot(), (path, storage) -> uses.merge(path, 1, Integer::sum)));
+        nested.forEach((constant, path) -> {
+            if (uses.get(path) == 1) {
+                constants.put(constant, path);
             }
-            constants.add(constant);
+        });
+        return constants;
+    }
+
+    private static String unique(String name, Set<String> taken) {
+        String constant = name;
+        while (!taken.add(constant)) {
+            constant += "_";
         }
-        return List.copyOf(constants);
+        return constant;
+    }
+
+    /**
+     * Filters do not take a column inside a list or map, so only those of structs have a constant.
+     */
+    private static void nestedConstants(String constant, String path, ColumnType type, BiConsumer<String, String> add) {
+        if (type instanceof Struct struct) {
+            for (Column column : struct.columns()) {
+                String nested = constant + "_" + constantName(column.property());
+                String nestedPath = path + "." + column.name();
+                add.accept(nested, nestedPath);
+                nestedConstants(nested, nestedPath, column.slot().type(), add);
+            }
+        }
     }
 
     private static String constantName(String property) {

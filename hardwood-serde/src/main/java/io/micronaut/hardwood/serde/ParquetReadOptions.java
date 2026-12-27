@@ -34,17 +34,20 @@ public final class ParquetReadOptions {
     private final @Nullable RowGroupPredicate rowGroupFilter;
     private final @Nullable Long skip;
     private final @Nullable Long limit;
+    private final @Nullable Long tail;
     private final @Nullable Class<?> view;
 
     private ParquetReadOptions(@Nullable FilterPredicate filter,
                                @Nullable RowGroupPredicate rowGroupFilter,
                                @Nullable Long skip,
                                @Nullable Long limit,
+                               @Nullable Long tail,
                                @Nullable Class<?> view) {
         this.filter = filter;
         this.rowGroupFilter = rowGroupFilter;
         this.skip = skip;
         this.limit = limit;
+        this.tail = tail;
         this.view = view;
     }
 
@@ -91,6 +94,13 @@ public final class ParquetReadOptions {
     }
 
     /**
+     * @return The number of rows to read from the end of the file, or null
+     */
+    public @Nullable Long tail() {
+        return tail;
+    }
+
+    /**
      * @return The Micronaut Serialization view class, or null
      */
     public @Nullable Class<?> view() {
@@ -108,6 +118,7 @@ public final class ParquetReadOptions {
         private @Nullable RowGroupPredicate rowGroupFilter;
         private @Nullable Long skip;
         private @Nullable Long limit;
+        private @Nullable Long tail;
         private @Nullable Class<?> view;
 
         private Builder() {
@@ -125,7 +136,7 @@ public final class ParquetReadOptions {
         }
 
         /**
-         * Push a row-group predicate down to Hardwood.
+         * Push a row-group predicate down to Hardwood. This works for a single file.
          *
          * @param rowGroupFilter The row-group predicate
          * @return This builder
@@ -164,6 +175,23 @@ public final class ParquetReadOptions {
         }
 
         /**
+         * Read only the last rows of the file. Hardwood does not read the row groups before them.
+         *
+         * <p>This works for a single file and not together with a filter, {@link #skip(long)} or
+         * {@link #limit(long)}, which would leave open how many rows there are.</p>
+         *
+         * @param tail Number of rows, greater than zero
+         * @return This builder
+         */
+        public Builder tail(long tail) {
+            if (tail <= 0) {
+                throw new IllegalArgumentException("tail must be greater than zero, but was " + tail);
+            }
+            this.tail = tail;
+            return this;
+        }
+
+        /**
          * Set the Micronaut Serialization view used when decoding records.
          *
          * @param view The view class
@@ -178,9 +206,13 @@ public final class ParquetReadOptions {
          * Build the immutable options instance.
          *
          * @return The read options
+         * @throws IllegalArgumentException if {@link #tail(long)} is set together with an option that it does not work with
          */
         public ParquetReadOptions build() {
-            return new ParquetReadOptions(filter, rowGroupFilter, skip, limit, view);
+            if (tail != null && (filter != null || rowGroupFilter != null || skip != null || limit != null)) {
+                throw new IllegalArgumentException("tail cannot be combined with a filter, skip or limit");
+            }
+            return new ParquetReadOptions(filter, rowGroupFilter, skip, limit, tail, view);
         }
     }
 }

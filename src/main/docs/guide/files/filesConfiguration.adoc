@@ -2,6 +2,8 @@ All files share the threads of one `HardwoodContext`, which is a bean and closes
 
 include::{includedir}configurationProperties/io.micronaut.hardwood.HardwoodConfiguration.adoc[]
 
+An application that opens the same files again and again can keep their footers. Declare a bean of Hardwood's type `MetadataSource`, and all readers get the footers from it instead of the file. Hardwood's guide https://hardwood.dev/1.1.0.Final/how-to/metadata/#reuse-a-parsed-footer-across-readers[explains how to cache them].
+
 These settings apply to the files that the api:hardwood.serde.ParquetMapper[] writes:
 
 include::{includedir}configurationProperties/io.micronaut.hardwood.HardwoodWriterConfiguration.adoc[]

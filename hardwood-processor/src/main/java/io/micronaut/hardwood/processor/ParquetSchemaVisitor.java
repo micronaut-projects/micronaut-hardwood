@@ -112,8 +112,7 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
             ClassDef definition = sourceGen.generate(element, schemaName, columns);
             switch (language) {
                 case GROOVY -> writeSource(generator(language, element), definition.markAsGenerated(), element, context, UnaryOperator.identity());
-                case KOTLIN -> writeSource(generator(language, element), definition.markAsGenerated(), element, context,
-                    source -> KotlinConstants.declare(source, columns));
+                case KOTLIN -> writeSource(generator(language, element), definition.markAsGenerated(), element, context, KotlinConstants::declare);
                 case SCALA -> writeClass(definition, element, context);
                 // Python compiles generated Java sources
                 case PYTHON -> generator(VisitorContext.Language.JAVA, element).write(definition, context, element);
