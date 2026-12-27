@@ -45,6 +45,12 @@ sealed interface ColumnType {
     }
 
     /**
+     * A reference to a file.
+     */
+    record FileReference() implements ColumnType {
+    }
+
+    /**
      * A nested record or bean.
      *
      * @param columns The fields
@@ -64,10 +70,9 @@ sealed interface ColumnType {
      * An array or collection that always has the same number of elements.
      *
      * @param element    The element, which is always required
-     * @param type       The type of the element
      * @param dimensions The number of elements
      */
-    record VectorOf(Slot element, PhysicalType type, int dimensions) implements ColumnType {
+    record VectorOf(Slot element, int dimensions) implements ColumnType {
     }
 
     /**

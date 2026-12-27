@@ -1,0 +1,233 @@
+/*
+ * Copyright 2017-2026 original authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.micronaut.hardwood.serde;
+
+import dev.hardwood.row.PqVariant;
+import dev.hardwood.row.PqVariantArray;
+import dev.hardwood.row.PqVariantObject;
+import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.util.CollectionUtils;
+import io.micronaut.jackson.core.tree.JsonNodeTreeCodec;
+import io.micronaut.json.tree.JsonNode;
+import io.micronaut.serde.Decoder;
+import io.micronaut.serde.LimitingStream;
+import io.micronaut.serde.config.CoercionPolicy;
+import io.micronaut.serde.config.SerdeConfiguration;
+import io.micronaut.serde.exceptions.SerdeException;
+import io.micronaut.serde.support.util.JsonNodeDecoder;
+import io.micronaut.serde.support.util.JsonNodeEncoder;
+import org.jspecify.annotations.Nullable;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.core.ObjectReadContext;
+import tools.jackson.core.ObjectWriteContext;
+import tools.jackson.core.json.JsonFactory;
+
+import java.io.IOException;
+import java.io.StringWriter;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Turns the values of columns that hold a document of any shape, which are {@code JSON} and {@code VARIANT},
+ * into trees and back.
+ *
+ * <p>The text is not parsed with the application's {@code JsonMapper}, because it reads a number with a fraction
+ * as a double, which has fewer digits than a {@link BigDecimal} can have.</p>
+ */
+@Internal
+final class Documents {
+
+    private static final JsonFactory JSON = new JsonFactory();
+
+    private final LimitingStream.RemainingLimits limits;
+    private final int maxDepth;
+
+    Documents(SerdeConfiguration configuration) {
+        this.limits = LimitingStream.limitsFromConfiguration(configuration);
+        this.maxDepth = configuration.getMaximumNestingDepth();
+    }
+
+    /**
+     * @param text A JSON document
+     * @param path The column, for error messages
+     * @return Its tree
+     * @throws SerdeException if the text is not valid or nested too deep
+     */
+    JsonNode parse(String text, String path) throws SerdeException {
+        try (JsonParser parser = JSON.createParser(ObjectReadContext.empty(), text)) {
+            JsonNode tree = parser.nextToken() == null ? null : read(parser, 0);
+            if (tree != null && parser.nextToken() == null) {
+                return tree;
+            }
+        } catch (JacksonException e) {
+            throw invalid(path, e);
+        }
+        throw invalid(path, null);
+    }
+
+    private static SerdeException invalid(String path, @Nullable JacksonException cause) {
+        return new SerdeException("The column [" + path + "] has a value that is not one valid JSON document", cause);
+    }
+
+    private JsonNode read(JsonParser parser, int depth) throws SerdeException {
+        requireDepth(depth);
+        return switch (parser.currentToken()) {
+            case START_OBJECT -> {
+                Map<String, JsonNode> fields = new LinkedHashMap<>();
+                while (parser.nextToken() != JsonToken.END_OBJECT) {
+                    String name = parser.currentName();
+                    parser.nextToken();
+                    fields.put(name, read(parser, depth + 1));
+                }
+                yield JsonNode.createObjectNode(fields);
+            }
+            case START_ARRAY -> {
+                List<JsonNode> elements = new ArrayList<>();
+                while (parser.nextToken() != JsonToken.END_ARRAY) {
+                    elements.add(read(parser, depth + 1));
+                }
+                yield JsonNode.createArrayNode(elements);
+            }
+            case VALUE_TRUE -> JsonNode.createBooleanNode(true);
+            case VALUE_FALSE -> JsonNode.createBooleanNode(false);
+            case VALUE_NULL -> JsonNode.nullNode();
+            case VALUE_NUMBER_INT, VALUE_NUMBER_FLOAT -> JsonNode.from(number(parser));
+            default -> JsonNode.createStringNode(parser.getString());
+        };
+    }
+
+    /**
+     * A number with a fraction is a double, as with any other JSON, unless a double does not have all its digits.
+     */
+    private static Number number(JsonParser parser) {
+        if (parser.currentToken() == JsonToken.VALUE_NUMBER_INT) {
+            return parser.getNumberValue();
+        }
+        double number = parser.getDoubleValue();
+        BigDecimal exact = parser.getDecimalValue();
+        return Double.isFinite(number) && new BigDecimal(Double.toString(number)).equals(exact) ? (Number) number : exact;
+    }
+
+    /**
+     * @param tree A tree
+     * @param path The column, for error messages
+     * @return Its JSON document
+     * @throws IOException if it cannot be written
+     */
+    String write(JsonNode tree, String path) throws IOException {
+        requireFinite(tree, path);
+        StringWriter text = new StringWriter();
+        try (JsonGenerator generator = JSON.createGenerator(ObjectWriteContext.empty(), text)) {
+            JsonNodeTreeCodec.getInstance().writeTree(generator, tree);
+        } catch (JacksonException e) {
+            throw new SerdeException("Cannot write a JSON document: " + e.getOriginalMessage(), e);
+        }
+        return text.toString();
+    }
+
+    /**
+     * Jackson would write these numbers as text.
+     */
+    private static void requireFinite(JsonNode tree, String path) throws SerdeException {
+        if (tree.isNumber()) {
+            if ((tree.getNumberValue() instanceof Double || tree.getNumberValue() instanceof Float) && !Double.isFinite(tree.getDoubleValue())) {
+                throw new SerdeException("Cannot write " + tree.getNumberValue() + " to the column [" + path + "], because JSON has no such number");
+            }
+        } else if (tree.isContainerNode()) {
+            for (JsonNode value : tree.values()) {
+                requireFinite(value, path);
+            }
+        }
+    }
+
+    private void requireDepth(int depth) throws SerdeException {
+        if (depth > maxDepth) {
+            throw new SerdeException("Maximum nesting depth of " + maxDepth + " exceeded");
+        }
+    }
+
+    /**
+     * @return An encoder that makes a tree of what it is given
+     */
+    JsonNodeEncoder encoder() {
+        return JsonNodeEncoder.create(limits);
+    }
+
+    /**
+     * @param tree A tree
+     * @param path The column, for error messages
+     * @return A decoder for it
+     */
+    Decoder decoder(JsonNode tree, String path) {
+        return new DocumentDecoder(JsonNodeDecoder.create(tree, limits, CoercionPolicy.STRICT), path);
+    }
+
+    /**
+     * The tree of a variant. JSON has no dates, times, UUIDs or binary data, so these become the same text as in
+     * a JSON document.
+     *
+     * @param variant The variant
+     * @return Its tree
+     * @throws SerdeException if it is nested too deep
+     */
+    JsonNode tree(PqVariant variant) throws SerdeException {
+        return tree(variant, 0);
+    }
+
+    private JsonNode tree(PqVariant variant, int depth) throws SerdeException {
+        requireDepth(depth);
+        return switch (variant.type()) {
+            case NULL -> JsonNode.nullNode();
+            case BOOLEAN_TRUE, BOOLEAN_FALSE -> JsonNode.createBooleanNode(variant.asBoolean());
+            case INT8, INT16, INT32 -> JsonNode.createNumberNode(variant.asInt());
+            case INT64 -> JsonNode.createNumberNode(variant.asLong());
+            case FLOAT -> JsonNode.createNumberNode(variant.asFloat());
+            case DOUBLE -> JsonNode.createNumberNode(variant.asDouble());
+            case DECIMAL4, DECIMAL8, DECIMAL16 -> JsonNode.createNumberNode(variant.asDecimal());
+            case STRING -> JsonNode.createStringNode(variant.asString());
+            case DATE -> JsonNode.createStringNode(variant.asDate().toString());
+            case TIME_NTZ -> JsonNode.createStringNode(variant.asTime().toString());
+            case TIMESTAMP, TIMESTAMP_NANOS -> JsonNode.createStringNode(variant.asTimestamp().toString());
+            case TIMESTAMP_NTZ, TIMESTAMP_NTZ_NANOS -> JsonNode.createStringNode(variant.asLocalTimestamp().toString());
+            case UUID -> JsonNode.createStringNode(variant.asUuid().toString());
+            case BINARY -> JsonNode.createStringNode(Base64.getEncoder().encodeToString(variant.asBinary()));
+            case OBJECT -> {
+                PqVariantObject object = variant.asObject();
+                Map<String, JsonNode> fields = CollectionUtils.newLinkedHashMap(object.getFieldCount());
+                for (int i = 0; i < object.getFieldCount(); i++) {
+                    String name = object.getFieldName(i);
+                    fields.put(name, tree(object.getVariant(name), depth + 1));
+                }
+                yield JsonNode.createObjectNode(fields);
+            }
+            case ARRAY -> {
+                PqVariantArray array = variant.asArray();
+                List<JsonNode> elements = new ArrayList<>(array.size());
+                for (PqVariant element : array) {
+                    elements.add(tree(element, depth + 1));
+                }
+                yield JsonNode.createArrayNode(elements);
+            }
+        };
+    }
+}

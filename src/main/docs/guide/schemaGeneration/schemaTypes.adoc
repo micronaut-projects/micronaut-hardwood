@@ -21,6 +21,12 @@ Every property maps to a column by its type:
 |`byte[]`
 |`BYTE_ARRAY`
 
+|`JsonNode` of Micronaut
+|`JSON`
+
+|`PqFile` of Hardwood
+|`FILE`, a reference to a file or its content
+
 |`LocalDate`
 |`DATE`
 
@@ -71,4 +77,6 @@ A column is `REQUIRED` unless the property is `@Nullable`, or is an `Optional`, 
 
 WARNING: With Micronaut Core 5.2, a type-use annotation on an array of primitives, such as `byte @Nullable []`, is not recognized and the column is `REQUIRED`. Use `Optional<byte[]>`, or annotate the property with `@io.micronaut.core.annotation.Nullable`.
 
-The compilation fails, naming the property, when a type has no Parquet representation: for example `Object`, a map with other keys, or a type that contains itself, because a Parquet schema has a fixed depth.
+ann:hardwood.annotation.ParquetField[] can also set another type for the column, such as `JSON` or `GEOMETRY`. See <<schemaFields, Field Options>>.
+
+The compilation fails, naming the property, when a type has no Parquet representation: for example `Object`, a map with other keys, or a type that contains itself, because a Parquet schema has a fixed depth. Such a map or type can be stored in a `JSON` column.

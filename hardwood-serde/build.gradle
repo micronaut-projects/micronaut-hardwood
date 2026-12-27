@@ -6,6 +6,8 @@ dependencies {
     api projects.micronautHardwood
     api mnSerde.micronaut.serde.api
     implementation mnSerde.micronaut.serde.support
+    // The text of JSON columns
+    implementation mn.micronaut.jackson.core
 
     testAnnotationProcessor mn.micronaut.inject.java
     testAnnotationProcessor mnSerde.micronaut.serde.processor

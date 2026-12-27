@@ -204,4 +204,53 @@ data class Reading(
         cleanup:
         context?.close()
     }
+
+    void "logical types and file references of a data class"() {
+        when:
+        def context = buildContext('''
+package test
+
+import dev.hardwood.row.PqFile
+import io.micronaut.hardwood.annotation.ParquetField
+import io.micronaut.hardwood.annotation.ParquetLogicalType
+import io.micronaut.hardwood.annotation.ParquetSchema
+import io.micronaut.json.tree.JsonNode
+
+@ParquetSchema
+data class Place(
+    @ParquetField(logicalType = ParquetLogicalType.GEOMETRY, crs = "EPSG:3857") val shape: ByteArray,
+    @ParquetField(logicalType = ParquetLogicalType.GEOGRAPHY) val area: ByteArray?,
+    @ParquetField(logicalType = ParquetLogicalType.BSON) val document: ByteArray,
+    @ParquetField(logicalType = ParquetLogicalType.JSON) val details: Map<String, Any?>,
+    val tree: JsonNode?,
+    @ParquetField(logicalType = ParquetLogicalType.FLOAT16) val weight: Float,
+    @ParquetField(logicalType = ParquetLogicalType.FLOAT16, dimensions = 3) val embedding: FloatArray,
+    @ParquetField(fieldId = 4) val photo: PqFile,
+    val scores: FloatArray?,
+    val more: List<PqFile>,
+    val named: Map<String, PqFile>
+)
+''')
+        def schema = context.getBeansOfType(ParquetSchemaDefinition).first().schema().toString()
+        def expected = FileSchema.builder("place")
+            .primitive("shape", LogicalType.geometry('EPSG:3857'), REQUIRED)
+            .primitive("area", LogicalType.geography(null, null), OPTIONAL)
+            .primitive("document", LogicalType.bson(), REQUIRED)
+            .primitive("details", LogicalType.json(), REQUIRED)
+            .primitive("tree", LogicalType.json(), OPTIONAL)
+            .primitive("weight", LogicalType.float16(), REQUIRED)
+            .finiteVector("embedding", REQUIRED, 3, e -> e.primitive(LogicalType.float16()))
+            .file("photo", REQUIRED, g -> g.fieldId(4))
+            .list("scores", OPTIONAL, e -> e.primitive(PhysicalType.FLOAT, REQUIRED))
+            .list("more", REQUIRED, e -> e.file(REQUIRED))
+            .map("named", REQUIRED, k -> k.primitive(LogicalType.string()), v -> v.file(REQUIRED))
+            .build()
+            .toString()
+
+        then:
+        schema == expected
+
+        cleanup:
+        context?.close()
+    }
 }
