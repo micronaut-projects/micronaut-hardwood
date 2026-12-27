@@ -306,6 +306,19 @@ record Place(String city, String country) {
 ''') == [FROM: 'from', ORIGIN: 'from.city', FROM_COUNTRY: 'from.country']
     }
 
+    void "a path that a column shares with a part of a list or map has no constant"() {
+        expect:
+        constantsOf('Shop', '''
+@ParquetSchema
+record Shop(Order order) {
+}
+
+record Order(List<String> items, @JsonProperty("items.list.element") String item, @JsonProperty("items.list") String list,
+             Map<String, Integer> stock, @JsonProperty("stock.key_value.key") String key, @JsonProperty("stock.key") String other) {
+}
+''') == [ORDER: 'order', ORDER_ITEMS: 'order.items', ORDER_STOCK: 'order.stock', ORDER_OTHER: 'order.stock.key']
+    }
+
     void "constants have names of their own"() {
         expect:
         constantsOf('Entry', '''
