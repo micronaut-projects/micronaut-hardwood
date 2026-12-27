@@ -113,6 +113,33 @@ object Columns {
         context?.close()
     }
 
+    void "a constant does not take the name of the class"() {
+        when:
+        def context = buildContext('''
+package test
+
+import io.micronaut.hardwood.annotation.ParquetSchema
+
+@ParquetSchema
+data class URL(val url: String, val id: Long) {
+    @ParquetSchema
+    data class ID(val url: String, val id: Long)
+}
+
+object Columns {
+    @JvmStatic
+    fun names() = listOf(URLParquetSchema.URL_, URLParquetSchema.ID, `URL$IDParquetSchema`.URL_, `URL$IDParquetSchema`.ID_)
+}
+''')
+
+        then:
+        context.classLoader.loadClass('test.Columns').names() == ['url', 'id', 'url', 'id']
+        context.getBeansOfType(ParquetSchemaDefinition)*.type()*.type*.simpleName as Set == ['URL', 'ID'] as Set
+
+        cleanup:
+        context?.close()
+    }
+
     void "encodings and Bloom filters of a data class"() {
         when:
         def context = buildContext('''

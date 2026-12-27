@@ -48,6 +48,7 @@ import org.jspecify.annotations.Nullable;
 import javax.lang.model.element.Modifier;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -147,7 +148,7 @@ final class ParquetSchemaSourceGen {
                 .returns(FileSchema.class)
                 .build((self, parameters) -> type.getStaticField(schemaField).returning()))
             .addMethod(createSchema);
-        List<String> constants = constants(columns);
+        List<String> constants = constants(element, columns);
         for (int i = 0; i < constants.size(); i++) {
             definition.addField(FieldDef.builder(constants.get(i))
                 .ofType(TypeDef.STRING)
@@ -170,16 +171,20 @@ final class ParquetSchemaSourceGen {
 
     /**
      * Name the constants for the columns after the properties, because a column name can be any text. A
-     * name that is taken gets an underscore at the end.
+     * name that is taken gets an underscore at the end. That includes the name of the type, which the
+     * generated class refers to: Kotlin would take {@code URL} for the constant.
      *
+     * @param element The type
      * @param columns The columns of the type
      * @return The names of the constants, in the order of the columns
      */
-    private static List<String> constants(List<Column> columns) {
+    private static List<String> constants(ClassElement element, List<Column> columns) {
+        Set<String> taken = new HashSet<>(List.of(element.getSimpleName().split("\\$")));
+        taken.add(SCHEMA_FIELD);
         Set<String> constants = new LinkedHashSet<>();
         for (Column column : columns) {
             String constant = constantName(column.property());
-            while (constant.equals(SCHEMA_FIELD) || constants.contains(constant)) {
+            while (taken.contains(constant) || constants.contains(constant)) {
                 constant += "_";
             }
             constants.add(constant);
