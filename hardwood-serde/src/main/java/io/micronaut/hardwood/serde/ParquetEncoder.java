@@ -68,10 +68,12 @@ final class ParquetEncoder implements KeysAwareEncoder {
 
     private final Struct root;
 
-    // The structures that are open, from the record inwards, and the column each struct is at
+    // The structures that are open, from the record inwards, the column each struct is at and whether that has no value yet
     private final ColumnNode[] scopes;
     private final int[] columns;
+    private final boolean[] missing;
     private int depth = NOT_IN_RECORD;
+    private boolean recordOpened;
 
     private Op[] ops = new Op[INITIAL_TAPE_SIZE];
     private int[] opColumns = new int[INITIAL_TAPE_SIZE];
@@ -98,6 +100,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
         int treeDepth = root.depth();
         scopes = new ColumnNode[treeDepth];
         columns = new int[treeDepth];
+        missing = new boolean[treeDepth];
     }
 
     /**
@@ -109,7 +112,23 @@ final class ParquetEncoder implements KeysAwareEncoder {
         this.row = row;
         rejection = null;
         depth = NOT_IN_RECORD;
+        recordOpened = false;
         clearTape();
+    }
+
+    /**
+     * End a record. Hardwood would write null for whatever a serializer has left out or not finished.
+     *
+     * @throws SerdeException if the record is not one whole object
+     */
+    void finishRecord() throws SerdeException {
+        if (depth != NOT_IN_RECORD) {
+            String column = path(depth - 1);
+            throw new SerdeException("A serializer did not finish the " + (column.isEmpty() ? "record" : "column [" + column + "]"));
+        }
+        if (!recordOpened) {
+            throw new SerdeException("A serializer did not write the record");
+        }
     }
 
     /**
@@ -125,9 +144,14 @@ final class ParquetEncoder implements KeysAwareEncoder {
     @Override
     public Encoder encodeObject(Argument<?> type) throws IOException {
         if (depth == NOT_IN_RECORD) {
+            if (recordOpened) {
+                throw new SerdeException("A serializer wrote a second object for a record");
+            }
+            recordOpened = true;
             depth = 0;
             scopes[0] = root;
             columns[0] = NO_COLUMN;
+            missing[0] = false;
             return this;
         }
         ColumnNode column = column();
@@ -156,6 +180,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
         append(op, 0, null);
         scopes[++depth] = structure;
         columns[depth] = NO_COLUMN;
+        missing[depth] = false;
         return this;
     }
 
@@ -165,8 +190,9 @@ final class ParquetEncoder implements KeysAwareEncoder {
             throw new SerdeException("No structure is open to finish");
         }
         if (scopes[depth] instanceof MapOf && mapValue == size) {
-            throw new SerdeException("The map in the column [" + currentPath() + "] has a key without a value");
+            throw incompleteEntry("a key without a value");
         }
+        requireValue();
         if (depth-- == 0) {
             return;
         }
@@ -190,7 +216,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
             if (column < 0) {
                 throw unknownColumn(Struct.names(keys)[index]);
             }
-            columns[depth] = column;
+            startColumn(column);
         } else {
             encodeKey(Struct.names(keys)[index]);
         }
@@ -207,10 +233,25 @@ final class ParquetEncoder implements KeysAwareEncoder {
                 if (column < 0) {
                     throw unknownColumn(key);
                 }
-                columns[depth] = column;
+                startColumn(column);
             }
             case MapOf map -> encodeMapKey(map, key);
             default -> throw new SerdeException("Column [" + currentPath() + "] is a list and has no key [" + key + "]");
+        }
+    }
+
+    private void startColumn(int column) throws SerdeException {
+        requireValue();
+        columns[depth] = column;
+        missing[depth] = true;
+    }
+
+    /**
+     * Hardwood would write null for a column that has got a key and no value.
+     */
+    private void requireValue() throws SerdeException {
+        if (missing[depth]) {
+            throw new SerdeException("A serializer did not write a value for the column [" + currentPath() + "]");
         }
     }
 
@@ -219,7 +260,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
      */
     private void encodeMapKey(MapOf map, String key) throws IOException {
         if (mapValue == size) {
-            throw new SerdeException("The map in the column [" + currentPath() + "] has a key without a value");
+            throw incompleteEntry("a key without a value");
         }
         Kind kind = map.key() instanceof Leaf leaf ? leaf.kind() : Kind.UNSUPPORTED;
         try {
@@ -419,14 +460,11 @@ final class ParquetEncoder implements KeysAwareEncoder {
         if (depth == NOT_IN_RECORD) {
             throw new SerdeException("Cannot write null as a record of a Parquet file");
         }
-        // Serializers also write the key of a map entry as null
-        requireMapKey();
+        // Any column can be null, but there has to be one. Serializers also write the key of a map entry as null
+        column();
         if (depth == 0) {
             StructBuilder target = record();
             int col = columns[0];
-            if (col < 0) {
-                throw new SerdeException("No column key was written before the value");
-            }
             try {
                 target.setNull(col);
             } catch (RuntimeException e) {
@@ -575,12 +613,16 @@ final class ParquetEncoder implements KeysAwareEncoder {
 
     private void requireMapKey() throws SerdeException {
         if (scopes[depth] instanceof MapOf && mapValue != size) {
-            throw new SerdeException("The map in the column [" + currentPath() + "] has an entry without a key, which Parquet requires");
+            throw incompleteEntry("an entry without a key, which Parquet requires");
         }
     }
 
+    private SerdeException incompleteEntry(String problem) {
+        return new SerdeException("The map in the column [" + currentPath() + "] has " + problem);
+    }
+
     /**
-     * The column that the next value is for.
+     * The column that the next value is for. It has got its value from here on.
      */
     private ColumnNode column() throws SerdeException {
         requireMapKey();
@@ -590,6 +632,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
                 if (col < 0) {
                     throw new SerdeException("No column key was written before the value");
                 }
+                missing[depth] = false;
                 yield struct.columns[col];
             }
             case ListOf list -> list.element();
