@@ -1,3 +1,13 @@
 plugins {
     id "io.micronaut.build.internal.parent"
 }
+
+if (System.getenv("SONAR_TOKEN") != null) {
+    sonarqube {
+        properties {
+            // GraalVM Feature code only runs while a native image is built, so the tests in the JVM cannot
+            // cover it. It is still analysed for issues, and test-suite-graal tests it in a native image.
+            property "sonar.coverage.exclusions", "**/HardwoodFeature.java"
+        }
+    }
+}

@@ -177,9 +177,7 @@ public final class HardwoodFeature implements Feature {
             return;
         }
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        String ext = os.contains("mac") || os.contains("darwin") ? ".dylib"
-            : os.contains("win") ? ".dll"
-            : ".so";
+        String ext = libraryExtension(os);
         Module module = anchor.getModule();
         try (ZipFile zip = new ZipFile(path.toFile())) {
             Enumeration<? extends ZipEntry> entries = zip.entries();
@@ -195,9 +193,20 @@ public final class HardwoodFeature implements Feature {
         }
     }
 
+    private static String libraryExtension(String os) {
+        if (isMac(os)) {
+            return ".dylib";
+        }
+        return os.contains("win") ? ".dll" : ".so";
+    }
+
+    private static boolean isMac(String lowerName) {
+        return lowerName.contains("mac") || lowerName.contains("darwin");
+    }
+
     private static boolean matchesOs(String lowerEntryName, String os) {
-        if (os.contains("mac") || os.contains("darwin")) {
-            return lowerEntryName.contains("darwin") || lowerEntryName.contains("mac") || lowerEntryName.contains("osx");
+        if (isMac(os)) {
+            return isMac(lowerEntryName) || lowerEntryName.contains("osx");
         }
         if (os.contains("win")) {
             return lowerEntryName.contains("win");
