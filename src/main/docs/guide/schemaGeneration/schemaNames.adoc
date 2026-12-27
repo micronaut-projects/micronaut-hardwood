@@ -1,0 +1,11 @@
+Columns follow https://micronaut-projects.github.io/micronaut-serialization/latest/guide/[Micronaut Serialization]. The columns of a type are the properties that Micronaut Serialization writes, in declaration order and under the names it writes them:
+
+* `@JsonProperty("full_name")` names the column `full_name`.
+* `@Serdeable(naming = SnakeCaseStrategy.class)` names the column of `employeeId` `employee_id`.
+* Properties that are ignored or write-only have no column.
+
+For example, this type has the columns `id` and `full_name`:
+
+snippet::io.micronaut.hardwood.docs.Employee[]
+
+The naming strategy has to be one of the strategies Micronaut Serialization provides, because the names are resolved at compile time. The global `micronaut.serde.property-naming-strategy` setting does not change the generated schema.

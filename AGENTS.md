@@ -1,21 +1,21 @@
 # Repository Guidance
 
-This repository is the Micronaut template for generated module repositories. Keep root guidance short and update it when the template workflow changes.
+Micronaut Hardwood reads and writes [Apache Parquet](https://parquet.apache.org) files with [Hardwood](https://hardwood.dev). Keep this file short and update it when the repository layout changes.
 
 ## Repository Shape
 
-- `project-template/` is the generated module placeholder. Changes here should make sense after `template-cleanup.yml` renames it to `micronaut-<slug>/`.
-- `project-template-bom/` is the generated BOM placeholder. Keep dependency-management changes separate from module implementation changes when possible.
-- `buildSrc/src/main/groovy/io.micronaut.build.internal.project-template-*.gradle` contains template convention plugins that are also renamed by the cleanup workflow.
-- `.agents/skills/` is shared agent guidance. Skill changes are validated by `.github/workflows/skills-validation.yml`.
+- `hardwood/` is the `micronaut-hardwood` module: the annotations and the `ParquetSchemaDefinition` contract that generated schemas implement.
+- `hardwood-processor/` is `micronaut-hardwood-processor`: `ParquetSchemaVisitor` finds `@ParquetSchema` types, `ColumnResolver` turns their properties into a `ColumnType` tree, and `ParquetSchemaSourceGen` writes that tree as a `FileSchema.builder(...)` chain with Micronaut SourceGen.
+- `hardwood-bom/` is the BOM. It manages the `dev.hardwood` artifacts but not the compression libraries Hardwood uses, because other modules use those too.
+- `test-suite/` compiles the guide's examples in a normal build. The guide includes its sources as snippets.
+- `buildSrc/src/main/groovy/io.micronaut.build.internal.hardwood-*.gradle` holds the convention plugins.
+- `.agents/skills/` is shared agent guidance synced from micronaut-project-template.
 
-## Template And Sync Rules
+## Design Rules
 
-- Treat `.github/files-sync.json` as the source of truth for files copied from this template to other Micronaut repositories, and for the repositories they go to.
-- Before editing synced files, check whether the file is copied by `files-sync.json` (its `files`, `mirror`, or the workflows it does not exclude), or rewritten by `.github/workflows/template-cleanup.yml`.
-- `CONTRIBUTING.md` is rewritten by `template-cleanup.yml` when a repository is created from the template, but it is not copied by the recurring files sync. Existing downstream copies need repo-specific PRs.
-- Do not add project-specific assumptions to files that will be synced broadly unless the cleanup workflow rewrites them correctly for generated repositories.
-- When changing placeholder names, update every cleanup substitution and related file move in `.github/workflows/template-cleanup.yml`.
+- Columns are the properties Micronaut Serialization writes, under the names it writes them. The encoder looks columns up by those names, so resolve names and ignored properties from `SerdeConfig` and never from the property alone.
+- A type without a Parquet representation is a compile error that names the property, never a runtime failure.
+- Generated code must work with the Java, Kotlin and bytecode generators of the SourceGen version in the catalog. Build schemas in a static method, not in a static initializer, and write lambdas with an expression body for Kotlin only; see the comments in `ParquetSchemaSourceGen` and `ParquetSchemaVisitor`.
 
 ## Contributing Guidelines
 
@@ -29,7 +29,6 @@ This repository is the Micronaut template for generated module repositories. Kee
 
 - User guide sources live in `src/main/docs/guide`, with navigation in `src/main/docs/guide/toc.yml`.
 - Build guide output with `./gradlew publishGuide` or `./gradlew pG`; build guide plus Javadocs with `./gradlew docs`.
-- There are currently no `doc-examples/` snippets or shared docs images in this template. Prefer runnable snippets if examples are introduced.
 - Release-note behavior is maintained through `.github/release.yml`, `.github/workflows/release.yml`, and the release process documented in `MAINTAINING.md`.
 
 ## Verification
@@ -37,4 +36,3 @@ This repository is the Micronaut template for generated module repositories. Kee
 - Use `./gradlew check` for general validation.
 - Use `./gradlew publishGuide` after guide or `toc.yml` changes.
 - Use `./gradlew docs` when API docs or release documentation output matters.
-- For `.agents/skills/**` changes, run the same validation as `skills-validation.yml` for the touched skill directories.
