@@ -1,3 +1,4 @@
+import struct
 from contextlib import closing
 from typing import Annotated
 
@@ -30,12 +31,15 @@ class PlaceTest:
     def test_writes_and_reads_them(self, directory: Annotated[Path, TempDir]) -> None:
         path = directory.resolve("places.parquet")
         photo = PqFile.external("s3://photos/library.png")
+        # A point in the binary format for shapes (WKB): the byte order, the type and the coordinates
+        location = struct.pack("<BIdd", 1, 1, 4.9, 52.4)
         with closing(self.parquet.writer(path, Place)) as places:
-            places.write(Place("Library", bytes([1, 1, 0, 0, 0]), {"floors": 3, "open": True}, [0.5, -1.0, 2.0], photo))
+            places.write(Place("Library", location, {"floors": 3, "open": True}, [0.5, -1.0, 2.0], photo))
 
         with closing(self.parquet.reader(path, Place)) as places:
             place = list(places)[0]
-            assert bytes(place.location) == bytes([1, 1, 0, 0, 0])
+            # The bytes of Java are signed
+            assert bytes(b & 0xFF for b in place.location) == location
             assert dict(place.details) == {"floors": 3, "open": True}
             assert list(place.embedding) == [0.5, -1.0, 2.0]
             assert place.photo.equals(photo)

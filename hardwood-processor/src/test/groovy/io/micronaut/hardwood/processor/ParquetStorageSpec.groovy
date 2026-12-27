@@ -140,6 +140,8 @@ record Holder(@JsonProperty("items.$group") @ParquetField(bloomFilter = true) lo
         'List<String>'                        | 'list'
         '@ParquetField(dimensions = 3) float[]' | 'list'
         'Map<String, Long>'                   | 'key_value'
+        'dev.hardwood.row.PqFile'             | 'uri'
+        'dev.hardwood.row.PqFile'             | 'inline'
     }
 
     void "a column with the path of a nested one can be stored in the default way"() {

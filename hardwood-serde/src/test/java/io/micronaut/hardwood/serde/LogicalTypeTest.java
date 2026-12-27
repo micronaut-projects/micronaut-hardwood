@@ -158,8 +158,10 @@ class LogicalTypeTest {
         "{\"precise\":1e400}       | Cannot read the number 1E+400 as a double",
         "{\"huge\":1e2000000000}   | Cannot read the number 1E+2000000000 as a BigInteger",
         "{\"huge\":1.5}            | Cannot read the number 1.5 as a BigInteger",
+        "{\"real\":1e-50}          | Cannot read the number 1E-50 as a float",
+        "{\"precise\":1e-400}      | Cannot read the number 1E-400 as a double",
     })
-    void aLargeNumberInADocumentIsNotReadAsAnother(String document, String message) throws IOException {
+    void aNumberInADocumentIsNotReadAsAnother(String document, String message) throws IOException {
         ByteBuffer file = ParquetFixture.encode(context, Json.class, List.of(new Json(document)));
         SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, Large.class, file));
         assertTrue(e.getMessage().contains(message), e.getMessage());
@@ -170,6 +172,40 @@ class LogicalTypeTest {
         ByteBuffer file = ParquetFixture.encode(context, Json.class, List.of(new Json("{\"real\":1e38,\"precise\":1e300,\"huge\":1e30}"), new Json("{}")));
         assertEquals(List.of(new Large(new Large.Value(1e38f, 1e300, BigInteger.TEN.pow(30))), new Large(new Large.Value(null, null, null))),
             ParquetFixture.decode(context, Large.class, file));
+    }
+
+    @Test
+    void aSmallNumberInADocumentIsRounded() throws IOException {
+        ByteBuffer file = ParquetFixture.encode(context, Json.class, List.of(new Json("{\"real\":1e-45,\"precise\":-0.0}"), new Json("{\"real\":0.0,\"precise\":0}")));
+        assertEquals(List.of(new Large(new Large.Value(Float.MIN_VALUE, -0.0, null)), new Large(new Large.Value(0f, 0.0, null))),
+            ParquetFixture.decode(context, Large.class, file));
+    }
+
+    @Test
+    void binaryDataInADocument() throws IOException {
+        List<Json> documents = List.of(new Json("{\"data\":[1,-128,127],\"optional\":\"AQI=\"}"), new Json("{\"data\":\"\",\"optional\":null}"));
+        List<Binary> records = ParquetFixture.decode(context, Binary.class, ParquetFixture.encode(context, Json.class, documents));
+        assertArrayEquals(new byte[] {1, -128, 127}, records.getFirst().value().data());
+        assertArrayEquals(new byte[] {1, 2}, records.getFirst().value().optional());
+        assertEquals(0, records.getLast().value().data().length);
+        assertNull(records.getLast().value().optional());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "{\"data\":[300]}                 | Cannot read the number 300 as a byte",
+        "{\"data\":[],\"optional\":[-129]} | Cannot read the number -129 as a byte",
+        "{\"data\":[1.5]}                 | Cannot read the number 1.5 as a byte",
+        "{\"data\":[\"a\"]}               | Not a number",
+        "{\"data\":[null]}                | Not a number",
+        "{\"data\":\"?\"}                 | Not Base64",
+        "{\"data\":1}                     | Not binary data",
+    })
+    void binaryDataThatIsNotValidIsRefused(String document, String message) throws IOException {
+        ByteBuffer file = ParquetFixture.encode(context, Json.class, List.of(new Json(document)));
+        SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, Binary.class, file));
+        assertTrue(e.getMessage().contains(message), e.getMessage());
+        assertTrue(e.getMessage().contains("[value]"), e.getMessage());
     }
 
     @Test
@@ -193,6 +229,13 @@ class LogicalTypeTest {
         try (ApplicationContext limited = ApplicationContext.run(Map.of("micronaut.serde.maximum-nesting-depth", 3))) {
             assertEquals(1, ParquetFixture.decode(limited, Tree.class, allowed).getFirst().value().get(0).get(0).get(0).getIntValue());
             SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(limited, Tree.class, tooDeep));
+            assertTrue(e.getMessage().contains("Maximum nesting depth of 3 exceeded"), e.getMessage());
+
+            // What is written can be read
+            List<Trees> trees = List.of(new Trees(ParquetFixture.decode(context, Tree.class, allowed).getFirst().value(), null, List.of(), Map.of()));
+            assertEquals(trees, ParquetFixture.decode(limited, Trees.class, ParquetFixture.encode(limited, Trees.class, trees)));
+            List<Trees> deepTrees = List.of(new Trees(ParquetFixture.decode(context, Tree.class, tooDeep).getFirst().value(), null, List.of(), Map.of()));
+            e = assertThrows(SerdeException.class, () -> ParquetFixture.encode(limited, Trees.class, deepTrees));
             assertTrue(e.getMessage().contains("Maximum nesting depth of 3 exceeded"), e.getMessage());
         }
     }
@@ -328,7 +371,7 @@ class LogicalTypeTest {
                     SELECT * FROM (VALUES
                         (1, {'id': 5000000000, 'small': 7::TINYINT, 'name': 'x', 'ok': true, 'real': 0.5::FLOAT, 'precise': 0.1::DOUBLE, 'amount': 1.50::DECIMAL(9, 2),
                              'day': DATE '2024-02-29', 'at': TIMESTAMPTZ '2024-01-02 03:04:05+00', 'ref': '00000000-0000-0001-0000-000000000002'::UUID,
-                             'data': 'ab'::BLOB, 'tags': ['a', 'b'], 'inner': {'none': NULL}}::VARIANT),
+                             'data': 'ab'::BLOB, 'most': 'Infinity'::DOUBLE, 'tags': ['a', 'b'], 'inner': {'none': NULL}}::VARIANT),
                         (2, [1, 2]::VARIANT),
                         (3, 'text'::VARIANT),
                         (4, NULL::VARIANT)
@@ -351,7 +394,7 @@ class LogicalTypeTest {
         try (var reader = context.getBean(ParquetMapper.class).reader(path, Variant.class, ParquetReadOptions.builder().limit(1).build())) {
             Variant.Fields fields = reader.stream().toList().getFirst().value();
             assertEquals(new Variant.Fields(5000000000L, (byte) 7, "x", true, 0.5f, 0.1, new BigDecimal("1.50"), LocalDate.of(2024, 2, 29),
-                Instant.parse("2024-01-02T03:04:05Z"), new UUID(1, 2), fields.data(), List.of("a", "b")), fields);
+                Instant.parse("2024-01-02T03:04:05Z"), new UUID(1, 2), fields.data(), Double.POSITIVE_INFINITY, List.of("a", "b")), fields);
             assertArrayEquals(new byte[] {'a', 'b'}, fields.data());
         }
         try (var reader = context.getBean(ParquetMapper.class).reader(path, Argument.mapOf(String.class, Object.class))) {
@@ -510,7 +553,15 @@ class LogicalTypeTest {
 
         @Serdeable
         record Fields(long id, byte small, String name, boolean ok, float real, double precise, BigDecimal amount, LocalDate day, Instant at, UUID ref,
-                      byte[] data, List<String> tags) {
+                      byte[] data, double most, List<String> tags) {
+        }
+    }
+
+    @Serdeable
+    record Binary(Value value) {
+
+        @Serdeable
+        record Value(byte[] data, @io.micronaut.core.annotation.Nullable byte[] optional) {
         }
     }
 }
