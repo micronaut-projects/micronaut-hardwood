@@ -69,6 +69,7 @@ import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -481,16 +482,64 @@ class RecordDecoderTest {
         assertEquals(List.of(new LongKeys(Map.of(1L, 2))), ParquetFixture.decode(context, LongKeys.class, file));
     }
 
+    @ParameterizedTest
+    @ValueSource(classes = {Integer.class, Double.class, BigInteger.class, BigDecimal.class})
+    void textIsNotReadAsTheNumericKeysOfAMap(Class<?> keyType) throws IOException {
+        ByteBuffer map = keys(LogicalType.string(), null, entries -> {
+            entries.addStringKey("1").setIntValue(1);
+            entries.addStringKey("01").setIntValue(2);
+        });
+        FileSchema schema = FileSchema.builder("x")
+            .struct("map", REQUIRED, group -> group.primitive("1", PhysicalType.INT32, REQUIRED).primitive("01", PhysicalType.INT32, REQUIRED))
+            .build();
+        ByteBuffer group = file(schema, row -> row.setStruct("map", columns -> columns.setInt("1", 1).setInt("01", 2)));
+
+        assertKeysRefused("Cannot read keys of the type " + keyType.getSimpleName() + " from the map in the column [map], which has keys of the type TEXT", keyType, map);
+        assertKeysRefused("Cannot read keys of the type " + keyType.getSimpleName() + " from the names in the column [map]", keyType, group);
+        assertEquals(List.of(new TextKeys(Map.of("1", 1, "01", 2))), ParquetFixture.decode(context, TextKeys.class, map));
+        assertEquals(List.of(new TextKeys(Map.of("1", 1, "01", 2))), ParquetFixture.decode(context, TextKeys.class, group));
+    }
+
     @Test
-    void textIsNotReadAsTheNumericKeysOfAMap() throws IOException {
-        ByteBuffer file = keys(LogicalType.string(), null, map -> {
-            map.addStringKey("1").setIntValue(1);
-            map.addStringKey("01").setIntValue(2);
+    void differentKeysThatBecomeTheSameAreRefused() throws IOException {
+        ByteBuffer map = keys(LogicalType.string(), null, entries -> {
+            entries.addStringKey("00000000-0000-0001-0000-00000000000a").setIntValue(1);
+            entries.addStringKey("00000000-0000-0001-0000-00000000000A").setIntValue(2);
+        });
+        FileSchema schema = FileSchema.builder("x").primitive("yes", PhysicalType.INT32, REQUIRED).primitive("on", PhysicalType.INT32, REQUIRED).build();
+        ByteBuffer columns = file(schema, row -> row.setInt("yes", 1).setInt("on", 2));
+        ByteBuffer numbers = keys(null, PhysicalType.INT32, entries -> {
+            entries.addIntKey(2).setIntValue(1);
+            entries.addIntKey(3).setIntValue(2);
         });
 
-        SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, DoubleKeys.class, file));
-        assertEquals("Cannot read keys of the type Double from the map in the column [map], which has keys of the type TEXT", e.getMessage());
-        assertEquals(List.of(new TextKeys(Map.of("1", 1, "01", 2))), ParquetFixture.decode(context, TextKeys.class, file));
+        assertKeysRefused("The keys [00000000-0000-0001-0000-00000000000a] and [00000000-0000-0001-0000-00000000000A] in the column [map] are the same UUID", UUID.class, map);
+        assertKeysRefused("The keys [2] and [3] in the column [map] are the same Boolean", Boolean.class, numbers);
+        SerdeException e = assertThrows(SerdeException.class, () ->
+            ParquetFixture.decode(context, Argument.mapOf(Boolean.class, Integer.class), InputFile.of(columns)));
+        assertEquals("The keys [yes] and [on] in the file are the same Boolean", e.getMessage());
+    }
+
+    @Test
+    void textIsReadAsKeysThatAreNotNumbers() throws IOException {
+        ByteBuffer map = keys(LogicalType.string(), null, entries -> {
+            entries.addStringKey("NANOS").setIntValue(1);
+            entries.addStringKey("DAYS").setIntValue(2);
+        });
+
+        assertEquals(List.of(Map.of("map", Map.of(ChronoUnit.NANOS, 1, ChronoUnit.DAYS, 2))),
+            ParquetFixture.decode(context, mapWithKeys(ChronoUnit.class), InputFile.of(map)));
+        SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, mapWithKeys(UUID.class), InputFile.of(map)));
+        assertTrue(e.getMessage().startsWith("Error converting Map key [NANOS] to target type [UUID"), e.getMessage());
+    }
+
+    private void assertKeysRefused(String message, Class<?> keyType, ByteBuffer file) {
+        SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, mapWithKeys(keyType), InputFile.of(file)));
+        assertEquals(message, e.getMessage());
+    }
+
+    private static <K> Argument<Map<String, Map<K, Integer>>> mapWithKeys(Class<K> keyType) {
+        return Argument.mapOf(Argument.STRING, Argument.mapOf(keyType, Integer.class));
     }
 
     @Test
