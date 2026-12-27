@@ -2,8 +2,10 @@ package io.micronaut.hardwood.docs
 
 import dev.hardwood.InputFile
 import dev.hardwood.OutputFile
+import dev.hardwood.reader.FilterPredicate
 import dev.hardwood.writer.RowWriteResult
 import io.micronaut.hardwood.serde.ParquetMapper
+import io.micronaut.hardwood.serde.ParquetReadOptions
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import jakarta.inject.Inject
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -58,6 +60,30 @@ class PersonMapperTest {
         }
         // end::stream[]
         assertEquals(listOf("Ada", "Grace"), names)
+    }
+
+    @Test
+    fun readsSeveralFiles(@TempDir directory: Path) {
+        val january = directory.resolve("january.parquet")
+        val february = directory.resolve("february.parquet")
+        parquet.writer(january, Person::class.java).use { people ->
+            people.write(Person(1, "Ada", LocalDate.of(2026, 1, 5), null))
+            people.write(Person(2, "Grace", LocalDate.of(2026, 1, 20), null))
+        }
+        parquet.writer(february, Person::class.java).use { people ->
+            people.write(Person(3, "Alan", LocalDate.of(2026, 2, 2), null))
+        }
+
+        // tag::files[]
+        val files = InputFile.ofPaths(january, february)
+        val options = ParquetReadOptions.builder()
+            .filter(FilterPredicate.gtEq(PersonParquetSchema.HIRED, LocalDate.of(2026, 1, 15)))
+            .build()
+        val names = parquet.reader(files, PersonName::class.java, options).use { people ->
+            people.map { it.name }
+        }
+        // end::files[]
+        assertEquals(listOf("Grace", "Alan"), names)
     }
 
     @Test

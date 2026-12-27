@@ -21,6 +21,7 @@ import io.micronaut.core.type.Argument;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * Reads and writes the records of Parquet files with Micronaut Serialization.
@@ -207,6 +208,86 @@ public interface ParquetMapper {
      *                     column for a property that the type requires
      */
     <T> ParquetRecordReader<T> reader(InputFile file, Argument<T> type, ParquetReadOptions options) throws IOException;
+
+    /**
+     * Open several files to read their records as if they were in one. Hardwood loads the next
+     * file while the records of one are read.
+     *
+     * <p>The schema of the first file is used for all of them. A column that is read has to be in every file,
+     * with the same type; otherwise the iteration that gets to such a file throws a
+     * {@link dev.hardwood.reader.SchemaIncompatibleException}. Other columns can differ.</p>
+     *
+     * @param files The files to read in this order, at least one, which the reader closes
+     * @param type  The type of the records
+     * @param <T>   The type
+     * @return The reader, which has to be closed
+     * @throws IOException              if the first file cannot be read, the type cannot be deserialized, or the
+     *                                  first file has no column for a property that the type requires
+     * @throws IllegalArgumentException if there are no files
+     */
+    default <T> ParquetRecordReader<T> reader(List<? extends InputFile> files, Class<T> type) throws IOException {
+        return reader(files, Argument.of(type), ParquetReadOptions.defaults());
+    }
+
+    /**
+     * Open several files to read their records as if they were in one. Hardwood loads the next
+     * file while the records of one are read.
+     *
+     * <p>The schema of the first file is used for all of them. A column that is read has to be in every file,
+     * with the same type; otherwise the iteration that gets to such a file throws a
+     * {@link dev.hardwood.reader.SchemaIncompatibleException}. Other columns can differ.</p>
+     *
+     * @param files   The files to read in this order, at least one, which the reader closes
+     * @param type    The type of the records
+     * @param options Read options, which apply to all files together
+     * @param <T>     The type
+     * @return The reader, which has to be closed
+     * @throws IOException              if the first file cannot be read, the type cannot be deserialized, or the
+     *                                  first file has no column for a property that the type requires
+     * @throws IllegalArgumentException if there are no files
+     */
+    default <T> ParquetRecordReader<T> reader(List<? extends InputFile> files, Class<T> type, ParquetReadOptions options) throws IOException {
+        return reader(files, Argument.of(type), options);
+    }
+
+    /**
+     * Open several files to read their records as if they were in one. Hardwood loads the next
+     * file while the records of one are read.
+     *
+     * <p>The schema of the first file is used for all of them. A column that is read has to be in every file,
+     * with the same type; otherwise the iteration that gets to such a file throws a
+     * {@link dev.hardwood.reader.SchemaIncompatibleException}. Other columns can differ.</p>
+     *
+     * @param files The files to read in this order, at least one, which the reader closes
+     * @param type  The type of the records
+     * @param <T>   The type
+     * @return The reader, which has to be closed
+     * @throws IOException              if the first file cannot be read, the type cannot be deserialized, or the
+     *                                  first file has no column for a property that the type requires
+     * @throws IllegalArgumentException if there are no files
+     */
+    default <T> ParquetRecordReader<T> reader(List<? extends InputFile> files, Argument<T> type) throws IOException {
+        return reader(files, type, ParquetReadOptions.defaults());
+    }
+
+    /**
+     * Open several files to read their records as if they were in one. Hardwood loads the next
+     * file while the records of one are read.
+     *
+     * <p>The schema of the first file is used for all of them. A column that is read has to be in every file,
+     * with the same type; otherwise the iteration that gets to such a file throws a
+     * {@link dev.hardwood.reader.SchemaIncompatibleException}. Other columns can differ.</p>
+     *
+     * @param files   The files to read in this order, at least one, which the reader closes
+     * @param type    The type of the records
+     * @param options Read options, which apply to all files together
+     * @param <T>     The type
+     * @return The reader, which has to be closed
+     * @throws IOException              if the first file cannot be read, the type cannot be deserialized, or the
+     *                                  first file has no column for a property that the type requires
+     * @throws IllegalArgumentException if there are no files
+     */
+    <T> ParquetRecordReader<T> reader(List<? extends InputFile> files, Argument<T> type, ParquetReadOptions options) throws IOException;
 
     /**
      * Open a file at the given path to read its records.

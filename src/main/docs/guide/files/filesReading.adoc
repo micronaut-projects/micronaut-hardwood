@@ -17,4 +17,24 @@ In Scala, an `Option` also needs a default value to read files without its colum
 
 A type with a custom deserializer, subtypes, unwrapped properties or `@JsonAnySetter` can ask for any column, so all of them are read.
 
-Pass api:hardwood.serde.ParquetReadOptions[] to `reader` to push down a Hardwood `FilterPredicate` (taking advantage of statistics, page indexes, and Bloom filters) or `RowGroupPredicate`, skip/limit rows, or select a `@JsonView`.
+=== Selecting records
+
+api:hardwood.serde.ParquetReadOptions[] selects the records to read:
+
+* `filter` takes a `FilterPredicate` of Hardwood, which uses the statistics and Bloom filters of the file to skip the parts of it without a match. The generated constants name its columns. The type that is read does not need a property for them.
+* `rowGroupFilter` takes a `RowGroupPredicate`, to read a part of the file.
+* `skip` and `limit` count the records that match the filter.
+* `tail` reads the last records of a file. It works for a single file and not together with the options above.
+* `view` selects a `@JsonView`.
+
+=== Reading several files
+
+Pass a list of files to read them as if they were one. Unlike in a loop over the files, Hardwood then loads the next file while the records of one are read:
+
+snippet::io.micronaut.hardwood.docs.PersonMapperTest[tags="files", indent=0]
+
+The schema of the first file applies to all of them. The columns that are read have to be in every file with the same type, in any order. A file that does not have them ends the iteration with a `SchemaIncompatibleException`.
+
+=== Reading the metadata
+
+The `metadata` method of api:hardwood.serde.ParquetRecordReader[] returns the footer of the file: the number of records, the entries that api:hardwood.serde.ParquetWriteOptions[] added, and the statistics of the columns. No record is read for this. If there are several files, `metadata(index)` returns the footer of any of them.

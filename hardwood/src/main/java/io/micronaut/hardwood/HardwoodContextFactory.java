@@ -16,12 +16,14 @@
 package io.micronaut.hardwood;
 
 import dev.hardwood.HardwoodContext;
+import dev.hardwood.MetadataSource;
 import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.Internal;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Creates the context whose threads all readers and writers of an application share. It is closed when the
@@ -32,17 +34,25 @@ import jakarta.inject.Singleton;
 final class HardwoodContextFactory {
 
     /**
-     * @param configuration The configuration
+     * @param configuration  The configuration
+     * @param metadataSource The source of the footers, if the application has one
      * @return The context
      */
     @Singleton
     @Requires(missingBeans = HardwoodContext.class)
     @Bean(preDestroy = "close")
-    HardwoodContext hardwoodContext(HardwoodConfiguration configuration) {
+    HardwoodContext hardwoodContext(HardwoodConfiguration configuration, @Nullable MetadataSource metadataSource) {
         Integer threads = configuration.getThreads();
         if (threads != null && threads < 0) {
             throw new ConfigurationException("[" + HardwoodConfiguration.PREFIX + ".threads] must be zero or greater, but was " + threads);
         }
-        return threads == null ? HardwoodContext.create() : HardwoodContext.create(threads);
+        HardwoodContext.Builder context = HardwoodContext.builder();
+        if (threads != null) {
+            context.threads(threads);
+        }
+        if (metadataSource != null) {
+            context.metadataSource(metadataSource);
+        }
+        return context.build();
     }
 }

@@ -76,14 +76,18 @@ data class Person(
     val type: String,
     val `is new`: Boolean,
     val `2nd`: String,
+    val home: Address,
     @JsonProperty("the name that \\$people use for the city where they live, which is too long for one line of source") val city: String,
     @JsonProperty("first\\nlast \\"\\\\ \\\$x") val lines: String
 )
+
+data class Address(@JsonProperty("the $ \\"town\\"") val city: String)
 
 annotation class Named(val value: String)
 
 @Named(PersonParquetSchema.ID)
 object Columns {
+    const val HOME = PersonParquetSchema.HOME_CITY
     const val CITY = PersonParquetSchema.CITY
     const val LINES = PersonParquetSchema.LINES
 
@@ -95,6 +99,7 @@ object Columns {
         PersonParquetSchema.TYPE,
         PersonParquetSchema.IS_NEW,
         PersonParquetSchema._2ND,
+        HOME,
         CITY,
         LINES
     )
@@ -103,7 +108,7 @@ object Columns {
 
         then:
         context.classLoader.loadClass('test.Columns').names() == [
-            'id', 'full_name', 'schema', 'type', 'is new', '2nd',
+            'id', 'full_name', 'schema', 'type', 'is new', '2nd', 'home.the $ "town"',
             'the name that $people use for the city where they live, which is too long for one line of source',
             'first\nlast "\\ $x'
         ]

@@ -2,8 +2,10 @@ package io.micronaut.hardwood.docs
 
 import dev.hardwood.InputFile
 import dev.hardwood.OutputFile
+import dev.hardwood.reader.FilterPredicate
 import dev.hardwood.writer.RowWriteResult
 import io.micronaut.hardwood.serde.ParquetMapper
+import io.micronaut.hardwood.serde.ParquetReadOptions
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import jakarta.inject.Inject
 import spock.lang.Specification
@@ -70,6 +72,34 @@ class PersonMapperTest extends Specification {
 
         then:
         names == ['Ada', 'Grace']
+    }
+
+    void "reads several files"() {
+        given:
+        Path january = directory.resolve('january.parquet')
+        Path february = directory.resolve('february.parquet')
+        List<String> names = []
+        try (def people = parquet.writer(january, Person)) {
+            people.write(new Person(1, 'Ada', LocalDate.of(2026, 1, 5), null))
+            people.write(new Person(2, 'Grace', LocalDate.of(2026, 1, 20), null))
+        }
+        try (def people = parquet.writer(february, Person)) {
+            people.write(new Person(3, 'Alan', LocalDate.of(2026, 2, 2), null))
+        }
+
+        when:
+        // tag::files[]
+        def files = InputFile.ofPaths(january, february)
+        def options = ParquetReadOptions.builder()
+            .filter(FilterPredicate.gtEq(PersonParquetSchema.HIRED, LocalDate.of(2026, 1, 15)))
+            .build()
+        try (def people = parquet.reader(files, PersonName, options)) {
+            names = people.collect { it.name() }
+        }
+        // end::files[]
+
+        then:
+        names == ['Grace', 'Alan']
     }
 
     void "leaves out a record that does not fit"() {

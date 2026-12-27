@@ -262,7 +262,36 @@ record Person(long id, String employeeId, @JsonProperty("full name") String name
 
 record Address(String city) {
 }
-''') == [ID: 'id', EMPLOYEE_ID: 'employee_id', NAME: 'full name', PHONES: 'phones', ADDRESS: 'address']
+''') == [ID: 'id', EMPLOYEE_ID: 'employee_id', NAME: 'full name', PHONES: 'phones', ADDRESS: 'address',
+            ADDRESS_CITY: 'address.city']
+    }
+
+    void "constants of nested columns have the path of the column"() {
+        expect:
+        constantsOf('Trip', '''
+@ParquetSchema
+record Trip(Place from, @Nullable Place to, String fromCity, List<Place> stops, Map<String, Place> hotels, Place[] others) {
+}
+
+record Place(@JsonProperty("town") String city, Country country) {
+}
+
+record Country(String code) {
+}
+''') == [
+            FROM             : 'from',
+            TO               : 'to',
+            FROM_CITY        : 'fromCity',
+            STOPS            : 'stops',
+            HOTELS           : 'hotels',
+            OTHERS           : 'others',
+            FROM_CITY_       : 'from.town',
+            FROM_COUNTRY     : 'from.country',
+            FROM_COUNTRY_CODE: 'from.country.code',
+            TO_CITY          : 'to.town',
+            TO_COUNTRY       : 'to.country',
+            TO_COUNTRY_CODE  : 'to.country.code'
+        ]
     }
 
     void "constants have names of their own"() {

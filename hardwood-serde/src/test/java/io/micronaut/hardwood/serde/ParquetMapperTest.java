@@ -30,6 +30,8 @@ import dev.hardwood.metadata.RepetitionType;
 import dev.hardwood.metadata.RowGroup;
 import dev.hardwood.reader.FilterPredicate;
 import dev.hardwood.reader.ParquetFileReader;
+import dev.hardwood.reader.RowGroupPredicate;
+import dev.hardwood.reader.SchemaIncompatibleException;
 import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ColumnEncoding;
 import dev.hardwood.writer.Compression;
@@ -437,13 +439,11 @@ class ParquetMapperTest {
             writer.writeAll(ITEMS.stream());
         }
 
-        try (ParquetFileReader raw = ParquetFileReader.open(InputFile.of(path))) {
-            assertEquals("micronaut", raw.getFileMetaData().keyValueMetadata().get("owner"));
-            assertEquals(CompressionCodec.GZIP, raw.getFileMetaData().rowGroups().getFirst().columns().getFirst().metaData().codec());
-        }
-
         try (ParquetRecordReader<Item> reader = parquet.reader(path, Item.class)) {
             assertEquals(ITEMS, reader.stream().toList());
+            assertEquals("micronaut", reader.metadata().keyValueMetadata().get("owner"));
+            assertEquals(CompressionCodec.GZIP, reader.metadata().rowGroups().getFirst().columns().getFirst().metaData().codec());
+            assertEquals(1, reader.fileCount());
         }
 
         ParquetReadOptions filtered = ParquetReadOptions.builder()
@@ -462,6 +462,94 @@ class ParquetMapperTest {
         try (ParquetRecordReader<Item> reader = parquet.reader(path, Item.class, paged)) {
             assertEquals(List.of(ITEMS.get(1)), reader.stream().toList());
         }
+    }
+
+    @Test
+    void theLastRecordsOfAFile() throws IOException {
+        ByteBuffer file = write(Item.class, ITEMS);
+        ParquetReadOptions lastTwo = ParquetReadOptions.builder().tail(2).build();
+        try (ParquetRecordReader<Item> reader = parquet.reader(InputFile.of(file), Item.class, lastTwo)) {
+            assertEquals(ITEMS.subList(1, 3), list(reader));
+        }
+        try (ParquetRecordReader<Item> reader = parquet.reader(List.of(InputFile.of(file), InputFile.of(file)), Item.class, lastTwo)) {
+            assertThrows(UnsupportedOperationException.class, reader::iterator);
+        }
+        for (ParquetReadOptions.Builder options : List.of(
+            ParquetReadOptions.builder().filter(FilterPredicate.gt("id", 1)),
+            ParquetReadOptions.builder().rowGroupFilter(RowGroupPredicate.byteRange(0, 1)),
+            ParquetReadOptions.builder().skip(1),
+            ParquetReadOptions.builder().limit(1))) {
+            options.tail(1);
+            assertEquals("tail cannot be combined with a filter, skip or limit",
+                assertThrows(IllegalArgumentException.class, options::build).getMessage());
+        }
+        ParquetReadOptions.Builder none = ParquetReadOptions.builder();
+        assertThrows(IllegalArgumentException.class, () -> none.tail(0));
+    }
+
+    @Test
+    void severalFilesAreReadAsOne() throws IOException {
+        List<InputFile> files = List.of(
+            InputFile.of(write(Item.class, ITEMS.subList(0, 2))),
+            InputFile.of(write(Item.class, List.of())),
+            InputFile.of(write(Item.class, ITEMS.subList(2, 3))));
+        try (ParquetRecordReader<Item> reader = parquet.reader(files, Item.class)) {
+            assertEquals(ITEMS, list(reader));
+            assertEquals(ITEMS, reader.stream().toList());
+            assertEquals(3, reader.fileCount());
+            assertEquals(2, reader.metadata().numRows());
+            assertEquals(1, reader.metadata(2).numRows());
+            assertThrows(IndexOutOfBoundsException.class, () -> reader.metadata(3));
+        }
+
+        ParquetReadOptions paged = ParquetReadOptions.builder().filter(FilterPredicate.notEq("id", 2)).skip(1).limit(5).build();
+        try (ParquetRecordReader<Item> reader = parquet.reader(files, Item.class, paged)) {
+            assertEquals(ITEMS.subList(2, 3), list(reader));
+        }
+        try (ParquetRecordReader<Item> reader = parquet.reader(files, Argument.of(Item.class))) {
+            assertEquals(ITEMS, list(reader));
+        }
+        assertThrows(IllegalArgumentException.class, () -> parquet.reader(List.of(), Item.class));
+    }
+
+    @Test
+    void theFilesCanHaveTheirColumnsInAnotherOrder() throws IOException {
+        FileSchema first = FileSchema.builder("first")
+            .struct("place", RepetitionType.REQUIRED, place -> place
+                .primitive("city", LogicalType.string(), RepetitionType.REQUIRED)
+                .primitive("zip", LogicalType.string(), RepetitionType.REQUIRED))
+            .primitive("id", PhysicalType.INT32, RepetitionType.REQUIRED)
+            .build();
+        FileSchema second = FileSchema.builder("second")
+            .primitive("other", LogicalType.string(), RepetitionType.REQUIRED)
+            .primitive("id", PhysicalType.INT32, RepetitionType.REQUIRED)
+            .struct("place", RepetitionType.REQUIRED, place -> place
+                .primitive("zip", LogicalType.string(), RepetitionType.REQUIRED)
+                .primitive("city", LogicalType.string(), RepetitionType.REQUIRED))
+            .build();
+        List<InputFile> files = List.of(
+            InputFile.of(ParquetFixture.byHand(first, List.of(1), (row, id) -> row.setInt("id", id)
+                .setStruct("place", place -> place.setString("city", "Oslo").setString("zip", "0150")))),
+            InputFile.of(ParquetFixture.byHand(second, List.of(2), (row, id) -> row.setInt("id", id).setString("other", "x")
+                .setStruct("place", place -> place.setString("city", "Berlin").setString("zip", "10115")))));
+        try (ParquetRecordReader<Visit> reader = parquet.reader(files, Visit.class)) {
+            assertEquals(List.of(new Visit(1, new Place("Oslo", "0150")), new Visit(2, new Place("Berlin", "10115"))), list(reader));
+        }
+    }
+
+    @Test
+    void aFileWithoutAColumnOfTheFirstIsRefused() throws IOException {
+        List<Closeable> files = List.of(
+            new Closeable(InputFile.of(write(Item.class, ITEMS))),
+            new Closeable(InputFile.of(write(Price.class, List.of(new Price(BigDecimal.ONE))))));
+        ParquetRecordReader<Item> reader = parquet.reader(files, Item.class);
+        Iterator<Item> records = reader.iterator();
+        for (Item item : ITEMS) {
+            assertEquals(item, records.next());
+        }
+        assertThrows(SchemaIncompatibleException.class, records::next);
+        reader.close();
+        assertTrue(files.stream().allMatch(file -> file.closed));
     }
 
     @Test
@@ -523,6 +611,14 @@ class ParquetMapperTest {
         try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(file.buffer()))) {
             return reader.getFileSchema().getName();
         }
+    }
+
+    private <T> ByteBuffer write(Class<T> type, List<T> records) throws IOException {
+        InMemoryOutputFile file = OutputFile.inMemory();
+        try (ParquetRecordWriter<T> writer = parquet.writer(file, type)) {
+            writer.writeAll(records);
+        }
+        return file.buffer();
     }
 
     private <T> List<T> read(ByteBuffer file, Class<T> type) throws IOException {
@@ -760,6 +856,14 @@ class ParquetMapperTest {
 
     @Serdeable
     record Plain(String name) {
+    }
+
+    @Serdeable
+    record Visit(int id, Place place) {
+    }
+
+    @Serdeable
+    record Place(String city, String zip) {
     }
 
     @Serdeable
