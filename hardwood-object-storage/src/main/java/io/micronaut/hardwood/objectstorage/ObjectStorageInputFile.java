@@ -68,7 +68,8 @@ final class ObjectStorageInputFile implements InputFile {
         }
         try {
             ObjectStorageRange<?> range = retrieve(ByteRange.last(END_LENGTH), null);
-            end = read(range, Math.toIntExact(range.getContentRange().length()));
+            // Callers get views of it, which must not change it for each other
+            end = read(range, Math.toIntExact(range.getContentRange().length())).asReadOnlyBuffer();
             opened = new Opened(range.getContentRange().objectSize(), range.getETag().orElse(null));
         } catch (ObjectStorageException e) {
             throw new IOException("Failed to open " + name + ": " + e.getMessage(), e);

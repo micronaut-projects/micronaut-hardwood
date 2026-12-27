@@ -14,6 +14,6 @@ The file is written to the temporary directory of the JVM, which needs space for
 
 snippet::io.micronaut.hardwood.docs.ObjectStorageTest[tags="read", indent=0]
 
-Opening a file reads its last 256 KB, which usually has all the metadata. After that only the parts with the columns that are read are transferred, and up to 1 MB between two of them if one request for both is faster. If the object is replaced while it is read, reading fails with a `ParquetReadException`, and does not mix the content of both. Local storage can only notice that for objects that were uploaded with Micronaut Object Storage.
+Opening a file reads its last 256 KB, which usually has all the metadata. After that only the parts with the columns that are read are transferred, and up to 1 MB between two of them if one request for both is faster. If the object is replaced while it is read, reading fails with a `ParquetReadException`, and does not mix the content of both. This needs the ETag of the object. A file in local storage that was not uploaded with Micronaut Object Storage has none: then only another size is noticed, so do not replace such a file while it is read.
 
 The files need a storage that implements `RangedObjectStorageOperations`. All providers of Micronaut Object Storage do, from version 3.2.0.

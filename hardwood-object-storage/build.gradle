@@ -16,3 +16,10 @@ dependencies {
     testRuntimeOnly mnTest.junit.platform.launcher
     testRuntimeOnly mnLogging.logback.classic
 }
+
+tasks.named('test') {
+    // The tests look for temporary files that are left, and other projects write files with the same prefix
+    doFirst {
+        systemProperty 'java.io.tmpdir', temporaryDir.absolutePath
+    }
+}

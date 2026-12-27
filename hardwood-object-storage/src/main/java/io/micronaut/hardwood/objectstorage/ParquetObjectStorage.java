@@ -51,6 +51,9 @@ public class ParquetObjectStorage {
      * A file to read. Only the parts of the object that a reader needs are requested, and all of them are of the object that
      * was there when the file was opened: reading fails if it is replaced meanwhile.
      *
+     * <p>That needs the ETag of the object. If the storage has none for it, reading only fails if the size of the object is
+     * another one. Do not replace such an object while it is read, because its new content would be mixed with the old.</p>
+     *
      * @param key the key of the object
      * @return the file, which is not open yet
      * @throws UnsupportedOperationException if the storage cannot read a part of an object

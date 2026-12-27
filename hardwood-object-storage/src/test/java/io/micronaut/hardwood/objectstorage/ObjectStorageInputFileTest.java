@@ -26,6 +26,7 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
+import java.nio.ReadOnlyBufferException;
 import java.nio.file.NoSuchFileException;
 import java.util.Collections;
 import java.util.List;
@@ -165,6 +166,26 @@ class ObjectStorageInputFileTest {
         storage.put(KEY, new byte[content.length + 1]);
         assertThrows(ParquetReadException.class, () -> file.readRange(0, 4));
         assertEquals(0, storage.open.get());
+    }
+
+    /**
+     * The limit that {@link ParquetObjectStorage#inputFile(String)} describes.
+     */
+    @Test
+    void cannotNoticeAnotherObjectOfTheSameSizeIfTheStorageHasNoETags() throws IOException {
+        storage.hasETags = false;
+        file.open();
+        storage.put(KEY, new byte[content.length]);
+        assertEquals(ByteBuffer.allocate(4), file.readRange(0, 4));
+        assertRange(content.length - 8, 8);
+    }
+
+    @Test
+    void keepsItsBytesFromBeingChangedThroughABuffer() throws IOException {
+        file.open();
+        ByteBuffer range = file.readRange(content.length - 8, 8);
+        assertThrows(ReadOnlyBufferException.class, () -> range.put(0, (byte) ~content[content.length - 8]));
+        assertRange(content.length - 9, 9);
     }
 
     @Test
