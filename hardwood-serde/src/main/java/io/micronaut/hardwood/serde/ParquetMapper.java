@@ -41,7 +41,7 @@ public interface ParquetMapper {
      * @param <T>  The type
      * @return The writer, which has to be closed to complete the file
      * @throws IOException              if the file cannot be created or the type cannot be serialized
-     * @throws IllegalArgumentException if there is no schema for the type
+     * @throws IllegalArgumentException if there is no schema for the type, or more than one
      */
     default <T> ParquetRecordWriter<T> writer(OutputFile file, Class<T> type) throws IOException {
         return writer(file, Argument.of(type), ParquetWriteOptions.defaults());
@@ -57,7 +57,7 @@ public interface ParquetMapper {
      * @param <T>     The type
      * @return The writer, which has to be closed to complete the file
      * @throws IOException              if the file cannot be created or the type cannot be serialized
-     * @throws IllegalArgumentException if there is no schema for the type
+     * @throws IllegalArgumentException if there is no schema for the type, or more than one
      */
     default <T> ParquetRecordWriter<T> writer(OutputFile file, Class<T> type, ParquetWriteOptions options) throws IOException {
         return writer(file, Argument.of(type), options);
@@ -72,7 +72,7 @@ public interface ParquetMapper {
      * @param <T>  The type
      * @return The writer, which has to be closed to complete the file
      * @throws IOException              if the file cannot be created or the type cannot be serialized
-     * @throws IllegalArgumentException if there is no schema for the type
+     * @throws IllegalArgumentException if there is no schema for the type, or more than one
      */
     default <T> ParquetRecordWriter<T> writer(OutputFile file, Argument<T> type) throws IOException {
         return writer(file, type, ParquetWriteOptions.defaults());
@@ -88,7 +88,7 @@ public interface ParquetMapper {
      * @param <T>     The type
      * @return The writer, which has to be closed to complete the file
      * @throws IOException              if the file cannot be created or the type cannot be serialized
-     * @throws IllegalArgumentException if there is no schema for the type
+     * @throws IllegalArgumentException if there is no schema for the type, or more than one
      */
     <T> ParquetRecordWriter<T> writer(OutputFile file, Argument<T> type, ParquetWriteOptions options) throws IOException;
 
@@ -100,7 +100,7 @@ public interface ParquetMapper {
      * @param <T>  The type
      * @return The writer, which has to be closed to complete the file
      * @throws IOException              if the file cannot be created or the type cannot be serialized
-     * @throws IllegalArgumentException if there is no schema for the type
+     * @throws IllegalArgumentException if there is no schema for the type, or more than one
      */
     default <T> ParquetRecordWriter<T> writer(Path path, Class<T> type) throws IOException {
         return writer(OutputFile.of(path), Argument.of(type), ParquetWriteOptions.defaults());
@@ -115,7 +115,7 @@ public interface ParquetMapper {
      * @param <T>     The type
      * @return The writer, which has to be closed to complete the file
      * @throws IOException              if the file cannot be created or the type cannot be serialized
-     * @throws IllegalArgumentException if there is no schema for the type
+     * @throws IllegalArgumentException if there is no schema for the type, or more than one
      */
     default <T> ParquetRecordWriter<T> writer(Path path, Class<T> type, ParquetWriteOptions options) throws IOException {
         return writer(OutputFile.of(path), Argument.of(type), options);
@@ -129,7 +129,7 @@ public interface ParquetMapper {
      * @param <T>  The type
      * @return The writer, which has to be closed to complete the file
      * @throws IOException              if the file cannot be created or the type cannot be serialized
-     * @throws IllegalArgumentException if there is no schema for the type
+     * @throws IllegalArgumentException if there is no schema for the type, or more than one
      */
     default <T> ParquetRecordWriter<T> writer(Path path, Argument<T> type) throws IOException {
         return writer(OutputFile.of(path), type, ParquetWriteOptions.defaults());
@@ -144,7 +144,7 @@ public interface ParquetMapper {
      * @param <T>     The type
      * @return The writer, which has to be closed to complete the file
      * @throws IOException              if the file cannot be created or the type cannot be serialized
-     * @throws IllegalArgumentException if there is no schema for the type
+     * @throws IllegalArgumentException if there is no schema for the type, or more than one
      */
     default <T> ParquetRecordWriter<T> writer(Path path, Argument<T> type, ParquetWriteOptions options) throws IOException {
         return writer(OutputFile.of(path), type, options);
