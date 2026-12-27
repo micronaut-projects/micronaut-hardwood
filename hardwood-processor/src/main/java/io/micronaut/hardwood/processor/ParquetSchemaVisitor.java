@@ -15,26 +15,42 @@
  */
 package io.micronaut.hardwood.processor;
 
+import io.micronaut.core.annotation.AnnotationMetadata;
+import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.naming.NameUtils;
 import io.micronaut.core.util.StringUtils;
+import io.micronaut.hardwood.ParquetSchemaDefinition;
 import io.micronaut.hardwood.annotation.ParquetSchema;
 import io.micronaut.inject.ast.ClassElement;
+import io.micronaut.inject.ast.MethodElement;
 import io.micronaut.inject.beans.visitor.IntrospectedTypeElementVisitor;
 import io.micronaut.inject.processing.ProcessingException;
 import io.micronaut.inject.visitor.TypeElementVisitor;
 import io.micronaut.inject.visitor.VisitorContext;
 import io.micronaut.inject.writer.GeneratedFile;
+import io.micronaut.sourcegen.bytecode.ByteCodeWriter;
 import io.micronaut.sourcegen.generator.SourceGenerator;
 import io.micronaut.sourcegen.generator.SourceGenerators;
 import io.micronaut.sourcegen.model.ClassDef;
+import io.micronaut.sourcegen.model.ExpressionDef;
+import io.micronaut.sourcegen.model.FieldDef;
 import io.micronaut.sourcegen.model.ObjectDef;
+import jakarta.inject.Singleton;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.StringWriter;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.FieldModel;
+import java.lang.classfile.attribute.ConstantValueAttribute;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
@@ -89,21 +105,18 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
             throw failure(element, "the type is a non-static inner class");
         }
         VisitorContext.Language language = context.getLanguage();
-        SourceGenerator generator = SourceGenerators.findByLanguage(language).orElseThrow(() -> failure(element,
-            "no Micronaut SourceGen generator for " + language
-                + " is on the processor classpath" + (language == VisitorContext.Language.KOTLIN
-                ? ". Add io.micronaut.sourcegen:micronaut-sourcegen-generator-kotlin to the ksp configuration" : "")));
         String schemaName = element.stringValue(ParquetSchema.class)
             .filter(StringUtils::isNotEmpty)
             .orElseGet(() -> defaultSchemaName(element));
-        // The Kotlin generator of SourceGen 2.2 cannot write a lambda with a block body, and the bytecode
-        // generator cannot write a lambda whose expression body returns a value to a void method
-        ParquetSchemaSourceGen sourceGen = new ParquetSchemaSourceGen(language == VisitorContext.Language.KOTLIN);
+        ParquetSchemaSourceGen sourceGen = new ParquetSchemaSourceGen(context.getClassElement(Consumer.class).orElseThrow(), language);
         try {
             ClassDef definition = sourceGen.generate(element, schemaName, new ColumnResolver(element).resolve());
             switch (language) {
-                case GROOVY, KOTLIN -> writeSource(generator, definition.markAsGenerated(), element, context);
-                default -> generator.write(definition, context, element);
+                case GROOVY, KOTLIN -> writeSource(generator(language, element), definition.markAsGenerated(), element, context);
+                case SCALA -> writeClass(definition, element, context);
+                // Python compiles generated Java sources
+                case PYTHON -> generator(VisitorContext.Language.JAVA, element).write(definition, context, element);
+                default -> generator(language, element).write(definition, context, element);
             }
         } catch (ProcessingException e) {
             throw e;
@@ -113,6 +126,13 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
                 throw postponed;
             });
         }
+    }
+
+    private static SourceGenerator generator(VisitorContext.Language language, ClassElement element) {
+        return SourceGenerators.findByLanguage(language).orElseThrow(() -> failure(element,
+            "no Micronaut SourceGen generator for " + language
+                + " is on the processor classpath" + (language == VisitorContext.Language.KOTLIN
+                ? ". Add io.micronaut.sourcegen:micronaut-sourcegen-generator-kotlin to the ksp configuration" : "")));
     }
 
     /**
@@ -128,6 +148,46 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
             generator.write(definition, source);
             writer.write(generator.getLanguage() == VisitorContext.Language.KOTLIN
                 ? KOTLIN_STRING.matcher(source.toString()).replaceAll("$1const $2") : source.toString());
+        });
+    }
+
+    /**
+     * Write the class as bytecode for a compiler that does not take sources, and does not visit the class
+     * either, so that the bean has to be added here.
+     */
+    private static void writeClass(ClassDef definition, ClassElement element, VisitorContext context) throws IOException {
+        try (OutputStream output = context.visitClass(definition.getName(), element)) {
+            output.write(withConstantValues(definition, new ByteCodeWriter().write(definition)));
+        }
+        ClassElement contract = context.getClassElement(ParquetSchemaDefinition.class).orElseThrow();
+        ClassElement type = ClassElement.of(definition.getName(), false, AnnotationMetadata.EMPTY_METADATA, Map.of(), null, List.of(contract));
+        element.addAssociatedBean(type)
+            .createWith(MethodElement.of(type, AnnotationMetadata.EMPTY_METADATA, type, type, "<init>"))
+            .typeArgumentsForType(contract, element)
+            .scope(AnnotationValue.builder(Singleton.class).build());
+    }
+
+    /**
+     * Add the values of the column names to their fields. The bytecode writer only assigns them in the static
+     * initializer, and Scala does not take a field without a value as a constant.
+     */
+    private static byte[] withConstantValues(ClassDef definition, byte[] bytes) {
+        Map<String, String> values = new HashMap<>();
+        for (FieldDef field : definition.getFields()) {
+            if (field.getInitializer().orElse(null) instanceof ExpressionDef.Constant constant && constant.value() instanceof String value) {
+                values.put(field.getName(), value);
+            }
+        }
+        ClassFile classFile = ClassFile.of();
+        return classFile.transformClass(classFile.parse(bytes), (type, element) -> {
+            if (element instanceof FieldModel field && values.get(field.fieldName().stringValue()) instanceof String value) {
+                type.withField(field.fieldName(), field.fieldType(), copy -> {
+                    field.forEach(copy);
+                    copy.with(ConstantValueAttribute.of(value));
+                });
+            } else {
+                type.with(element);
+            }
         });
     }
 

@@ -35,10 +35,12 @@ import io.micronaut.hardwood.processor.ColumnType.Struct;
 import io.micronaut.hardwood.processor.ColumnType.VectorOf;
 import io.micronaut.inject.ast.ClassElement;
 import io.micronaut.inject.processing.ProcessingException;
+import io.micronaut.inject.visitor.VisitorContext;
 import io.micronaut.sourcegen.model.ClassDef;
 import io.micronaut.sourcegen.model.ClassTypeDef;
 import io.micronaut.sourcegen.model.ExpressionDef;
 import io.micronaut.sourcegen.model.FieldDef;
+import io.micronaut.sourcegen.model.LambdaDef;
 import io.micronaut.sourcegen.model.MethodDef;
 import io.micronaut.sourcegen.model.StatementDef;
 import io.micronaut.sourcegen.model.TypeDef;
@@ -76,13 +78,17 @@ final class ParquetSchemaSourceGen {
     private static final ClassTypeDef COLUMN_ENCODING = ClassTypeDef.of(ColumnEncoding.class);
     private static final ClassTypeDef REPETITION = ClassTypeDef.of(RepetitionType.class);
 
-    private final boolean expressionLambdas;
+    private final ClassTypeDef consumer;
+    private final VisitorContext.Language language;
 
     /**
-     * @param expressionLambdas Whether lambdas are written with an expression body instead of a block
+     * @param consumer The type {@link Consumer} as the compiler knows it, because the older SourceGen that the
+     *                 compilers for Python and Scala come with cannot write a lambda for a Java class
+     * @param language The language of the type
      */
-    ParquetSchemaSourceGen(boolean expressionLambdas) {
-        this.expressionLambdas = expressionLambdas;
+    ParquetSchemaSourceGen(ClassElement consumer, VisitorContext.Language language) {
+        this.consumer = ClassTypeDef.of(consumer);
+        this.language = language;
     }
 
     /**
@@ -361,12 +367,26 @@ final class ParquetSchemaSourceGen {
     }
 
     private ExpressionDef lambda(Class<?> builderType, String parameter, Function<ExpressionDef, ExpressionDef> body) {
-        return ((ClassTypeDef) TypeDef.parameterized(Consumer.class, builderType))
-            .getLambda(Map.of("T", TypeDef.of(builderType)))
-            .implement(List.of(parameter), (self, parameters) -> {
+        LambdaDef lambda = TypeDef.parameterized(consumer, TypeDef.of(builderType))
+            .getLambda(Map.of("T", TypeDef.of(builderType)));
+        MethodDef target = lambda.getImplementation();
+        // LambdaDef has a method for named parameters, but not in the SourceGen of all supported compilers
+        MethodDef implementation = MethodDef.builder(target.getName())
+            .addModifiers(target.getModifiers())
+            .returns(target.getReturnType())
+            .overrides()
+            .addParameter(parameter, target.getParameters().getFirst().getType())
+            .build((self, parameters) -> {
                 ExpressionDef declaration = body.apply(parameters.getFirst());
-                return expressionLambdas ? declaration.returning() : (StatementDef) declaration;
+                // The Kotlin generator of SourceGen 2.2 cannot write a lambda with a block body, nor can the older
+                // Java generator that Python comes with, and the bytecode generator cannot write a lambda whose
+                // expression body returns a value to a void method
+                return switch (language) {
+                    case KOTLIN, PYTHON -> declaration.returning();
+                    default -> (StatementDef) declaration;
+                };
             });
+        return new ExpressionDef.Lambda(lambda.getType(), lambda.getMethod(), implementation);
     }
 
     private static ExpressionDef logicalType(LogicalType type) {

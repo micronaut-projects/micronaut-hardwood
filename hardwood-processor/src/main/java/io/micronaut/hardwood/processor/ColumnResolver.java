@@ -102,6 +102,13 @@ final class ColumnResolver {
     private static final Set<PhysicalType> VECTOR_ELEMENTS = EnumSet.of(
         PhysicalType.BOOLEAN, PhysicalType.INT32, PhysicalType.INT64, PhysicalType.FLOAT, PhysicalType.DOUBLE);
 
+    private static final List<String> PLATFORM_PACKAGES = List.of("java.", "javax.", "kotlin.", "scala.");
+
+    private static final Set<String> OPTIONAL_VALUES = Set.of("java.util.Optional", "scala.Option");
+
+    private static final String SCALA_ITERABLE = "scala.collection.Iterable";
+    private static final String SCALA_MAP = "scala.collection.Map";
+
     // Trees of any shape, which are beans as far as their methods go
     private static final Set<String> JSON_NODES = Set.of(
         "io.micronaut.json.tree.JsonNode",
@@ -210,6 +217,9 @@ final class ColumnResolver {
     private Slot slot(FieldOptions options, boolean nullable, ClassElement type) {
         ClassElement optionalValue = optionalValue(type);
         if (optionalValue != null) {
+            if (optionalValue(optionalValue) != null || isOptionalPrimitive(optionalValue)) {
+                throw failure("is an optional of an optional, and a column cannot tell which of them is empty");
+            }
             return slot(options.or(FieldOptions.of(optionalValue.getAnnotationMetadata())), true, optionalValue).asOptional();
         }
         SerdeShape.ValueMember valueMember = isPlatformType(type) || type.isArray() || type.isPrimitive() ? null : SerdeShape.valueMember(type);
@@ -220,7 +230,7 @@ final class ColumnResolver {
                 options.or(FieldOptions.of(valueMember.metadata())), valueMember.element().isNullable(), valueMember.type()));
             return nullable || type.isNullable() ? value.asOptional() : value;
         }
-        boolean optional = isReference(type) && (nullable || type.isNullable()) || !type.isArray() && OPTIONAL_PRIMITIVES.contains(type.getName());
+        boolean optional = isReference(type) && (nullable || type.isNullable()) || isOptionalPrimitive(type);
         ColumnType columnType = columnType(type, options);
         return new Slot(columnType, optional, fieldId(options), storage(columnType, type, options));
     }
@@ -260,19 +270,23 @@ final class ColumnResolver {
             return leaf;
         }
         if (type.getName().equals("java.lang.Iterable")) {
-            return nested(type, () -> list(slot(null, typeArgument(type, Iterable.class, "T")), options));
+            return nested(type, () -> list(slot(null, typeArgument(type, Iterable.class.getName(), "T")), options));
         }
         if (!isPlatformType(type) && !type.isPrimitive()) {
             requireSupported(SerdeShape.unsupported(type));
         }
         if (type.isAssignable(Collection.class)) {
-            return nested(type, () -> list(slot(null, typeArgument(type, Collection.class, "E")), options));
+            return nested(type, () -> list(slot(null, typeArgument(type, Collection.class.getName(), "E")), options));
         }
         if (type.isAssignable(Map.class)) {
-            return nested(type, () -> new MapOf(
-                key(typeArgument(type, Map.class, "K")),
-                slot(null, typeArgument(type, Map.class, "V"))
-            ));
+            return nested(type, () -> map(type, Map.class.getName()));
+        }
+        // A map of Scala is also an iterable
+        if (type.isAssignable(SCALA_MAP)) {
+            return nested(type, () -> map(type, SCALA_MAP));
+        }
+        if (type.isAssignable(SCALA_ITERABLE)) {
+            return nested(type, () -> list(slot(null, typeArgument(type, SCALA_ITERABLE, "A")), options));
         }
         if (type.isPrimitive() || isPlatformType(type) || type.isAssignable(Iterable.class) || JSON_NODES.stream().anyMatch(type::isAssignable)) {
             throw typeFailure(type, ", which has no Parquet column type");
@@ -292,6 +306,10 @@ final class ColumnResolver {
             throw failure("sets dimensions, but its elements are not a required boolean, int, long, float or double");
         }
         return new VectorOf(element, physical.type(), dimensions);
+    }
+
+    private MapOf map(ClassElement type, String declaringType) {
+        return new MapOf(key(typeArgument(type, declaringType, "K")), slot(null, typeArgument(type, declaringType, "V")));
     }
 
     private Slot key(ClassElement type) {
@@ -321,7 +339,8 @@ final class ColumnResolver {
         if (options.unit() != null && !array && !UNIT_TYPES.contains(name)) {
             throw failure("sets a time unit, which only a time or timestamp has");
         }
-        boolean list = array || type.isAssignable(Collection.class) || name.equals("java.lang.Iterable");
+        boolean list = array || type.isAssignable(Collection.class) || name.equals("java.lang.Iterable")
+            || type.isAssignable(SCALA_ITERABLE) && !type.isAssignable(SCALA_MAP);
         if (options.dimensions() != null && (bytes || !list)) {
             throw failure("sets dimensions, which only an array or collection has");
         }
@@ -390,7 +409,11 @@ final class ColumnResolver {
     }
 
     private static @Nullable ClassElement optionalValue(ClassElement type) {
-        return type.isArray() || !type.getName().equals("java.util.Optional") ? null : type.getFirstTypeArgument().orElse(null);
+        return type.isArray() || !OPTIONAL_VALUES.contains(type.getName()) ? null : type.getFirstTypeArgument().orElse(null);
+    }
+
+    private static boolean isOptionalPrimitive(ClassElement type) {
+        return !type.isArray() && OPTIONAL_PRIMITIVES.contains(type.getName());
     }
 
     private static boolean isTemporal(ClassElement type) {
@@ -403,7 +426,7 @@ final class ColumnResolver {
         return type.isArray() || !type.isPrimitive();
     }
 
-    private ClassElement typeArgument(ClassElement type, Class<?> declaringType, String name) {
+    private ClassElement typeArgument(ClassElement type, String declaringType, String name) {
         ClassElement argument = type.getTypeArguments(declaringType).get(name);
         if (argument == null) {
             throw typeFailure(type, " without type arguments");
@@ -412,7 +435,7 @@ final class ColumnResolver {
     }
 
     private static boolean isPlatformType(ClassElement type) {
-        return type.getName().startsWith("java.") || type.getName().startsWith("javax.") || type.getName().startsWith("kotlin.");
+        return PLATFORM_PACKAGES.stream().anyMatch(type.getName()::startsWith);
     }
 
     private ProcessingException typeFailure(ClassElement type, String problem) {

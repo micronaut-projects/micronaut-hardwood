@@ -52,6 +52,16 @@ Every property maps to a column by its type:
 |A group with a column for each of its properties
 |===
 
+[.multi-language-text.lang-scala]
+--
+Scala's own types map in the same way: a collection such as `List`, `Seq` or `Set` to a `LIST`, a `Map` to a `MAP`, an `enum` to an `ENUM`, and an `Option` to the `OPTIONAL` column of its value. An `enum` with cases that have parameters is not supported, and neither is `scala.math.BigDecimal`; use `java.math.BigDecimal`.
+--
+
+[.multi-language-text.lang-python]
+--
+A Python type maps as the Java type that Micronaut compiles it to. An `int` is an `INT32` and a `float` a `DOUBLE`; declare a property as `java.lang.Long` for an `INT64`. A `datetime` is a `TIMESTAMP` in local time, and `Annotated[datetime, Instant]` one in UTC. `Decimal`, `date`, `time`, `timedelta`, `UUID`, `list`, `dict`, an `Enum` and another dataclass are supported too.
+--
+
 Times and timestamps are stored in microseconds, unless ann:hardwood.annotation.ParquetField[] sets another unit.
 
 A column is `REQUIRED` unless the property is `@Nullable`, or is an `Optional`, `OptionalInt`, `OptionalLong` or `OptionalDouble`; then it is `OPTIONAL`. The same applies to the elements of a list and the values of a map: `List<@Nullable String>` has optional elements. A column is also `OPTIONAL` when serialization can leave out its value, because the property or its type has:

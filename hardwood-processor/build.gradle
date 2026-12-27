@@ -12,6 +12,8 @@ dependencies {
     api mnSerde.micronaut.serde.processor
     api mnSourcegen.micronaut.sourcegen.generator
     api mnSourcegen.micronaut.sourcegen.generator.java
+    // Only for Scala, whose compiler plugin contains it
+    implementation mnSourcegen.micronaut.sourcegen.bytecode.writer
 
     testImplementation mn.micronaut.inject.groovy.test
     testImplementation mn.micronaut.inject.java.test

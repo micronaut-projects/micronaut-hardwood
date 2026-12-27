@@ -436,6 +436,8 @@ record Empty() {
         'Node node'                    | 'property [node.children] refers back to [test.Node]'
         'Empty empty'                  | 'property [empty] has type [test.Empty], which has no properties to write'
         'Map<Address, String> value'   | 'property [value] is a map with keys of type [test.Address]'
+        'Optional<Optional<String>> value' | 'property [value] is an optional of an optional'
+        'Optional<OptionalInt> value'  | 'property [value] is an optional of an optional'
     }
 
     @Unroll

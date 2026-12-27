@@ -1,6 +1,6 @@
 Some properties of a column cannot be derived from the Java type. Set them with ann:hardwood.annotation.ParquetField[]:
 
-snippet::io.micronaut.hardwood.docs.Invoice[]
+snippet::io.micronaut.hardwood.docs.Invoice[source-scala="main"]
 
 |===
 |Member |Applies to |Description
