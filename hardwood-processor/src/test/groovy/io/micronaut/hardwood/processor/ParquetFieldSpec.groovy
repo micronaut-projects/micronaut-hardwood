@@ -63,6 +63,7 @@ record Holder($component) {
         '@ParquetField(dimensions = 3) int[] value'               | PhysicalType.INT32   | REQUIRED
         '@ParquetField(dimensions = 3) long[] value'              | PhysicalType.INT64   | REQUIRED
         '@ParquetField(dimensions = 3) boolean[] value'           | PhysicalType.BOOLEAN | REQUIRED
+        '@ParquetField(dimensions = 3) List<Duration> value'      | PhysicalType.INT64   | REQUIRED
         '@ParquetField(dimensions = 3) @Nullable List<Float> value' | PhysicalType.FLOAT | OPTIONAL
     }
 
@@ -266,6 +267,8 @@ class TextSerde implements io.micronaut.serde.Serializer<Long> {
         '@ParquetField(dimensions = 3) byte[] value'                 | 'sets dimensions, which only an array or collection has'
         '@ParquetField(dimensions = 0) float[] value'                | 'has 0 dimensions'
         '@ParquetField(dimensions = 3) String[] value'               | 'sets dimensions, but its elements are not a required boolean'
+        '@ParquetField(dimensions = 3) short[] value'                | 'sets dimensions, but its elements are not a required boolean'
+        '@ParquetField(dimensions = 3) List<LocalDate> value'        | 'sets dimensions, but its elements are not a required boolean'
         '@ParquetField(dimensions = 3) List<@Nullable Float> value'  | 'sets dimensions, but its elements are not a required boolean'
         '@ParquetField(fieldId = -2) long value'                     | 'has the field id -2, which is negative'
         '@ParquetField(fieldId = 1) long other, @ParquetField(fieldId = 1) long value' | 'has the field id 1, which another property has too'
