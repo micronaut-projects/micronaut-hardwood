@@ -38,6 +38,8 @@ public static final FileSchema SCHEMA = FileSchema.builder("person")
     .build();
 ----
 
+It also has a constant with the name of each column, such as `PersonParquetSchema.ID`, for <<filesHardwood, Hardwood's own API>>.
+
 Inject the api:hardwood.serde.ParquetMapper[] to write a file:
 
 snippet::io.micronaut.hardwood.docs.PersonMapperTest[tags="inject,write", indent=0]

@@ -27,7 +27,8 @@ import java.lang.annotation.Target;
  * <p>For a type {@code Person} the {@code micronaut-hardwood-processor} module generates a
  * {@code PersonParquetSchema} class in the same package. It is a bean implementing
  * {@link io.micronaut.hardwood.ParquetSchemaDefinition}, and its {@code SCHEMA} constant is available
- * without a bean context.</p>
+ * without a bean context. The class also has a constant with the name of each column, called after the
+ * property: that of {@code fullName} is {@code FULL_NAME}.</p>
  *
  * <p>Every property that Micronaut Serialization writes becomes a column, named as Micronaut
  * Serialization names it. Primitive properties and references are {@code REQUIRED}. Properties that are

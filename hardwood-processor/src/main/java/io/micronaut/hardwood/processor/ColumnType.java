@@ -82,10 +82,11 @@ sealed interface ColumnType {
     /**
      * A named field of the schema or of a struct.
      *
-     * @param name The column name
-     * @param slot The value the column holds
+     * @param property The name of the property
+     * @param name     The column name
+     * @param slot     The value the column holds
      */
-    record Column(String name, Slot slot) {
+    record Column(String property, String name, Slot slot) {
     }
 
     /**

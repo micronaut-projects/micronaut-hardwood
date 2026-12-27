@@ -251,6 +251,58 @@ record Outer_Inner(String name) {
         topLevel.rootNode.children()*.name() == ['name']
     }
 
+    void "there is a constant with the name of each column"() {
+        expect:
+        constantsOf('Person', '''
+@ParquetSchema
+@Serdeable(naming = SnakeCaseStrategy.class)
+record Person(long id, String employeeId, @JsonProperty("full name") String name, List<String> phones, Address address,
+              @JsonIgnore String secret) {
+}
+
+record Address(String city) {
+}
+''') == [ID: 'id', EMPLOYEE_ID: 'employee_id', NAME: 'full name', PHONES: 'phones', ADDRESS: 'address']
+    }
+
+    void "constants have names of their own"() {
+        expect:
+        constantsOf('Entry', '''
+@ParquetSchema
+record Entry(String schema, String type, String createSchema, String fooBar, String foo_bar, String foo_bar_,
+             String a$b, String line2Text, String größe, String __, String $) {
+}
+''') == [
+            SCHEMA_      : 'schema',
+            TYPE         : 'type',
+            CREATE_SCHEMA: 'createSchema',
+            FOO_BAR      : 'fooBar',
+            FOO_BAR_     : 'foo_bar',
+            FOO_BAR__    : 'foo_bar_',
+            'A$B'        : 'a$b',
+            LINE2_TEXT   : 'line2Text',
+            'GRÖSSE'     : 'größe',
+            COLUMN       : '__',
+            COLUMN_      : '$'
+        ]
+    }
+
+    void "constants can be used where Java needs a constant"() {
+        expect:
+        buildClassLoader('test.Person', source('''
+@ParquetSchema
+record Person(long id, String name) {
+    static int position(String column) {
+        return switch (column) {
+            case PersonParquetSchema.ID -> 0;
+            case PersonParquetSchema.NAME -> 1;
+            default -> -1;
+        };
+    }
+}
+''')).loadClass('test.Person').getDeclaredMethod('position', String).tap { accessible = true }.invoke(null, 'name') == 1
+    }
+
     void "enums can be the elements of any collection"() {
         when:
         FileSchema schema = schemaOf('Holder', '''

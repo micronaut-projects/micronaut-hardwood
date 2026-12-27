@@ -60,6 +60,44 @@ enum class Kind { HOME, WORK }
         context?.close()
     }
 
+    void "constants with the column names of a data class"() {
+        when:
+        def context = buildContext('''
+package test
+
+import com.fasterxml.jackson.annotation.JsonProperty
+import io.micronaut.hardwood.annotation.ParquetSchema
+
+@ParquetSchema
+data class Person(
+    val id: Long,
+    @JsonProperty("full_name") val name: String,
+    val schema: String,
+    val type: String,
+    val `is new`: Boolean,
+    val `2nd`: String
+)
+
+object Columns {
+    @JvmStatic
+    fun names() = listOf(
+        PersonParquetSchema.ID,
+        PersonParquetSchema.NAME,
+        PersonParquetSchema.SCHEMA_,
+        PersonParquetSchema.TYPE,
+        PersonParquetSchema.IS_NEW,
+        PersonParquetSchema._2ND
+    )
+}
+''')
+
+        then:
+        context.classLoader.loadClass('test.Columns').names() == ['id', 'full_name', 'schema', 'type', 'is new', '2nd']
+
+        cleanup:
+        context?.close()
+    }
+
     void "encodings and Bloom filters of a data class"() {
         when:
         def context = buildContext('''

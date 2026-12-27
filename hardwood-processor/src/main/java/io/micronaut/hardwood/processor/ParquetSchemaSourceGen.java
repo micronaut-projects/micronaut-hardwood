@@ -22,6 +22,7 @@ import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ColumnEncoding;
 import dev.hardwood.writer.WriterConfig;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.naming.NameUtils;
 import io.micronaut.core.type.Argument;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
 import io.micronaut.hardwood.processor.ColumnType.Column;
@@ -61,7 +62,8 @@ import java.util.function.Function;
 final class ParquetSchemaSourceGen {
 
     static final String SCHEMA_FIELD = "SCHEMA";
-    private static final String TYPE_FIELD = "TYPE";
+    // In lower case, so that it is never the name of a constant
+    private static final String TYPE_FIELD = "type";
     private static final String CREATE_METHOD = "createSchema";
     private static final String PRIMITIVE_METHOD = "primitive";
     private static final String CLASS_SUFFIX = "ParquetSchema";
@@ -142,6 +144,12 @@ final class ParquetSchemaSourceGen {
                 .returns(FileSchema.class)
                 .build((self, parameters) -> type.getStaticField(schemaField).returning()))
             .addMethod(createSchema);
+        constants(columns).forEach((constant, column) -> definition.addField(FieldDef.builder(constant)
+            .ofType(TypeDef.STRING)
+            .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
+            .addJavadoc("The name of a column.")
+            .initializer(ExpressionDef.constant(column))
+            .build()));
         Map<String, Storage> storage = storage(element, columns);
         if (!storage.isEmpty()) {
             definition.addMethod(MethodDef.builder("configure")
@@ -152,6 +160,41 @@ final class ParquetSchemaSourceGen {
                 .build((self, parameters) -> configure(parameters.getFirst(), storage).returning()));
         }
         return definition.build();
+    }
+
+    /**
+     * Name the constants for the columns after the properties, because a column name can be any text. A
+     * name that is taken gets an underscore at the end.
+     *
+     * @param columns The columns of the type
+     * @return The column names by the names of their constants
+     */
+    private static Map<String, String> constants(List<Column> columns) {
+        Map<String, String> constants = new LinkedHashMap<>();
+        for (Column column : columns) {
+            String constant = constantName(column.property());
+            while (constant.equals(SCHEMA_FIELD) || constants.containsKey(constant)) {
+                constant += "_";
+            }
+            constants.put(constant, column.name());
+        }
+        return constants;
+    }
+
+    private static String constantName(String property) {
+        StringBuilder constant = new StringBuilder();
+        // The name of a Kotlin property can have characters that Java does not allow
+        NameUtils.environmentName(property).codePoints()
+            .map(character -> Character.isJavaIdentifierPart(character) ? character : '_')
+            .forEach(constant::appendCodePoint);
+        if (constant.codePoints().noneMatch(Character::isLetterOrDigit)) {
+            // Such as "__", of which nothing is left
+            return "COLUMN";
+        }
+        if (!Character.isJavaIdentifierStart(constant.codePointAt(0))) {
+            constant.insert(0, '_');
+        }
+        return constant.toString();
     }
 
     /**
