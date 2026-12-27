@@ -60,7 +60,11 @@ import java.util.function.Consumer;
 final class ParquetEncoder implements KeysAwareEncoder {
 
     private static final int INITIAL_TAPE_SIZE = 64;
+    private static final int MAX_RETAINED_TAPE_SIZE = 4096;
+    private static final int MAX_TAPE_SIZE = Integer.MAX_VALUE - 8;
     private static final int NOT_IN_RECORD = -1;
+    private static final int NO_COLUMN = -1;
+    private static final int NO_MAP_VALUE = -1;
 
     private final Struct root;
 
@@ -76,7 +80,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
     private int size;
     private int position;
     // Where on the tape the value of the last map key belongs
-    private int mapValue;
+    private int mapValue = NO_MAP_VALUE;
 
     private final Consumer<StructBuilder> structReplay = this::replayStruct;
     private final Consumer<ListBuilder> listReplay = this::replayList;
@@ -85,11 +89,15 @@ final class ParquetEncoder implements KeysAwareEncoder {
     private @Nullable StructBuilder row;
     private @Nullable RuntimeException rejection;
 
-    ParquetEncoder(FileSchema schema) {
-        root = (Struct) ColumnNode.of(schema.getRootNode());
-        int maxDepth = root.depth();
-        scopes = new ColumnNode[maxDepth];
-        columns = new int[maxDepth];
+    ParquetEncoder(FileSchema schema) throws SerdeException {
+        this(schema, ColumnNode.DEFAULT_MAX_DEPTH);
+    }
+
+    ParquetEncoder(FileSchema schema, int maxDepth) throws SerdeException {
+        root = (Struct) ColumnNode.of(schema.getRootNode(), maxDepth);
+        int treeDepth = root.depth();
+        scopes = new ColumnNode[treeDepth];
+        columns = new int[treeDepth];
     }
 
     /**
@@ -101,7 +109,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
         this.row = row;
         rejection = null;
         depth = NOT_IN_RECORD;
-        size = 0;
+        clearTape();
     }
 
     /**
@@ -119,6 +127,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
         if (depth == NOT_IN_RECORD) {
             depth = 0;
             scopes[0] = root;
+            columns[0] = NO_COLUMN;
             return this;
         }
         ColumnNode column = column();
@@ -146,25 +155,36 @@ final class ParquetEncoder implements KeysAwareEncoder {
     private Encoder open(Op op, ColumnNode structure) {
         append(op, 0, null);
         scopes[++depth] = structure;
-        columns[depth] = 0;
+        columns[depth] = NO_COLUMN;
         return this;
     }
 
     @Override
-    public void finishStructure() {
+    public void finishStructure() throws IOException {
+        if (depth == NOT_IN_RECORD) {
+            throw new SerdeException("No structure is open to finish");
+        }
+        if (scopes[depth] instanceof MapOf && mapValue == size) {
+            throw new SerdeException("The map in the column [" + currentPath() + "] has a key without a value");
+        }
         if (depth-- == 0) {
             return;
         }
         append(Op.END, 0, null);
         if (depth == 0) {
-            setColumn();
-            Arrays.fill(objects, 0, size, null);
-            size = 0;
+            try {
+                setColumn();
+            } finally {
+                clearTape();
+            }
         }
     }
 
     @Override
     public void encodeKey(Keys keys, int index) throws IOException {
+        if (depth == NOT_IN_RECORD) {
+            throw new SerdeException("Cannot write a key outside a record");
+        }
         if (scopes[depth] instanceof Struct struct) {
             int column = struct.indexOf(keys, index);
             if (column < 0) {
@@ -178,6 +198,9 @@ final class ParquetEncoder implements KeysAwareEncoder {
 
     @Override
     public void encodeKey(String key) throws IOException {
+        if (depth == NOT_IN_RECORD) {
+            throw new SerdeException("Cannot write a key outside a record");
+        }
         switch (scopes[depth]) {
             case Struct struct -> {
                 int column = struct.indexOf(key);
@@ -195,6 +218,9 @@ final class ParquetEncoder implements KeysAwareEncoder {
      * Micronaut Serialization turns every map key into text, so a key of another type is parsed.
      */
     private void encodeMapKey(MapOf map, String key) throws IOException {
+        if (mapValue == size) {
+            throw new SerdeException("The map in the column [" + currentPath() + "] has a key without a value");
+        }
         Kind kind = map.key() instanceof Leaf leaf ? leaf.kind() : Kind.UNSUPPORTED;
         try {
             switch (kind) {
@@ -215,13 +241,35 @@ final class ParquetEncoder implements KeysAwareEncoder {
     @Override
     public void encodeString(String value) throws IOException {
         require(Kind.TEXT, "text");
-        write(Op.TEXT, 0, value);
+        if (depth == 0) {
+            StructBuilder target = record();
+            int col = columns[0];
+            try {
+                target.setString(col, value);
+            } catch (RuntimeException e) {
+                rejection = e;
+                throw e;
+            }
+            return;
+        }
+        append(Op.TEXT, 0, value);
     }
 
     @Override
     public void encodeBoolean(boolean value) throws IOException {
         require(Kind.BOOLEAN, "a boolean");
-        write(Op.BOOLEAN, value ? 1 : 0, null);
+        if (depth == 0) {
+            StructBuilder target = record();
+            int col = columns[0];
+            try {
+                target.setBoolean(col, value);
+            } catch (RuntimeException e) {
+                rejection = e;
+                throw e;
+            }
+            return;
+        }
+        append(Op.BOOLEAN, value ? 1 : 0, null);
     }
 
     @Override
@@ -242,8 +290,34 @@ final class ParquetEncoder implements KeysAwareEncoder {
     @Override
     public void encodeInt(int value) throws IOException {
         switch (leaf("an int").kind()) {
-            case INT -> write(Op.INT, value, null);
-            case LONG -> write(Op.LONG, value, null);
+            case INT -> {
+                if (depth == 0) {
+                    StructBuilder target = record();
+                    int col = columns[0];
+                    try {
+                        target.setInt(col, value);
+                    } catch (RuntimeException e) {
+                        rejection = e;
+                        throw e;
+                    }
+                    return;
+                }
+                append(Op.INT, value, null);
+            }
+            case LONG -> {
+                if (depth == 0) {
+                    StructBuilder target = record();
+                    int col = columns[0];
+                    try {
+                        target.setLong(col, value);
+                    } catch (RuntimeException e) {
+                        rejection = e;
+                        throw e;
+                    }
+                    return;
+                }
+                append(Op.LONG, value, null);
+            }
             default -> throw mismatch(column(), "an int");
         }
     }
@@ -251,19 +325,52 @@ final class ParquetEncoder implements KeysAwareEncoder {
     @Override
     public void encodeLong(long value) throws IOException {
         require(Kind.LONG, "a long");
-        write(Op.LONG, value, null);
+        if (depth == 0) {
+            StructBuilder target = record();
+            int col = columns[0];
+            try {
+                target.setLong(col, value);
+            } catch (RuntimeException e) {
+                rejection = e;
+                throw e;
+            }
+            return;
+        }
+        append(Op.LONG, value, null);
     }
 
     @Override
     public void encodeFloat(float value) throws IOException {
         require(Kind.FLOAT, "a float");
-        write(Op.FLOAT, Float.floatToRawIntBits(value), null);
+        if (depth == 0) {
+            StructBuilder target = record();
+            int col = columns[0];
+            try {
+                target.setFloat(col, value);
+            } catch (RuntimeException e) {
+                rejection = e;
+                throw e;
+            }
+            return;
+        }
+        append(Op.FLOAT, Float.floatToRawIntBits(value), null);
     }
 
     @Override
     public void encodeDouble(double value) throws IOException {
         require(Kind.DOUBLE, "a double");
-        write(Op.DOUBLE, Double.doubleToRawLongBits(value), null);
+        if (depth == 0) {
+            StructBuilder target = record();
+            int col = columns[0];
+            try {
+                target.setDouble(col, value);
+            } catch (RuntimeException e) {
+                rejection = e;
+                throw e;
+            }
+            return;
+        }
+        append(Op.DOUBLE, Double.doubleToRawLongBits(value), null);
     }
 
     @Override
@@ -274,14 +381,37 @@ final class ParquetEncoder implements KeysAwareEncoder {
     @Override
     public void encodeBigDecimal(BigDecimal value) throws IOException {
         require(Kind.DECIMAL, "a decimal");
-        write(Op.DECIMAL, 0, value);
+        if (depth == 0) {
+            StructBuilder target = record();
+            int col = columns[0];
+            try {
+                target.setDecimal(col, value);
+            } catch (RuntimeException e) {
+                rejection = e;
+                throw e;
+            }
+            return;
+        }
+        append(Op.DECIMAL, 0, value);
     }
 
     @Override
     public void encodeBinary(byte[] value) throws IOException {
         require(Kind.BINARY, "binary data");
         // Hardwood keeps the array until it writes the row group, long after the record is written
-        write(Op.BINARY, 0, value.clone());
+        byte[] copy = value.clone();
+        if (depth == 0) {
+            StructBuilder target = record();
+            int col = columns[0];
+            try {
+                target.setBinary(col, copy);
+            } catch (RuntimeException e) {
+                rejection = e;
+                throw e;
+            }
+            return;
+        }
+        append(Op.BINARY, 0, copy);
     }
 
     @Override
@@ -291,32 +421,104 @@ final class ParquetEncoder implements KeysAwareEncoder {
         }
         // Serializers also write the key of a map entry as null
         requireMapKey();
-        write(Op.NULL, 0, null);
+        if (depth == 0) {
+            StructBuilder target = record();
+            int col = columns[0];
+            if (col < 0) {
+                throw new SerdeException("No column key was written before the value");
+            }
+            try {
+                target.setNull(col);
+            } catch (RuntimeException e) {
+                rejection = e;
+                throw e;
+            }
+            return;
+        }
+        append(Op.NULL, 0, null);
     }
 
     void encodeDate(LocalDate value) throws IOException {
         require(Kind.DATE, "a date");
-        write(Op.DATE, 0, value);
+        if (depth == 0) {
+            StructBuilder target = record();
+            int col = columns[0];
+            try {
+                target.setDate(col, value);
+            } catch (RuntimeException e) {
+                rejection = e;
+                throw e;
+            }
+            return;
+        }
+        append(Op.DATE, 0, value);
     }
 
     void encodeTime(LocalTime value) throws IOException {
         ChronoUnit unit = unit(require(Kind.TIME, "a time"));
-        write(Op.TIME, 0, isExact(value.getNano(), unit) ? value : value.truncatedTo(unit));
+        LocalTime adjusted = isExact(value.getNano(), unit) ? value : value.truncatedTo(unit);
+        if (depth == 0) {
+            StructBuilder target = record();
+            int col = columns[0];
+            try {
+                target.setTime(col, adjusted);
+            } catch (RuntimeException e) {
+                rejection = e;
+                throw e;
+            }
+            return;
+        }
+        append(Op.TIME, 0, adjusted);
     }
 
     void encodeInstant(Instant value) throws IOException {
         ChronoUnit unit = unit(require(Kind.INSTANT, "an instant"));
-        write(Op.INSTANT, 0, isExact(value.getNano(), unit) ? value : value.truncatedTo(unit));
+        Instant adjusted = isExact(value.getNano(), unit) ? value : value.truncatedTo(unit);
+        if (depth == 0) {
+            StructBuilder target = record();
+            int col = columns[0];
+            try {
+                target.setTimestamp(col, adjusted);
+            } catch (RuntimeException e) {
+                rejection = e;
+                throw e;
+            }
+            return;
+        }
+        append(Op.INSTANT, 0, adjusted);
     }
 
     void encodeLocalDateTime(LocalDateTime value) throws IOException {
         ChronoUnit unit = unit(require(Kind.LOCAL_DATE_TIME, "a local date and time"));
-        write(Op.LOCAL_DATE_TIME, 0, isExact(value.getNano(), unit) ? value : value.truncatedTo(unit));
+        LocalDateTime adjusted = isExact(value.getNano(), unit) ? value : value.truncatedTo(unit);
+        if (depth == 0) {
+            StructBuilder target = record();
+            int col = columns[0];
+            try {
+                target.setLocalTimestamp(col, adjusted);
+            } catch (RuntimeException e) {
+                rejection = e;
+                throw e;
+            }
+            return;
+        }
+        append(Op.LOCAL_DATE_TIME, 0, adjusted);
     }
 
     void encodeUuid(UUID value) throws IOException {
         require(Kind.UUID, "a UUID");
-        write(Op.UUID, 0, value);
+        if (depth == 0) {
+            StructBuilder target = record();
+            int col = columns[0];
+            try {
+                target.setUuid(col, value);
+            } catch (RuntimeException e) {
+                rejection = e;
+                throw e;
+            }
+            return;
+        }
+        append(Op.UUID, 0, value);
     }
 
     @Override
@@ -330,7 +532,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
     private String path(int end) {
         StringBuilder path = new StringBuilder();
         for (int i = 0; i <= end; i++) {
-            if (scopes[i] instanceof Struct struct) {
+            if (scopes[i] instanceof Struct struct && columns[i] >= 0) {
                 path.append(path.isEmpty() ? "" : ".").append(struct.columns[columns[i]].name());
             }
         }
@@ -346,7 +548,11 @@ final class ParquetEncoder implements KeysAwareEncoder {
     }
 
     private static boolean isExact(int nanos, ChronoUnit unit) {
-        return nanos % (int) unit.getDuration().toNanos() == 0;
+        return switch (unit) {
+            case MILLIS -> nanos % 1_000_000 == 0;
+            case MICROS -> nanos % 1_000 == 0;
+            default -> true;
+        };
     }
 
     private Leaf require(Kind kind, String value) throws SerdeException {
@@ -379,7 +585,13 @@ final class ParquetEncoder implements KeysAwareEncoder {
     private ColumnNode column() throws SerdeException {
         requireMapKey();
         return switch (scopes[depth]) {
-            case Struct struct -> struct.columns[columns[depth]];
+            case Struct struct -> {
+                int col = columns[depth];
+                if (col < 0) {
+                    throw new SerdeException("No column key was written before the value");
+                }
+                yield struct.columns[col];
+            }
             case ListOf list -> list.element();
             case MapOf map -> map.value();
             case Leaf leaf -> throw new IllegalStateException("The column [" + leaf.name() + "] is not a structure");
@@ -407,30 +619,40 @@ final class ParquetEncoder implements KeysAwareEncoder {
         return new IllegalStateException("Unbalanced structures");
     }
 
-    private void write(Op op, long number, @Nullable Object object) {
-        append(op, number, object);
-        if (depth == 0) {
-            setColumn();
-            size = 0;
-        }
-    }
-
     /**
      * Sets the column of the record that the tape holds the value of.
      */
     private void setColumn() {
         position = 0;
+        StructBuilder target = record();
         try {
-            set(record());
+            set(target);
         } catch (RuntimeException e) {
             rejection = e;
             throw e;
         }
     }
 
+    private void clearTape() {
+        if (size > 0) {
+            Arrays.fill(objects, 0, size, null);
+            size = 0;
+        }
+        mapValue = NO_MAP_VALUE;
+        if (ops.length > MAX_RETAINED_TAPE_SIZE) {
+            ops = new Op[INITIAL_TAPE_SIZE];
+            opColumns = new int[INITIAL_TAPE_SIZE];
+            numbers = new long[INITIAL_TAPE_SIZE];
+            objects = new Object[INITIAL_TAPE_SIZE];
+        }
+    }
+
     private void append(Op op, long number, @Nullable Object object) {
         if (size == ops.length) {
-            int capacity = size * 2;
+            if (size == MAX_TAPE_SIZE) {
+                throw new IllegalStateException("Nested record exceeds maximum encoder tape size");
+            }
+            int capacity = size > MAX_TAPE_SIZE / 2 ? MAX_TAPE_SIZE : size * 2;
             ops = Arrays.copyOf(ops, capacity);
             opColumns = Arrays.copyOf(opColumns, capacity);
             numbers = Arrays.copyOf(numbers, capacity);

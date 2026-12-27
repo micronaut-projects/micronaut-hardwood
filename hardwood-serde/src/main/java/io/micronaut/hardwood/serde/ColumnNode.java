@@ -22,6 +22,7 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.util.CollectionUtils;
 import io.micronaut.serde.Keys;
 import io.micronaut.serde.KeysSupport;
+import io.micronaut.serde.exceptions.SerdeException;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
@@ -34,21 +35,34 @@ import java.util.Map;
 @Internal
 sealed interface ColumnNode {
 
-    static ColumnNode of(SchemaNode schema) {
+    int DEFAULT_MAX_DEPTH = 1024;
+
+    static ColumnNode of(SchemaNode schema) throws SerdeException {
+        return of(schema, DEFAULT_MAX_DEPTH);
+    }
+
+    static ColumnNode of(SchemaNode schema, int maxDepth) throws SerdeException {
+        return of(schema, 0, maxDepth);
+    }
+
+    private static ColumnNode of(SchemaNode schema, int depth, int maxDepth) throws SerdeException {
+        if (depth > maxDepth) {
+            throw new SerdeException("The Parquet schema exceeds the maximum nesting depth of " + maxDepth);
+        }
         if (schema instanceof SchemaNode.PrimitiveNode primitive) {
             return new Leaf(primitive.name(), Kind.of(primitive), unit(primitive.logicalType()), description(primitive));
         }
         SchemaNode.GroupNode group = (SchemaNode.GroupNode) schema;
         SchemaNode element = group.getListElement();
         if (element != null) {
-            return new ListOf(group.name(), of(element));
+            return new ListOf(group.name(), of(element, depth + 1, maxDepth));
         }
         SchemaNode key = group.getMapKey();
         SchemaNode value = group.getMapValue();
         if (key != null && value != null) {
-            return new MapOf(group.name(), of(key), of(value));
+            return new MapOf(group.name(), of(key, depth + 1, maxDepth), of(value, depth + 1, maxDepth));
         }
-        return new Struct(group);
+        return new Struct(group, depth, maxDepth);
     }
 
     private static String description(SchemaNode.PrimitiveNode node) {
@@ -94,7 +108,7 @@ sealed interface ColumnNode {
                 case LogicalType.EnumType ignored -> TEXT;
                 case LogicalType.JsonType ignored -> TEXT;
                 case LogicalType.DateType ignored -> DATE;
-                case LogicalType.TimeType ignored -> TIME;
+                case LogicalType.TimeType time -> time.isAdjustedToUTC() ? UNSUPPORTED : TIME;
                 case LogicalType.TimestampType timestamp -> timestamp.isAdjustedToUTC() ? INSTANT : LOCAL_DATE_TIME;
                 case LogicalType.DecimalType ignored -> DECIMAL;
                 case LogicalType.UuidType ignored -> UUID;
@@ -166,7 +180,7 @@ sealed interface ColumnNode {
 
         @Override
         public int depth() {
-            return 1 + value.depth();
+            return 1 + Math.max(key.depth(), value.depth());
         }
     }
 
@@ -183,9 +197,13 @@ sealed interface ColumnNode {
         private @Nullable Keys keys;
         private int[] keyColumns = new int[0];
 
-        private Struct(SchemaNode.GroupNode group) {
+        private Struct(SchemaNode.GroupNode group, int depth, int maxDepth) throws SerdeException {
             this.name = group.name();
-            this.columns = group.children().stream().map(ColumnNode::of).toArray(ColumnNode[]::new);
+            ColumnNode[] children = new ColumnNode[group.children().size()];
+            for (int i = 0; i < children.length; i++) {
+                children[i] = of(group.children().get(i), depth + 1, maxDepth);
+            }
+            this.columns = children;
             this.indexes = CollectionUtils.newHashMap(columns.length);
             for (int i = 0; i < columns.length; i++) {
                 indexes.put(columns[i].name(), i);

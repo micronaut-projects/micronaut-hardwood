@@ -57,7 +57,7 @@ final class ParquetFixture {
     @SuppressWarnings("unchecked")
     static <T> FileSchema schema(ApplicationContext context, Class<T> type) {
         return context.getBeansOfType(ParquetSchemaDefinition.class).stream()
-            .filter(definition -> definition.type().equals(type))
+            .filter(definition -> definition.type().getType().equals(type))
             .map(definition -> ((ParquetSchemaDefinition<T>) definition).schema())
             .findFirst()
             .orElseThrow();
