@@ -49,8 +49,10 @@ import javax.lang.model.element.Modifier;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -76,13 +78,14 @@ final class ParquetSchemaSourceGen {
     private static final ClassTypeDef COLUMN_ENCODING = ClassTypeDef.of(ColumnEncoding.class);
     private static final ClassTypeDef REPETITION = ClassTypeDef.of(RepetitionType.class);
 
-    private final boolean expressionLambdas;
+    private final boolean kotlin;
 
     /**
-     * @param expressionLambdas Whether lambdas are written with an expression body instead of a block
+     * @param kotlin Whether the class is written as Kotlin, which needs lambdas with an expression body, and
+     *               constants that {@link KotlinConstants} declares in the source
      */
-    ParquetSchemaSourceGen(boolean expressionLambdas) {
-        this.expressionLambdas = expressionLambdas;
+    ParquetSchemaSourceGen(boolean kotlin) {
+        this.kotlin = kotlin;
     }
 
     /**
@@ -144,12 +147,15 @@ final class ParquetSchemaSourceGen {
                 .returns(FileSchema.class)
                 .build((self, parameters) -> type.getStaticField(schemaField).returning()))
             .addMethod(createSchema);
-        constants(columns).forEach((constant, column) -> definition.addField(FieldDef.builder(constant)
-            .ofType(TypeDef.STRING)
-            .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
-            .addJavadoc("The name of a column.")
-            .initializer(ExpressionDef.constant(column))
-            .build()));
+        List<String> constants = constants(columns);
+        for (int i = 0; i < constants.size(); i++) {
+            definition.addField(FieldDef.builder(constants.get(i))
+                .ofType(TypeDef.STRING)
+                .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
+                .addJavadoc("The name of a column.")
+                .initializer(ExpressionDef.constant(kotlin ? KotlinConstants.placeholder(i) : columns.get(i).name()))
+                .build());
+        }
         Map<String, Storage> storage = storage(element, columns);
         if (!storage.isEmpty()) {
             definition.addMethod(MethodDef.builder("configure")
@@ -167,18 +173,18 @@ final class ParquetSchemaSourceGen {
      * name that is taken gets an underscore at the end.
      *
      * @param columns The columns of the type
-     * @return The column names by the names of their constants
+     * @return The names of the constants, in the order of the columns
      */
-    private static Map<String, String> constants(List<Column> columns) {
-        Map<String, String> constants = new LinkedHashMap<>();
+    private static List<String> constants(List<Column> columns) {
+        Set<String> constants = new LinkedHashSet<>();
         for (Column column : columns) {
             String constant = constantName(column.property());
-            while (constant.equals(SCHEMA_FIELD) || constants.containsKey(constant)) {
+            while (constant.equals(SCHEMA_FIELD) || constants.contains(constant)) {
                 constant += "_";
             }
-            constants.put(constant, column.name());
+            constants.add(constant);
         }
-        return constants;
+        return List.copyOf(constants);
     }
 
     private static String constantName(String property) {
@@ -365,7 +371,7 @@ final class ParquetSchemaSourceGen {
             .getLambda(Map.of("T", TypeDef.of(builderType)))
             .implement(List.of(parameter), (self, parameters) -> {
                 ExpressionDef declaration = body.apply(parameters.getFirst());
-                return expressionLambdas ? declaration.returning() : (StatementDef) declaration;
+                return kotlin ? declaration.returning() : (StatementDef) declaration;
             });
     }
 

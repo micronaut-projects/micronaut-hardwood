@@ -66,7 +66,9 @@ class PersonSchemaTest {
                 row.setLong(PersonParquetSchema.ID, person.id)
                     .setString(PersonParquetSchema.NAME, person.name)
                     .setDate(PersonParquetSchema.HIRED, person.hired)
-                    .setList(PersonParquetSchema.PHONES) { phones -> person.phones?.forEach { phones.addString(it) } }
+                person.phones?.let { numbers ->
+                    row.setList(PersonParquetSchema.PHONES) { phones -> numbers.forEach { phones.addString(it) } }
+                }
             }
         }
         // end::write[]

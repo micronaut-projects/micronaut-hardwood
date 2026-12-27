@@ -67,7 +67,9 @@ class PersonSchemaTest extends Specification {
                 row.setLong(PersonParquetSchema.ID, person.id())
                     .setString(PersonParquetSchema.NAME, person.name())
                     .setDate(PersonParquetSchema.HIRED, person.hired())
-                    .setList(PersonParquetSchema.PHONES) { phones -> person.phones().each { phones.addString(it) } }
+                if (person.phones() != null) {
+                    row.setList(PersonParquetSchema.PHONES) { phones -> person.phones().each { phones.addString(it) } }
+                }
             }
         }
         // end::write[]
