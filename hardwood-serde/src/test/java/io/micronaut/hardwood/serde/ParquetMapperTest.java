@@ -599,6 +599,11 @@ class ParquetMapperTest {
             assertFalse(reader.iterator().hasNext());
         }
         assertThrows(IllegalStateException.class, reader::iterator);
+
+        ParquetReadOptions unknownColumn = ParquetReadOptions.builder().filter(FilterPredicate.eq("unknown", 1)).limit(0).build();
+        try (ParquetRecordReader<Item> filtered = parquet.reader(InputFile.of(file.buffer()), Item.class, unknownColumn)) {
+            assertThrows(IllegalArgumentException.class, filtered::iterator);
+        }
     }
 
     @Test
@@ -614,6 +619,11 @@ class ParquetMapperTest {
             assertEquals("text", writeOne(mapper, directory.resolve("text.parquet"), (Argument) Argument.of(Unknown.class, String.class), new Unknown<>("a")));
             assertEquals("number", writeOne(mapper, directory.resolve("number.parquet"), (Argument) Argument.of(Unknown.class, Long.class), new Unknown<>(1L)));
             Argument<?> other = Argument.of(Unknown.class, Integer.class);
+            assertThrows(IllegalArgumentException.class, () -> mapper.writer(OutputFile.inMemory(), other));
+
+            local.registerSingleton(ParquetSchemaDefinition.class, definition(Argument.of(Unknown.class), FileSchema.builder("raw")
+                .primitive("value", LogicalType.string(), RepetitionType.REQUIRED).build()));
+            assertEquals("raw", writeOne(mapper, directory.resolve("raw.parquet"), (Argument) Argument.of(Unknown.class), new Unknown<>("a")));
             assertThrows(IllegalArgumentException.class, () -> mapper.writer(OutputFile.inMemory(), other));
         }
     }

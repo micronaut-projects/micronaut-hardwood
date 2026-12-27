@@ -102,7 +102,7 @@ record SchemaOfTypeQualifier(Argument<?> type, BeanContext beanContext) implemen
      * the same here, and what is known of {@code T} does not tell which type arguments it allows.
      */
     private static boolean isForAnyArguments(Argument<?> described) {
-        return Stream.of(described.getTypeParameters()).allMatch(parameter -> parameter instanceof WildcardArgument<?> wildcard
+        return described.getTypeParameters().length > 0 && Stream.of(described.getTypeParameters()).allMatch(parameter -> parameter instanceof WildcardArgument<?> wildcard
             && !wildcard.hasLowerBound() && wildcard.getUpperBounds().stream().allMatch(bound -> bound.getType() == Object.class));
     }
 
