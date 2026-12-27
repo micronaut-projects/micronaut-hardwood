@@ -11,9 +11,11 @@ plugins {
 
 rootProject.name = 'hardwood-parent'
 
+include 'benchmarks'
 include 'hardwood'
 include 'hardwood-bom'
 include 'hardwood-processor'
+include 'hardwood-serde'
 include 'test-suite'
 
 enableFeaturePreview 'TYPESAFE_PROJECT_ACCESSORS'
