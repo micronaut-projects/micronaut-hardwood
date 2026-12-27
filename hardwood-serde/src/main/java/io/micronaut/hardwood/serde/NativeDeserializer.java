@@ -19,6 +19,7 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import io.micronaut.serde.Decoder;
 import io.micronaut.serde.Deserializer;
+import io.micronaut.serde.FormattedDeserializer;
 import io.micronaut.serde.WrappedDecoder;
 import io.micronaut.serde.exceptions.SerdeException;
 
@@ -37,12 +38,14 @@ import java.util.UUID;
  * Reads a value of the Parquet type that {@link NativeSerializer} writes. Text is still parsed, because
  * many writers store a UUID or a date as text.
  *
+ * <p>Like {@link NativeSerializer} it says that it handles formats, or it would be replaced for some of them.</p>
+ *
  * @param builtIn The deserializer it replaces
  * @param reader  Reads the value from a column
  * @param <T>     The type of the value
  */
 @Internal
-record NativeDeserializer<T>(Deserializer<T> builtIn, Reader<T> reader) implements Deserializer<T> {
+record NativeDeserializer<T>(Deserializer<T> builtIn, Reader<T> reader) implements FormattedDeserializer<T> {
 
     static final Map<Class<?>, Reader<?>> READERS = Map.of(
         LocalDate.class, (Reader<LocalDate>) ParquetDecoder::decodeDate,

@@ -67,6 +67,7 @@ import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -77,6 +78,7 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -161,6 +163,20 @@ class RecordDecoderTest {
             assertEquals(0, deserializer.records);
             assertEquals(List.of(new Custom("Ada 1")), ParquetFixture.decode(custom, Custom.class, file));
             assertEquals(1, deserializer.records);
+        }
+    }
+
+    @Test
+    void everyRecordHasAContextOfItsOwn() throws IOException {
+        FileSchema schema = FileSchema.builder("x").primitive("name", LogicalType.string(), REQUIRED).build();
+        ByteBuffer file = ParquetFixture.byHand(schema, List.of("Ada", "Bob"), (row, name) -> row.setString("name", name));
+
+        try (ApplicationContext custom = ApplicationContext.run(Map.of("test.custom-deserializer", true))) {
+            CustomDeserializer deserializer = custom.getBean(CustomDeserializer.class);
+
+            assertEquals(List.of(new Custom("Ada"), new Custom("Bob")), ParquetFixture.decode(custom, Custom.class, file));
+            assertEquals(2, deserializer.contexts.size());
+            assertNotSame(deserializer.contexts.get(0), deserializer.contexts.get(1));
         }
     }
 
@@ -959,11 +975,13 @@ class RecordDecoderTest {
     @Singleton
     @Requires(property = "test.custom-deserializer")
     static class CustomDeserializer implements Deserializer<Custom> {
-        int records;
+        private final List<DecoderContext> contexts = new ArrayList<>();
+        private int records;
 
         @Override
         public Custom deserialize(Decoder decoder, DecoderContext context, Argument<? super Custom> type) throws IOException {
             records++;
+            contexts.add(context);
             StringBuilder values = new StringBuilder();
             try (Decoder object = decoder.decodeObject(type)) {
                 while (object.decodeKey() != null) {
