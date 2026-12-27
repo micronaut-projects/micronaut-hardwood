@@ -93,10 +93,17 @@ final class DefaultRecordReader<T> implements ParquetRecordReader<T> {
             if (options.skip() != null) {
                 builder.skip(options.skip());
             }
-            if (options.limit() != null) {
-                builder.head(options.limit());
+            Long limit = options.limit();
+            boolean none = limit != null && limit == 0;
+            if (limit != null && !none) {
+                builder.head(limit);
             }
-            return new RecordIterator(builder.build());
+            RecordIterator records = new RecordIterator(builder.build());
+            if (none) {
+                // Hardwood takes no limit of zero
+                records.finish();
+            }
+            return records;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

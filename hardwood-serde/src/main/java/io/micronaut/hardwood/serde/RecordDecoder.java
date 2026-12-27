@@ -77,7 +77,7 @@ final class RecordDecoder<T> {
                 .map(SerdeConfiguration::getMaximumNestingDepth)
                 .orElse(ColumnNode.DEFAULT_MAX_DEPTH);
         }
-        this.required = new RequiredColumns(registry.introspections());
+        this.required = new RequiredColumns(registry);
         SchemaNode.GroupNode file = schema.getRootNode();
         Set<String> names = PropertyNames.of(registry.introspections(), type, deserializer);
         if (names == null || file.children().isEmpty()) {
