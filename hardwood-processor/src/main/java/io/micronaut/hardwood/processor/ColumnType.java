@@ -17,6 +17,9 @@ package io.micronaut.hardwood.processor;
 
 import dev.hardwood.metadata.LogicalType;
 import dev.hardwood.metadata.PhysicalType;
+import dev.hardwood.metadata.RepetitionType;
+import dev.hardwood.schema.ColumnSchema;
+import dev.hardwood.schema.FileSchema;
 import io.micronaut.core.annotation.Internal;
 import org.jspecify.annotations.Nullable;
 
@@ -48,6 +51,12 @@ sealed interface ColumnType {
      * A reference to a file.
      */
     record FileReference() implements ColumnType {
+
+        /**
+         * The names of the columns that the format puts into it.
+         */
+        static final List<String> CHILDREN = FileSchema.builder("file").file("file", RepetitionType.OPTIONAL).build()
+            .getColumns().stream().map(ColumnSchema::name).toList();
     }
 
     /**

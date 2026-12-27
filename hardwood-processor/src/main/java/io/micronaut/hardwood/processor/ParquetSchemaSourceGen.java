@@ -275,6 +275,7 @@ final class ParquetSchemaSourceGen {
                 collectStorage(entries + ".key", map.key(), storage);
                 collectStorage(entries + ".value", map.value(), storage);
             }
+            case FileReference ignored -> FileReference.CHILDREN.forEach(child -> storage.accept(path + "." + child, Storage.DEFAULT));
             default -> {
                 // a leaf has nothing below it
             }

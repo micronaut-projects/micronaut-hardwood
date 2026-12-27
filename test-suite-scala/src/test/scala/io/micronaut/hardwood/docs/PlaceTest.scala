@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.{assertArrayEquals, assertEquals}
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
+import java.nio.{ByteBuffer, ByteOrder}
 import java.nio.file.Path
 import scala.util.Using
 
@@ -29,7 +30,7 @@ class PlaceTest:
   def writesAndReadsThem(@TempDir directory: Path): Unit =
     val path = directory.resolve("places.parquet")
     val place = Place(
-      "Library", Array[Byte](1, 1, 0, 0, 0), Map("floors" -> 3, "open" -> true),
+      "Library", point(4.9, 52.4), Map("floors" -> 3, "open" -> true),
       Array(0.5f, -1f, 2f), PqFile.external("s3://photos/library.png")
     )
     Using.resource(parquet.writer(path, classOf[Place]))(_.write(place))
@@ -39,3 +40,7 @@ class PlaceTest:
     assertEquals(place.details, read.details)
     assertArrayEquals(place.embedding, read.embedding)
     assertEquals(place.photo, read.photo)
+
+  // A point in the binary format for shapes (WKB): the byte order, the type and the coordinates
+  private def point(longitude: Double, latitude: Double): Array[Byte] =
+    ByteBuffer.allocate(21).order(ByteOrder.LITTLE_ENDIAN).put(1.toByte).putInt(1).putDouble(longitude).putDouble(latitude).array()

@@ -132,10 +132,10 @@ final class Documents {
      * @param tree A tree
      * @param path The column, for error messages
      * @return Its JSON document
-     * @throws IOException if it cannot be written
+     * @throws IOException if it cannot be written, or could not be read again
      */
     String write(JsonNode tree, String path) throws IOException {
-        requireFinite(tree, path);
+        requireValid(tree, path, 0);
         StringWriter text = new StringWriter();
         try (JsonGenerator generator = JSON.createGenerator(ObjectWriteContext.empty(), text)) {
             JsonNodeTreeCodec.getInstance().writeTree(generator, tree);
@@ -145,17 +145,16 @@ final class Documents {
         return text.toString();
     }
 
-    /**
-     * Jackson would write these numbers as text.
-     */
-    private static void requireFinite(JsonNode tree, String path) throws SerdeException {
+    private void requireValid(JsonNode tree, String path, int depth) throws SerdeException {
+        requireDepth(depth);
         if (tree.isNumber()) {
+            // Jackson would write these numbers as text
             if ((tree.getNumberValue() instanceof Double || tree.getNumberValue() instanceof Float) && !Double.isFinite(tree.getDoubleValue())) {
                 throw new SerdeException("Cannot write " + tree.getNumberValue() + " to the column [" + path + "], because JSON has no such number");
             }
         } else if (tree.isContainerNode()) {
             for (JsonNode value : tree.values()) {
-                requireFinite(value, path);
+                requireValid(value, path, depth + 1);
             }
         }
     }

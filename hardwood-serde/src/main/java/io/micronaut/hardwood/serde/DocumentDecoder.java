@@ -27,10 +27,12 @@ import org.jspecify.annotations.Nullable;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.Base64;
 
 /**
  * Reads values from the tree of a document. The decoder of Micronaut Serialization for a tree cuts off a number
- * that is too large for the type it is read as, which this one refuses, as {@link ParquetDecoder} does.
+ * that is too large for the type it is read as, which this one refuses, as {@link ParquetDecoder} does. A number
+ * may be rounded, but not to zero or infinity.
  */
 @Internal
 final class DocumentDecoder extends DelegatingDecoder {
@@ -82,7 +84,11 @@ final class DocumentDecoder extends DelegatingDecoder {
 
     @Override
     public byte decodeByte() throws IOException {
-        return (byte) decodeInteger(Byte.MIN_VALUE, Byte.MAX_VALUE, "a byte");
+        return toByte(decodeNumber());
+    }
+
+    private byte toByte(Number number) throws IOException {
+        return (byte) toInteger(number, Byte.MIN_VALUE, Byte.MAX_VALUE, "a byte");
     }
 
     @Override
@@ -92,7 +98,7 @@ final class DocumentDecoder extends DelegatingDecoder {
 
     @Override
     public short decodeShort() throws IOException {
-        return (short) decodeInteger(Short.MIN_VALUE, Short.MAX_VALUE, "a short");
+        return (short) toInteger(decodeNumber(), Short.MIN_VALUE, Short.MAX_VALUE, "a short");
     }
 
     @Override
@@ -102,7 +108,7 @@ final class DocumentDecoder extends DelegatingDecoder {
 
     @Override
     public int decodeInt() throws IOException {
-        return (int) decodeInteger(Integer.MIN_VALUE, Integer.MAX_VALUE, "an int");
+        return (int) toInteger(decodeNumber(), Integer.MIN_VALUE, Integer.MAX_VALUE, "an int");
     }
 
     @Override
@@ -112,7 +118,7 @@ final class DocumentDecoder extends DelegatingDecoder {
 
     @Override
     public long decodeLong() throws IOException {
-        return decodeInteger(Long.MIN_VALUE, Long.MAX_VALUE, "a long");
+        return toInteger(decodeNumber(), Long.MIN_VALUE, Long.MAX_VALUE, "a long");
     }
 
     @Override
@@ -124,7 +130,7 @@ final class DocumentDecoder extends DelegatingDecoder {
     public float decodeFloat() throws IOException {
         Number number = decodeNumber();
         float value = number.floatValue();
-        if (Float.isInfinite(value)) {
+        if (isLost(number, value)) {
             throw outOfRange(number, "a float");
         }
         return value;
@@ -139,7 +145,7 @@ final class DocumentDecoder extends DelegatingDecoder {
     public double decodeDouble() throws IOException {
         Number number = decodeNumber();
         double value = number.doubleValue();
-        if (Double.isInfinite(value)) {
+        if (isLost(number, value)) {
             throw outOfRange(number, "a double");
         }
         return value;
@@ -150,22 +156,55 @@ final class DocumentDecoder extends DelegatingDecoder {
         return decodeNull() ? null : decodeDouble();
     }
 
+    private static boolean isLost(Number number, double value) {
+        if (Double.isInfinite(value)) {
+            // A variant can have an infinite number
+            return !(number instanceof Double || number instanceof Float) || Double.isFinite(number.doubleValue());
+        }
+        return value == 0 && new BigDecimal(number.toString()).signum() != 0;
+    }
+
+    @Override
+    public byte[] decodeBinary() throws IOException {
+        JsonNode node = tree.decodeNode();
+        if (node.isString()) {
+            try {
+                return Base64.getDecoder().decode(node.getStringValue());
+            } catch (IllegalArgumentException e) {
+                throw createDeserializationException("Not Base64: " + e.getMessage(), null);
+            }
+        }
+        if (!node.isArray()) {
+            throw createDeserializationException("Not binary data, which is a text in Base64 or an array of bytes", null);
+        }
+        byte[] bytes = new byte[node.size()];
+        for (int i = 0; i < bytes.length; i++) {
+            bytes[i] = toByte(requireNumber(node.get(i)));
+        }
+        return bytes;
+    }
+
+    @Override
+    public byte @Nullable [] decodeBinaryNullable() throws IOException {
+        return decodeNull() ? null : decodeBinary();
+    }
+
     @Override
     public BigInteger decodeBigInteger() throws IOException {
         Number number = decodeNumber();
         if (number instanceof BigInteger integer) {
             return integer;
         }
-        BigDecimal value = new BigDecimal(number.toString());
-        // A few characters are enough for a number with billions of digits
-        if (value.scale() < -MAX_ZEROS) {
-            throw outOfRange(number, A_BIG_INTEGER);
-        }
         try {
-            return value.toBigIntegerExact();
-        } catch (ArithmeticException e) {
-            throw outOfRange(number, A_BIG_INTEGER);
+            BigDecimal value = new BigDecimal(number.toString());
+            // A few characters are enough for a number with billions of digits
+            if (value.scale() >= -MAX_ZEROS) {
+                return value.toBigIntegerExact();
+            }
+        } catch (ArithmeticException | NumberFormatException e) {
+            // A fraction or not a number
         }
+        throw outOfRange(number, A_BIG_INTEGER);
     }
 
     @Override
@@ -179,6 +218,10 @@ final class DocumentDecoder extends DelegatingDecoder {
         if (node.isNull()) {
             throw NullValueSerdeException.unexpectedToken("a number in the column [" + path + "]", "NULL");
         }
+        return requireNumber(node);
+    }
+
+    private Number requireNumber(JsonNode node) throws IOException {
         if (!node.isNumber()) {
             throw createDeserializationException("Not a number", null);
         }
@@ -190,8 +233,7 @@ final class DocumentDecoder extends DelegatingDecoder {
         return decodeNull() ? null : decodeNumber();
     }
 
-    private long decodeInteger(long min, long max, String target) throws IOException {
-        Number number = decodeNumber();
+    private long toInteger(Number number, long min, long max, String target) throws IOException {
         long value;
         if (number instanceof Integer || number instanceof Long) {
             value = number.longValue();

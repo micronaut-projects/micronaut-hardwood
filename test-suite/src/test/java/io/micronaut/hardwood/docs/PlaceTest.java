@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -50,7 +52,7 @@ class PlaceTest {
     @Test
     void writesAndReadsThem(@TempDir Path directory) throws IOException {
         Path path = directory.resolve("places.parquet");
-        Place place = new Place("Library", new byte[] {1, 1, 0, 0, 0}, Map.of("floors", 3, "tags", List.of("books", "quiet")),
+        Place place = new Place("Library", point(4.9, 52.4), Map.of("floors", 3, "tags", List.of("books", "quiet")),
             new float[] {0.5f, -1, 2}, PqFile.external("s3://photos/library.png"));
         try (ParquetRecordWriter<Place> places = parquet.writer(path, Place.class)) {
             places.write(place);
@@ -62,5 +64,10 @@ class PlaceTest {
             assertArrayEquals(place.embedding(), read.embedding());
             assertEquals(place.photo(), read.photo());
         }
+    }
+
+    // A point in the binary format for shapes (WKB): the byte order, the type and the coordinates
+    private static byte[] point(double longitude, double latitude) {
+        return ByteBuffer.allocate(21).order(ByteOrder.LITTLE_ENDIAN).put((byte) 1).putInt(1).putDouble(longitude).putDouble(latitude).array();
     }
 }
