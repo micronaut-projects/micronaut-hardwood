@@ -32,6 +32,7 @@ import io.micronaut.serde.SerdeIntrospections;
 import io.micronaut.serde.config.DeserializationConfiguration;
 import io.micronaut.serde.config.SerdeConfiguration;
 import io.micronaut.serde.config.SerializationConfiguration;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -72,9 +73,13 @@ final class ParquetFixture {
     }
 
     static <T> ByteBuffer encode(ApplicationContext context, Class<T> type, FileSchema schema, List<T> records) throws IOException {
+        return encode(context, type, schema, null, records);
+    }
+
+    static <T> ByteBuffer encode(ApplicationContext context, Class<T> type, FileSchema schema, @Nullable Class<?> view, List<T> records) throws IOException {
         InMemoryOutputFile file = OutputFile.inMemory();
-        try (ParquetFileWriter writer = ParquetFileWriter.create(file, schema);
-             RecordEncoder<T> encoder = new RecordEncoder<>(registry(context), schema, Argument.of(type))) {
+        RecordEncoder<T> encoder = new RecordEncoder<>(registry(context), schema, Argument.of(type), view);
+        try (ParquetFileWriter writer = ParquetFileWriter.create(file, schema)) {
             for (T instance : records) {
                 encoder.write(writer.rowWriter(), instance);
             }
