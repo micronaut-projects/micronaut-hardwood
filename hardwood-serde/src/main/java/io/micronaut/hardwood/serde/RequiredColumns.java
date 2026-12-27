@@ -22,8 +22,8 @@ import io.micronaut.core.beans.exceptions.IntrospectionException;
 import io.micronaut.core.bind.annotation.Bindable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.serde.Keys;
-import io.micronaut.serde.SerdeIntrospections;
 import io.micronaut.serde.config.annotation.SerdeConfig;
+import io.micronaut.serde.config.naming.PropertyNamingStrategy;
 import io.micronaut.serde.exceptions.SerdeException;
 
 import java.util.Arrays;
@@ -39,10 +39,10 @@ import java.util.stream.Collectors;
  * object from what a document has, and passes zero for a number that is missing. That is not wanted when
  * the column was renamed or belongs to another file.
  *
- * @param introspections The introspections of the types that are read
+ * @param registry Has the introspections and naming strategies of the types that are read
  */
 @Internal
-record RequiredColumns(SerdeIntrospections introspections) {
+record RequiredColumns(ParquetSerdeRegistry registry) {
 
     private static final Set<String> OPTIONAL_PRIMITIVES = Set.of("java.util.OptionalInt", "java.util.OptionalLong", "java.util.OptionalDouble");
 
@@ -113,24 +113,32 @@ record RequiredColumns(SerdeIntrospections introspections) {
         }
         BeanIntrospection<?> introspection;
         try {
-            introspection = introspections.getDeserializableIntrospection(type);
+            introspection = registry.introspections().getDeserializableIntrospection(type);
         } catch (IntrospectionException e) {
             // Its deserializer decides
             return;
         }
-        if (introspection.isPresent(SerdeConfig.class, SerdeConfig.RUNTIME_NAMING)) {
-            // Runtime naming strategies cannot be evaluated statically against constructor parameter names
-            return;
-        }
         for (Argument<?> argument : introspection.getConstructorArguments()) {
             AnnotationMetadata metadata = PropertyNames.metadata(introspection, argument);
-            String name = PropertyNames.name(introspection, argument.getName(), metadata);
+            String name = name(introspection, argument, metadata);
             if (missing.contains(name) && isRequired(argument, metadata) && !isIgnored(argument, metadata)
                 && Arrays.stream(metadata.stringValues(SerdeConfig.class, SerdeConfig.ALIASES)).noneMatch(present)) {
                 throw new SerdeException(message.apply(name) + ", which [" + type.getType().getName()
                     + "] requires. Make the property nullable or give it a default value to read files without it");
             }
         }
+    }
+
+    /**
+     * The name of a constructor parameter, for which the application can have a naming strategy of its own.
+     */
+    private String name(BeanIntrospection<?> introspection, Argument<?> argument, AnnotationMetadata metadata) throws SerdeException {
+        Class<? extends PropertyNamingStrategy> strategy = metadata.<PropertyNamingStrategy>classValue(SerdeConfig.class, SerdeConfig.RUNTIME_NAMING)
+            .or(() -> introspection.classValue(SerdeConfig.class, SerdeConfig.RUNTIME_NAMING))
+            .orElse(null);
+        return strategy == null || metadata.isPresent(SerdeConfig.class, SerdeConfig.PROPERTY)
+            ? PropertyNames.name(introspection, argument.getName(), metadata)
+            : registry.findNamingStrategy(strategy).translate(argument);
     }
 
     static String path(String parent, String name) {

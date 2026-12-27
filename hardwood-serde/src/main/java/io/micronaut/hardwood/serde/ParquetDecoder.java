@@ -422,11 +422,12 @@ abstract class ParquetDecoder implements Decoder {
 
     /**
      * Micronaut Serialization converts the keys from text, which works for the keys that happen to fit and
-     * can make different keys the same. They follow the same rules as other numbers.
+     * can make different keys the same. They follow the same rules as other numbers, which are not read from
+     * text either.
      */
     private void requireKeys(MapOf map, Class<?> type) throws SerdeException {
         Integer bits = KEY_BITS.get(type);
-        if (bits == null || !(map.key() instanceof Leaf key) || key.isText()) {
+        if (bits == null || !(map.key() instanceof Leaf key)) {
             return;
         }
         boolean fits = switch (key.kind()) {

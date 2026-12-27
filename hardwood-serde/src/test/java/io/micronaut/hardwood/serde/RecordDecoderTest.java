@@ -42,6 +42,7 @@ import dev.hardwood.writer.MapBuilder;
 import dev.hardwood.writer.StructBuilder;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.core.annotation.AnnotatedElement;
 import io.micronaut.core.annotation.Introspected;
 import io.micronaut.core.beans.BeanIntrospection;
 import io.micronaut.core.bind.annotation.Bindable;
@@ -50,6 +51,7 @@ import io.micronaut.json.tree.JsonNode;
 import io.micronaut.serde.Decoder;
 import io.micronaut.serde.Deserializer;
 import io.micronaut.serde.annotation.Serdeable;
+import io.micronaut.serde.config.naming.PropertyNamingStrategy;
 import io.micronaut.serde.config.naming.SnakeCaseStrategy;
 import io.micronaut.serde.exceptions.SerdeException;
 import jakarta.inject.Singleton;
@@ -480,6 +482,30 @@ class RecordDecoderTest {
     }
 
     @Test
+    void textIsNotReadAsTheNumericKeysOfAMap() throws IOException {
+        ByteBuffer file = keys(LogicalType.string(), null, map -> {
+            map.addStringKey("1").setIntValue(1);
+            map.addStringKey("01").setIntValue(2);
+        });
+
+        SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, DoubleKeys.class, file));
+        assertEquals("Cannot read keys of the type Double from the map in the column [map], which has keys of the type TEXT", e.getMessage());
+        assertEquals(List.of(new TextKeys(Map.of("1", 1, "01", 2))), ParquetFixture.decode(context, TextKeys.class, file));
+    }
+
+    @Test
+    void aColumnNamedAtRuntimeCanBeRequired() throws IOException {
+        FileSchema schema = FileSchema.builder("x").primitive("column_count", PhysicalType.INT32, REQUIRED).build();
+        FileSchema other = FileSchema.builder("x").primitive("count", PhysicalType.INT32, REQUIRED).primitive("column_note", LogicalType.string(), REQUIRED).build();
+
+        assertEquals(List.of(new NamedAtRuntime(1, null)), ParquetFixture.decode(context, NamedAtRuntime.class, file(schema, row -> row.setInt("column_count", 1))));
+        ByteBuffer file = file(other, row -> row.setInt("count", 1).setString("column_note", "a"));
+        SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, NamedAtRuntime.class, file));
+        assertEquals("The file has no column [column_count], which [" + NamedAtRuntime.class.getName()
+            + "] requires. Make the property nullable or give it a default value to read files without it", e.getMessage());
+    }
+
+    @Test
     void theTypeParametersOfAnObjectAreNotThoseOfAMap() throws IOException {
         FileSchema schema = FileSchema.builder("x")
             .map("value", REQUIRED, key -> key.primitive(PhysicalType.BOOLEAN), value -> value.primitive(PhysicalType.INT32, REQUIRED))
@@ -754,6 +780,22 @@ class RecordDecoderTest {
 
     @Serdeable
     record DoubleKeys(Map<Double, Integer> map) {
+    }
+
+    @Serdeable
+    record TextKeys(Map<String, Integer> map) {
+    }
+
+    @Serdeable(naming = ColumnStrategy.class)
+    record NamedAtRuntime(int count, @Nullable String note) {
+    }
+
+    @Singleton
+    static class ColumnStrategy implements PropertyNamingStrategy {
+        @Override
+        public String translate(AnnotatedElement element) {
+            return "column_" + element.getName();
+        }
     }
 
     @Serdeable

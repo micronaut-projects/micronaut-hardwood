@@ -81,11 +81,7 @@ final class PropertyNames {
         } catch (IntrospectionException e) {
             return null;
         }
-        if (!isOfSerialization(deserializer, introspection) || introspection.hasBuilder() && !introspection.getBeanType().isRecord()
-            || hasOtherNames(introspection.getAnnotationMetadata()) || hasOtherNames(type.getAnnotationMetadata())
-            || type.getAnnotationMetadata().isAnnotationPresent(SerdeConfig.SerIgnored.class)
-            || isAnyCase(introspection.getAnnotationMetadata()) || isAnyCase(type.getAnnotationMetadata())
-            || introspection.getConstructor().getAnnotationMetadata().stringValue(Creator.class, "mode").filter(SerdeConfig.SerCreatorMode.DELEGATING.name()::equals).isPresent()) {
+        if (hasOtherColumns(introspection, type, deserializer)) {
             return null;
         }
         Set<String> names = new HashSet<>();
@@ -151,6 +147,14 @@ final class PropertyNames {
         return metadata.booleanValue(SerdeConfig.class, SerdeConfig.IGNORED).orElse(false)
             || metadata.booleanValue(SerdeConfig.class, SerdeConfig.IGNORED_DESERIALIZATION).orElse(false)
             || !SerdePropertyAccess.canDeserialize(metadata);
+    }
+
+    private static boolean hasOtherColumns(BeanIntrospection<?> introspection, Argument<?> type, Deserializer<?> deserializer) {
+        return !isOfSerialization(deserializer, introspection) || introspection.hasBuilder() && !introspection.getBeanType().isRecord()
+            || hasOtherNames(introspection.getAnnotationMetadata()) || hasOtherNames(type.getAnnotationMetadata())
+            || type.getAnnotationMetadata().isAnnotationPresent(SerdeConfig.SerIgnored.class)
+            || isAnyCase(introspection.getAnnotationMetadata()) || isAnyCase(type.getAnnotationMetadata())
+            || introspection.getConstructor().getAnnotationMetadata().stringValue(Creator.class, "mode").filter(SerdeConfig.SerCreatorMode.DELEGATING.name()::equals).isPresent();
     }
 
     private static boolean add(Set<String> names, BeanIntrospection<?> introspection, String name, AnnotationMetadata metadata) {
