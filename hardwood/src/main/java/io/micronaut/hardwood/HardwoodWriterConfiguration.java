@@ -161,21 +161,29 @@ public class HardwoodWriterConfiguration {
             builder.compression(compression());
         }
         if (pageTargetBytes != null) {
-            builder.pageTargetBytes(pageTargetBytes);
+            applySetting("page-target-bytes", () -> builder.pageTargetBytes(pageTargetBytes));
         }
         if (pageTargetRows != null) {
-            builder.pageTargetRows(pageTargetRows);
+            applySetting("page-target-rows", () -> builder.pageTargetRows(pageTargetRows));
         }
         if (rowGroupBufferTargetBytes != null) {
-            builder.rowGroupBufferTargetBytes(rowGroupBufferTargetBytes);
+            applySetting("row-group-buffer-target-bytes", () -> builder.rowGroupBufferTargetBytes(rowGroupBufferTargetBytes));
         }
         if (rowGroupTargetRows != null) {
-            builder.rowGroupTargetRows(rowGroupTargetRows);
+            applySetting("row-group-target-rows", () -> builder.rowGroupTargetRows(rowGroupTargetRows));
         }
         if (precisionLossPolicy != null) {
             builder.precisionLossPolicy(precisionLossPolicy);
         }
         return builder;
+    }
+
+    private static void applySetting(String name, Runnable setter) {
+        try {
+            setter.run();
+        } catch (IllegalArgumentException e) {
+            throw new ConfigurationException("[" + PREFIX + "." + name + "] is invalid: " + e.getMessage(), e);
+        }
     }
 
     private Compression compression() {
@@ -187,7 +195,11 @@ public class HardwoodWriterConfiguration {
             return codec;
         }
         if (codec instanceof Compression.Leveled leveled) {
-            return leveled.level(compressionLevel);
+            try {
+                return leveled.level(compressionLevel);
+            } catch (IllegalArgumentException e) {
+                throw new ConfigurationException("[" + PREFIX + ".compression-level] is invalid for " + compression + ": " + e.getMessage(), e);
+            }
         }
         throw new ConfigurationException("[" + PREFIX + ".compression-level] is set, but " + compression + " has no levels");
     }

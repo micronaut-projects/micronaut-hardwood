@@ -64,11 +64,20 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
         if (!element.hasDeclaredAnnotation(ParquetSchema.class) || !generated.add(element.getName())) {
             return;
         }
-        if (element.isPrivate()) {
-            throw failure(element, "the type is private");
+        if (isPrivateOrEnclosedInPrivate(element)) {
+            throw failure(element, "the type or an enclosing type is private");
         }
         if (!element.getDeclaredGenericPlaceholders().isEmpty()) {
             throw failure(element, "the type is generic, so its columns depend on the type arguments. Declare a ParquetSchemaDefinition bean for each type that is written");
+        }
+        if (SerdeShape.isEnum(element)) {
+            throw failure(element, "an enum is written as a single value, so it has no columns");
+        }
+        if (element.isInterface() || element.isAbstract()) {
+            throw failure(element, "the type is abstract or an interface");
+        }
+        if (element.isInner() && !element.isStatic()) {
+            throw failure(element, "the type is a non-static inner class");
         }
         VisitorContext.Language language = context.getLanguage();
         SourceGenerator generator = SourceGenerators.findByLanguage(language).orElseThrow(() -> failure(element,
@@ -91,6 +100,17 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
                 throw postponed;
             });
         }
+    }
+
+    private static boolean isPrivateOrEnclosedInPrivate(ClassElement element) {
+        ClassElement current = element;
+        while (current != null) {
+            if (current.isPrivate()) {
+                return true;
+            }
+            current = current.getEnclosingType().orElse(null);
+        }
+        return false;
     }
 
     private static ProcessingException failure(ClassElement element, String reason) {

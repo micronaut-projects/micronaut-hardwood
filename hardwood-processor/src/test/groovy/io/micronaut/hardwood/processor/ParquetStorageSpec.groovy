@@ -47,7 +47,6 @@ record Code(@JsonValue String value) {
             'addresses.list.element.street'      : DELTA_BYTE_ARRAY,
             'scores.key_value.value'             : ALP,
             'nickname'                           : PLAIN,
-            'automatic'                          : AUTO,
             'data'                               : PLAIN,
             'code'                               : PLAIN
         ]
@@ -78,6 +77,22 @@ record Holder(@ParquetField(encoding = ColumnEncoding.DELTA_BINARY_PACKED) long[
         Class<?> definition = definitionOf('''
 @ParquetSchema
 record Holder(@ParquetField(fieldId = 1) long id) {
+}
+''')
+
+        then:
+        !definition.declaredMethods*.name.contains('configure')
+    }
+
+    void "AUTO encoding is treated as default and does not emit configure"() {
+        when:
+        Class<?> definition = definitionOf('''
+@ParquetSchema
+record Holder(@ParquetField(encoding = ColumnEncoding.AUTO) long id,
+              @ParquetField(encoding = ColumnEncoding.AUTO) Address address) {
+}
+
+record Address(String city) {
 }
 ''')
 

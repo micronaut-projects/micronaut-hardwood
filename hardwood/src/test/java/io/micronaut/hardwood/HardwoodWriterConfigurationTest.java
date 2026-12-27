@@ -97,6 +97,40 @@ class HardwoodWriterConfigurationTest {
         }
     }
 
+    @Test
+    void invalidCompressionLevelThrowsConfigurationException() {
+        assertThrows(ConfigurationException.class, () -> writerConfig(Map.of(
+            "micronaut.hardwood.writer.compression", "GZIP",
+            "micronaut.hardwood.writer.compression-level", "99"
+        )));
+    }
+
+    @Test
+    void invalidSizesThrowConfigurationException() {
+        assertThrows(ConfigurationException.class, () -> writerConfig(Map.of(
+            "micronaut.hardwood.writer.page-target-bytes", "0"
+        )));
+        assertThrows(ConfigurationException.class, () -> writerConfig(Map.of(
+            "micronaut.hardwood.writer.row-group-target-rows", "-1"
+        )));
+    }
+
+    @Test
+    void negativeThreadsThrowsConfigurationException() {
+        try (ApplicationContext context = ApplicationContext.run(Map.of("micronaut.hardwood.threads", "-1"))) {
+            RuntimeException e = assertThrows(RuntimeException.class, () -> context.getBean(HardwoodContext.class));
+            assertEquals(ConfigurationException.class, e.getCause() instanceof ConfigurationException ? e.getCause().getClass() : e.getClass());
+        }
+    }
+
+    @Test
+    void customHardwoodContextBeanReplacesDefault() {
+        try (HardwoodContext custom = HardwoodContext.create(0);
+             ApplicationContext context = ApplicationContext.builder().singletons(custom).start()) {
+            assertEquals(custom, context.getBean(HardwoodContext.class));
+        }
+    }
+
     private static WriterConfig writerConfig(Map<String, Object> properties) {
         try (ApplicationContext context = ApplicationContext.run(properties)) {
             return context.getBean(HardwoodWriterConfiguration.class).newBuilder().build();

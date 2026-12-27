@@ -76,7 +76,20 @@ public interface ParquetRecordWriter<T> extends Closeable {
      */
     default void writeAll(Stream<? extends T> records) throws IOException {
         // A stream that cannot be used fails when it is iterated, which discards the file
-        Iterable<T> iterable = () -> records.<T>map(instance -> instance).iterator();
+        Iterable<T> iterable = () -> {
+            java.util.Iterator<? extends T> iterator = records.iterator();
+            return new java.util.Iterator<>() {
+                @Override
+                public boolean hasNext() {
+                    return iterator.hasNext();
+                }
+
+                @Override
+                public T next() {
+                    return iterator.next();
+                }
+            };
+        };
         writeAll(iterable);
     }
 

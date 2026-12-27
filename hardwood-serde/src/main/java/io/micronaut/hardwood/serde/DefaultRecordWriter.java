@@ -21,6 +21,8 @@ import dev.hardwood.writer.RowWriter;
 import io.micronaut.core.annotation.Internal;
 
 import java.io.IOException;
+import java.util.Iterator;
+import java.util.stream.Stream;
 
 /**
  * Writes records to the rows of a file.
@@ -44,18 +46,40 @@ record DefaultRecordWriter<T>(ParquetFileWriter file, RecordEncoder<T> encoder) 
 
     @Override
     public void writeAll(Iterable<? extends T> records) throws IOException {
+        writeIterator(records.iterator());
+    }
+
+    @Override
+    public void writeAll(Stream<? extends T> records) throws IOException {
         RowWriter rows = file.rowWriter();
         try {
-            for (T instance : records) {
-                encoder.write(rows, instance);
+            Iterator<? extends T> iterator = records.iterator();
+            while (iterator.hasNext()) {
+                encoder.write(rows, iterator.next());
             }
         } catch (Throwable e) {
-            try {
-                file.abort();
-            } catch (IOException suppressed) {
-                e.addSuppressed(suppressed);
-            }
+            abortSuppressing(e);
             throw e;
+        }
+    }
+
+    private void writeIterator(Iterator<? extends T> iterator) throws IOException {
+        RowWriter rows = file.rowWriter();
+        try {
+            while (iterator.hasNext()) {
+                encoder.write(rows, iterator.next());
+            }
+        } catch (Throwable e) {
+            abortSuppressing(e);
+            throw e;
+        }
+    }
+
+    private void abortSuppressing(Throwable failure) {
+        try {
+            file.abort();
+        } catch (IOException suppressed) {
+            failure.addSuppressed(suppressed);
         }
     }
 
