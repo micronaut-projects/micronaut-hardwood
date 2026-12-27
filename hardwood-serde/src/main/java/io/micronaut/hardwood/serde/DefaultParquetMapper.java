@@ -23,6 +23,7 @@ import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ParquetFileWriter;
 import dev.hardwood.writer.WriterConfig;
 import io.micronaut.context.BeanContext;
+import io.micronaut.context.exceptions.NonUniqueBeanException;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.convert.ConversionService;
 import io.micronaut.core.type.Argument;
@@ -33,12 +34,9 @@ import io.micronaut.serde.config.DeserializationConfiguration;
 import io.micronaut.serde.config.SerdeConfiguration;
 import io.micronaut.serde.config.SerializationConfiguration;
 import jakarta.inject.Singleton;
-import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
@@ -52,7 +50,6 @@ final class DefaultParquetMapper implements ParquetMapper {
     private final HardwoodContext hardwoodContext;
     private final HardwoodWriterConfiguration writerConfiguration;
     private final ParquetSerdeRegistry registry;
-    private final Map<Argument<?>, ParquetSchemaDefinition<?>> schemaCache = new ConcurrentHashMap<>();
 
     @SuppressWarnings("checkstyle:ParameterNumber")
     DefaultParquetMapper(BeanContext beanContext,
@@ -93,45 +90,21 @@ final class DefaultParquetMapper implements ParquetMapper {
         return new DefaultRecordWriter<>(fileWriter, encoder);
     }
 
+    /**
+     * The result is only cached by the context, which forgets it when another schema is registered.
+     */
     private ParquetSchemaDefinition<?> definition(Argument<?> type) {
-        ParquetSchemaDefinition<?> cached = schemaCache.get(type);
-        if (cached != null) {
-            return cached;
+        try {
+            return beanContext.findBean(ParquetSchemaDefinition.class, new SchemaOfTypeQualifier(type, beanContext))
+                .orElseThrow(() -> new IllegalArgumentException("There is no Parquet schema for [" + type.getTypeString(false) + "]. "
+                    // The processor does not accept a generic type
+                    + (type.getTypeParameters().length == 0 && type.getType().getTypeParameters().length == 0
+                        ? "Annotate the type with @ParquetSchema and add micronaut-hardwood-processor to the annotation processors, or declare"
+                        : "Declare")
+                    + " a bean of the type ParquetSchemaDefinition<" + type.getTypeString(true) + ">"));
+        } catch (NonUniqueBeanException e) {
+            throw new IllegalArgumentException("There is more than one Parquet schema for [" + type.getTypeString(false) + "]", e);
         }
-        ParquetSchemaDefinition<?> resolved = lookupDefinition(type);
-        if (resolved == null) {
-            throw new IllegalArgumentException("There is no Parquet schema for [" + type.getTypeString(false) + "]. "
-                // The processor does not accept a generic type
-                + (type.getTypeParameters().length == 0 && type.getType().getTypeParameters().length == 0
-                    ? "Annotate the type with @ParquetSchema and add micronaut-hardwood-processor to the annotation processors, or declare"
-                    : "Declare")
-                + " a bean of the type ParquetSchemaDefinition<" + type.getTypeString(true) + ">");
-        }
-        schemaCache.putIfAbsent(type, resolved);
-        return resolved;
-    }
-
-    private @Nullable ParquetSchemaDefinition<?> lookupDefinition(Argument<?> type) {
-        // However it was registered, the schema of the type comes before one for any type arguments
-        ParquetSchemaDefinition<?> exact = lookupDefinition(new SchemaOfTypeQualifier(type, true));
-        return exact != null ? exact : lookupDefinition(new SchemaOfTypeQualifier(type, false));
-    }
-
-    @SuppressWarnings("rawtypes")
-    private @Nullable ParquetSchemaDefinition<?> lookupDefinition(SchemaOfTypeQualifier qualifier) {
-        ParquetSchemaDefinition<?> declared = beanContext.findBean(ParquetSchemaDefinition.class, qualifier).orElse(null);
-        if (declared != null) {
-            return declared;
-        }
-        // The bean of an instance that was registered with the context has no type arguments
-        List<ParquetSchemaDefinition> registered = qualifier.select(beanContext.getBeanDefinitions(ParquetSchemaDefinition.class).stream()
-            .filter(definition -> definition.getTypeArguments(ParquetSchemaDefinition.class).isEmpty())
-            .map(definition -> (ParquetSchemaDefinition) beanContext.getBean(definition))
-            .toList());
-        if (registered.size() > 1) {
-            throw new IllegalArgumentException("There are " + registered.size() + " registered Parquet schemas for [" + qualifier.type().getTypeString(false) + "]");
-        }
-        return registered.isEmpty() ? null : registered.getFirst();
     }
 
     @Override
