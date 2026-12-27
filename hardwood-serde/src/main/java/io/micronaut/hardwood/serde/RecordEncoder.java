@@ -22,6 +22,7 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import io.micronaut.serde.SerdeRegistry;
 import io.micronaut.serde.Serializer;
+import io.micronaut.serde.config.SerdeConfiguration;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -38,7 +39,9 @@ import java.util.function.Consumer;
 final class RecordEncoder<T> implements AutoCloseable {
 
     private final Argument<T> type;
-    private final Serializer.EncoderContext context;
+    private final SerdeRegistry registry;
+    private final @Nullable Class<?> view;
+    private Serializer.EncoderContext context;
     private final Serializer<? super T> serializer;
     private final ParquetEncoder encoder;
     private final Consumer<StructBuilder> filler = this::fill;
@@ -51,10 +54,27 @@ final class RecordEncoder<T> implements AutoCloseable {
      * @throws IOException if the type cannot be serialized
      */
     RecordEncoder(SerdeRegistry registry, FileSchema schema, Argument<T> type) throws IOException {
+        this(registry, schema, type, null);
+    }
+
+    /**
+     * @param registry The serializers
+     * @param schema   The schema of the file
+     * @param type     The type of the records
+     * @param view     The optional serialization view
+     * @throws IOException if the type cannot be serialized
+     */
+    RecordEncoder(SerdeRegistry registry, FileSchema schema, Argument<T> type, @Nullable Class<?> view) throws IOException {
         this.type = type;
-        this.encoder = new ParquetEncoder(schema);
-        this.context = registry.newEncoderContext(null);
+        this.registry = registry;
+        this.view = view;
+        this.context = registry.newEncoderContext(view);
+        int maxDepth = context.getSerdeConfiguration()
+            .map(SerdeConfiguration::getMaximumNestingDepth)
+            .orElse(ColumnNode.DEFAULT_MAX_DEPTH);
+        this.encoder = new ParquetEncoder(schema, maxDepth);
         this.serializer = context.findSerializer(type).createSpecific(context, type);
+        this.context.close();
     }
 
     /**
@@ -79,7 +99,10 @@ final class RecordEncoder<T> implements AutoCloseable {
         encoder.startRecord(row);
         try {
             serializer.serialize(encoder, context, type, Objects.requireNonNull(next));
+            // Every record is a document of its own, so clear document-scoped identifier state for reuse
+            context.close();
         } catch (IOException | RuntimeException e) {
+            context = registry.newEncoderContext(view);
             RuntimeException rejection = encoder.rejection();
             if (rejection != null) {
                 throw rejection;

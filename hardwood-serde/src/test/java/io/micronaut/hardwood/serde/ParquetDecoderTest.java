@@ -268,6 +268,17 @@ class ParquetDecoderTest {
         }
     }
 
+    @Test
+    void decodeArbitraryEnforcesMaximumNestingDepth() throws IOException {
+        RequiredColumns required = new RequiredColumns(context.getBean(SerdeIntrospections.class));
+        ColumnNode.Struct columns = new ColumnNode.Struct(SCHEMA.getRootNode(), column -> true);
+        try (ParquetFileReader reader = reader(1); RowReader rows = reader.rowReader()) {
+            rows.next();
+            Decoder decoder = ParquetDecoder.of(rows, columns, required, 1);
+            assertThrows(SerdeException.class, decoder::decodeArbitrary);
+        }
+    }
+
     private static void next(Decoder structure) throws IOException {
         // A list has no keys
         if (!structure.hasNextArrayValue()) {
@@ -283,11 +294,11 @@ class ParquetDecoderTest {
         return column.equals("list") ? object.decodeArray() : object.decodeObject();
     }
 
-    private ParquetDecoder decoder(RowReader rows) {
+    private ParquetDecoder decoder(RowReader rows) throws SerdeException {
         return decoder(rows, SCHEMA);
     }
 
-    private ParquetDecoder decoder(RowReader rows, FileSchema schema) {
+    private ParquetDecoder decoder(RowReader rows, FileSchema schema) throws SerdeException {
         return ParquetDecoder.of(rows, new ColumnNode.Struct(schema.getRootNode(), column -> true), new RequiredColumns(context.getBean(SerdeIntrospections.class)));
     }
 

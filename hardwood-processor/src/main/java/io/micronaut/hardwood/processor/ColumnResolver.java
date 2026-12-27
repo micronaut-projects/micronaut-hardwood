@@ -146,9 +146,12 @@ final class ColumnResolver {
                 continue;
             }
             path.addLast(property.getName());
-            String translatedName = translatedName(type, property);
             if (SerdeShape.isSelected(type, property)) {
-                String name = property.stringValue(SerdeConfig.class, SerdeConfig.PROPERTY).orElse(translatedName);
+                String name = property.stringValue(SerdeConfig.class, SerdeConfig.PROPERTY)
+                    .orElseGet(() -> translatedName(type, property));
+                if (name.isEmpty()) {
+                    throw failure("has an empty column name");
+                }
                 if (!names.add(name)) {
                     throw failure("has the column name [" + name + "], which another property has too");
                 }

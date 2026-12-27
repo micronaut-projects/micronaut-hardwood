@@ -16,10 +16,12 @@
 package io.micronaut.hardwood.serde;
 
 import com.fasterxml.jackson.annotation.JsonValue;
+import dev.hardwood.OutputFile;
 import dev.hardwood.metadata.LogicalType;
 import dev.hardwood.metadata.PhysicalType;
 import dev.hardwood.metadata.RepetitionType;
 import dev.hardwood.schema.FileSchema;
+import dev.hardwood.writer.ParquetFileWriter;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.type.Argument;
@@ -166,6 +168,81 @@ class RecordEncoderFailureTest {
 
             assertEquals(1, context.getBeansOfType(SerdeRegistry.class).size());
             assertEquals("\"1970-01-01\"", context.getBean(ObjectMapper.class).writeValueAsString(LocalDate.EPOCH));
+        }
+    }
+
+    @Test
+    void schemaExceedingMaximumNestingDepthIsRefused() {
+        FileSchema schema = FileSchema.builder("deep")
+            .struct("a", REQUIRED, a -> a.struct("b", REQUIRED, b -> b.primitive("v", PhysicalType.INT32, REQUIRED)))
+            .build();
+        SerdeException e = assertThrows(SerdeException.class, () -> new ParquetEncoder(schema, 2));
+        assertTrue(e.getMessage().contains("maximum nesting depth"), e.getMessage());
+    }
+
+    @Test
+    void utcTimeColumnIsUnsupportedForLocalTime() throws SerdeException {
+        FileSchema schema = FileSchema.builder("utcTime")
+            .primitive("at", LogicalType.time(true, LogicalType.TimeUnit.MICROS), REQUIRED)
+            .build();
+        assertEquals(ColumnNode.Kind.UNSUPPORTED, ((ColumnNode.Leaf) ((ColumnNode.Struct) ColumnNode.of(schema.getRootNode())).columns[0]).kind());
+    }
+
+    @Test
+    void malformedEncoderSequencesThrowSerdeException() throws IOException {
+        FileSchema schema = FileSchema.builder("trip")
+            .primitive("id", PhysicalType.INT64, RepetitionType.OPTIONAL)
+            .map("m", RepetitionType.OPTIONAL, k -> k.primitive(LogicalType.string()), v -> v.primitive(PhysicalType.INT32, REQUIRED))
+            .build();
+        ParquetEncoder encoder = new ParquetEncoder(schema);
+
+        assertThrows(SerdeException.class, () -> encoder.encodeKey("id"));
+        assertThrows(SerdeException.class, encoder::finishStructure);
+
+        try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.inMemory(), schema)) {
+            writer.rowWriter().writeRow(row -> {
+                encoder.startRecord(row);
+                assertThrows(SerdeException.class, () -> {
+                    encoder.encodeObject(Argument.of(Object.class));
+                    encoder.encodeInt(1);
+                });
+                encoder.startRecord(row);
+                assertThrows(SerdeException.class, () -> {
+                    encoder.encodeObject(Argument.of(Object.class));
+                    encoder.encodeKey("m");
+                    encoder.encodeObject(Argument.of(Map.class));
+                    encoder.encodeKey("k1");
+                    encoder.encodeKey("k2");
+                });
+                encoder.startRecord(row);
+                assertThrows(SerdeException.class, () -> {
+                    encoder.encodeObject(Argument.of(Object.class));
+                    encoder.encodeKey("m");
+                    encoder.encodeObject(Argument.of(Map.class));
+                    encoder.encodeKey("k1");
+                    encoder.finishStructure();
+                });
+            });
+        }
+    }
+
+    @Test
+    void rejectedNestedRecordClearsTapeAndSubsequentRecordSucceeds() throws IOException {
+        FileSchema schema = FileSchema.builder("trip")
+            .primitive("id", PhysicalType.INT64, REQUIRED)
+            .list("stops", REQUIRED, e -> e.struct(REQUIRED, s -> s
+                .primitive("city", LogicalType.string(), REQUIRED)
+                .primitive("arrival", LogicalType.date(), REQUIRED)))
+            .build();
+        try (ApplicationContext context = ApplicationContext.run();
+             ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.inMemory(), schema);
+             RecordEncoder<Trip> encoder = new RecordEncoder<>(ParquetFixture.registry(context), schema, Argument.of(Trip.class))) {
+            assertThrows(IllegalArgumentException.class, () ->
+                encoder.write(writer.rowWriter(), new Trip(1, List.of(new Stop(null, LocalDate.EPOCH)))));
+            // Reuse the same encoder on a fresh file to verify tape and context cleanup after rejection
+            try (ParquetFileWriter nextWriter = ParquetFileWriter.create(OutputFile.inMemory(), schema)) {
+                encoder.write(nextWriter.rowWriter(), new Trip(2, List.of(new Stop("Rome", LocalDate.EPOCH))));
+            }
         }
     }
 

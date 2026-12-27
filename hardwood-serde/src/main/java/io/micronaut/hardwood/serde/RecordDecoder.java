@@ -24,6 +24,8 @@ import dev.hardwood.schema.SchemaNode;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import io.micronaut.serde.Deserializer;
+import io.micronaut.serde.config.SerdeConfiguration;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -39,10 +41,13 @@ final class RecordDecoder<T> {
 
     private final Argument<T> type;
     private final ParquetSerdeRegistry registry;
+    private final @Nullable Class<?> view;
     private final Deserializer<? extends T> deserializer;
     private final RequiredColumns required;
     private final ColumnNode.Struct columns;
     private final ColumnProjection projection;
+    private final ParquetDecoder.RootDecoder rootDecoder;
+    private Deserializer.DecoderContext decoderContext;
 
     /**
      * @param registry The deserializers
@@ -50,27 +55,71 @@ final class RecordDecoder<T> {
      * @param type     The type of the records
      * @throws IOException if the type cannot be deserialized or the file has not got a column it requires
      */
-    @SuppressWarnings({"unchecked", "rawtypes"})
     RecordDecoder(ParquetSerdeRegistry registry, FileSchema schema, Argument<T> type) throws IOException {
+        this(registry, schema, type, null);
+    }
+
+    /**
+     * @param registry The deserializers
+     * @param schema   The schema of the file
+     * @param type     The type of the records
+     * @param view     The optional deserialization view
+     * @throws IOException if the type cannot be deserialized or the file has not got a column it requires
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    RecordDecoder(ParquetSerdeRegistry registry, FileSchema schema, Argument<T> type, @Nullable Class<?> view) throws IOException {
         this.type = type;
         this.registry = registry;
-        try (Deserializer.DecoderContext context = registry.newDecoderContext(null)) {
-            this.deserializer = context.findDeserializer(type).createSpecific(context, (Argument) type);
-        }
+        this.view = view;
+        this.decoderContext = registry.newDecoderContext(view);
+        this.deserializer = decoderContext.findDeserializer(type).createSpecific(decoderContext, (Argument) type);
+        int maxDepth = decoderContext.getSerdeConfiguration()
+            .map(SerdeConfiguration::getMaximumNestingDepth)
+            .orElse(ColumnNode.DEFAULT_MAX_DEPTH);
+        decoderContext.close();
         this.required = new RequiredColumns(registry.introspections());
         SchemaNode.GroupNode file = schema.getRootNode();
         Set<String> names = PropertyNames.of(registry.introspections(), type, deserializer);
-        columns = new ColumnNode.Struct(file, names == null ? column -> true : names::contains);
-        if (names != null) {
-            required.check(type, names, columns);
-        }
-        if (columns.unread.isEmpty()) {
+        if (names == null || file.children().isEmpty()) {
+            columns = new ColumnNode.Struct(file, column -> true, 0, maxDepth);
+            if (names != null) {
+                required.check(type, names, columns);
+            }
             projection = ColumnProjection.all();
-        } else if (columns.columns.length == 0) {
-            projection = ColumnProjection.columns(columnToCount(file));
         } else {
-            projection = ColumnProjection.columns(Arrays.stream(columns.columns).map(ColumnNode::name).distinct().toArray(String[]::new));
+            ColumnNode.Struct selected = new ColumnNode.Struct(file, names::contains, 0, maxDepth);
+            required.check(type, names, selected);
+            if (selected.unread.isEmpty()) {
+                columns = selected;
+                projection = ColumnProjection.all();
+            } else if (hasDottedColumn(selected)) {
+                // Hardwood treats dots in ColumnProjection.columns as nested path separators
+                columns = new ColumnNode.Struct(file, column -> true, 0, maxDepth);
+                projection = ColumnProjection.all();
+            } else if (selected.columns.length == 0) {
+                String countColumn = columnToCount(file);
+                if (countColumn.indexOf('.') >= 0) {
+                    columns = new ColumnNode.Struct(file, column -> true, 0, maxDepth);
+                    projection = ColumnProjection.all();
+                } else {
+                    columns = selected;
+                    projection = ColumnProjection.columns(countColumn);
+                }
+            } else {
+                columns = selected;
+                projection = ColumnProjection.columns(Arrays.stream(selected.columns).map(ColumnNode::name).distinct().toArray(String[]::new));
+            }
         }
+        this.rootDecoder = ParquetDecoder.root(columns, required, maxDepth);
+    }
+
+    private static boolean hasDottedColumn(ColumnNode.Struct struct) {
+        for (ColumnNode column : struct.columns) {
+            if (column.name().indexOf('.') >= 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -103,8 +152,13 @@ final class RecordDecoder<T> {
      * @throws IOException if the record cannot be read
      */
     T read(RowReader rows) throws IOException {
-        try (Deserializer.DecoderContext context = registry.newDecoderContext(null)) {
-            return deserializer.deserialize(ParquetDecoder.of(rows, columns, required), context, type);
+        try {
+            T record = deserializer.deserialize(rootDecoder.reset(rows), decoderContext, type);
+            decoderContext.close();
+            return record;
+        } catch (IOException | RuntimeException e) {
+            decoderContext = registry.newDecoderContext(view);
+            throw e;
         }
     }
 }
