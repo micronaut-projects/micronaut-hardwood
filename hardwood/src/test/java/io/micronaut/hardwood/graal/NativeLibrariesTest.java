@@ -1,10 +1,8 @@
 package io.micronaut.hardwood.graal;
 
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 class NativeLibrariesTest {
@@ -24,15 +22,7 @@ class NativeLibrariesTest {
         assertExists(libraries.zstd(zstdVersion));
         assertExists(libraries.snappy());
         assertExists(libraries.lz4());
-    }
-
-    @Test
-    void theLibraryOfBrotliIsNamedAfterThePlatform() {
-        assertEquals("lib/linux-x86_64/libbrotli.so", NativeLibraries.of("Linux", "amd64").brotli());
-        assertEquals("lib/linux-aarch64/libbrotli.so", NativeLibraries.of("Linux", "aarch64").brotli());
-        assertEquals("lib/osx-x86_64/libbrotli.dylib", NativeLibraries.of("Mac OS X", "x86_64").brotli());
-        assertEquals("lib/osx-aarch64/libbrotli.dylib", NativeLibraries.of("Mac OS X", "aarch64").brotli());
-        assertEquals("lib/windows-x86_64/brotli.dll", NativeLibraries.of("Windows 11", "amd64").brotli());
+        assertExists(libraries.brotli());
     }
 
     private static void assertExists(String name) {
