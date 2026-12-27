@@ -22,6 +22,7 @@ import io.micronaut.core.type.Argument;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Reads and writes the records of Parquet files with Micronaut Serialization.
@@ -32,6 +33,37 @@ import java.util.List;
  * @since 1.0.0
  */
 public interface ParquetMapper {
+
+    /**
+     * Get a mapper that is shared by all code that has no application context, such as a library or a script.
+     * It finds the generated schemas and other classes that implement
+     * {@link io.micronaut.hardwood.ParquetSchemaDefinition}, but no serializers, factories or other beans that an
+     * application declares, and has the default configuration.
+     *
+     * <p>The first call creates the mapper with the context class loader of its thread. Where code with several
+     * class loaders shares this library, such as plugins, use {@link #create(Map, String...)}.</p>
+     *
+     * <p>In a Micronaut application, inject the mapper instead.</p>
+     *
+     * @return The default mapper
+     */
+    static ParquetMapper getDefault() {
+        return StandaloneParquetMapper.getDefault();
+    }
+
+    /**
+     * Create a mapper for code that has no application context, with a configuration and beans of its own. It has
+     * threads of its own too, so create it once and not for every file.
+     *
+     * @param configuration The configuration, such as {@code micronaut.hardwood.threads}. Settings are not read
+     *                      from elsewhere, neither from a file nor from the environment
+     * @param packageNames  The packages with serializers, factories and other beans that the mapper uses. It finds
+     *                      the classes that the default mapper finds without them
+     * @return The new mapper, which has to be closed after the files that it opened
+     */
+    static CloseableParquetMapper create(Map<String, Object> configuration, String... packageNames) {
+        return StandaloneParquetMapper.create(configuration, List.of(packageNames));
+    }
 
     /**
      * Create a file for the records of a type.
@@ -345,5 +377,16 @@ public interface ParquetMapper {
      */
     default <T> ParquetRecordReader<T> reader(Path path, Argument<T> type, ParquetReadOptions options) throws IOException {
         return reader(InputFile.of(path), type, options);
+    }
+
+    /**
+     * A mapper that has to be closed, which stops its threads.
+     *
+     * @since 1.0.0
+     */
+    interface CloseableParquetMapper extends ParquetMapper, AutoCloseable {
+
+        @Override
+        void close();
     }
 }

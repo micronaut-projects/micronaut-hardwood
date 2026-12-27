@@ -170,6 +170,18 @@ class NativeRoundTripTest {
         }
     }
 
+    @Test
+    void theMapperWorksWithoutAnApplicationContext(@TempDir Path directory) throws IOException {
+        Path path = directory.resolve("standalone.parquet");
+        try (ParquetMapper.CloseableParquetMapper mapper = ParquetMapper.create(Map.of("micronaut.hardwood.threads", 1));
+             ParquetRecordWriter<Order> writer = mapper.writer(path, Order.class)) {
+            writer.writeAll(ORDERS);
+        }
+        try (ParquetRecordReader<Order> reader = ParquetMapper.getDefault().reader(path, Order.class)) {
+            assertEquals(ORDERS, reader.stream().toList());
+        }
+    }
+
     private Path write(Path directory, CompressionCodec codec) throws IOException {
         Path path = directory.resolve("orders-" + codec.name().toLowerCase() + ".parquet");
         ParquetWriteOptions options = ParquetWriteOptions.builder()

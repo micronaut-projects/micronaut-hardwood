@@ -1,0 +1,20 @@
+A library, a script or a test can read and write files without a Micronaut application. `ParquetMapper.getDefault()` returns a mapper that all of them share:
+
+snippet::io.micronaut.hardwood.docs.StandaloneTest[tags="default", indent=0]
+
+It finds the schemas that the processor generates, and any other class that implements api:hardwood.ParquetSchemaDefinition[]. It has the default configuration, and it does not find other beans that you declare, such as a serializer or a factory.
+
+Use `ParquetMapper.create` to change the configuration, or to add the beans of a package and its subpackages:
+
+snippet::io.micronaut.hardwood.docs.StandaloneTest[tags="create", indent=0]
+
+The map takes the same settings as the configuration of an application. Settings are not read from a configuration file, a system property or an environment variable. Only the names of the active environments in `MICRONAUT_ENVIRONMENTS` apply, to beans that require one of them.
+
+Each mapper that you create has an application context and threads of its own, so create one for all files and not one for each. Close it after the files that it opened. The default mapper lives as long as the JVM and does not keep it from exiting.
+
+In a build without the Micronaut plugin for Gradle or Maven, add `micronaut-inject-java` to the annotation processors, next to `micronaut-hardwood-processor`. Inside of a Micronaut application, inject the api:hardwood.serde.ParquetMapper[] instead, because it has the configuration and beans of the application.
+
+[.multi-language-text.lang-python]
+--
+Python classes need the Python runtime that a Micronaut application starts. These mappers do not start it, so Python code can only use them while an application runs.
+--

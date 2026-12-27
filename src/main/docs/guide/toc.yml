@@ -13,6 +13,7 @@ files:
   filesWriting: Writing
   filesReading: Reading
   filesConfiguration: Configuration
+  filesStandalone: Without an Application Context
   filesHardwood: Using the Hardwood API
   filesNative: GraalVM Native Image
 repository: Repository
