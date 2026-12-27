@@ -92,9 +92,13 @@ final class ParquetFixture {
     }
 
     static <T> List<T> decode(ApplicationContext context, Argument<T> type, InputFile file) throws IOException {
+        return decode(context, type, null, file);
+    }
+
+    static <T> List<T> decode(ApplicationContext context, Argument<T> type, @Nullable Class<?> view, InputFile file) throws IOException {
         List<T> records = new ArrayList<>();
         try (ParquetFileReader reader = ParquetFileReader.open(file)) {
-            RecordDecoder<T> decoder = new RecordDecoder<>(registry(context), reader.getFileSchema(), type);
+            RecordDecoder<T> decoder = new RecordDecoder<>(registry(context), reader.getFileSchema(), type, view);
             try (RowReader rows = reader.buildRowReader().projection(decoder.projection()).build()) {
                 while (rows.hasNext()) {
                     rows.next();

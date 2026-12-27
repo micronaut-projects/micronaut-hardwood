@@ -22,6 +22,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.annotation.JsonView;
 import dev.hardwood.metadata.LogicalType.TimeUnit;
 import dev.hardwood.InMemoryOutputFile;
+import dev.hardwood.InputFile;
 import dev.hardwood.OutputFile;
 import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ParquetFileWriter;
@@ -281,7 +282,8 @@ class RoundTripTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void aPropertyOfAnotherViewIsNull(boolean runtimeSerializers) throws IOException {
-        try (ApplicationContext context = ApplicationContext.run(Map.of("micronaut.serde.serialization.disable-generated-serializer", runtimeSerializers))) {
+        try (ApplicationContext context = ApplicationContext.run(Map.of("micronaut.serde.serialization.disable-generated-serializer", runtimeSerializers,
+            "micronaut.serde.deserialization.disable-generated-deserializer", runtimeSerializers))) {
             FileSchema schema = ParquetFixture.schema(context, Account.class);
             List<Account> accounts = List.of(new Account("a", "secret"));
 
@@ -291,6 +293,11 @@ class RoundTripTest {
             assertEquals(
                 ParquetFixture.byHand(schema, accounts, (row, value) -> row.setString("name", "a").setNull("notes")),
                 ParquetFixture.encode(context, Account.class, schema, Views.Public.class, accounts));
+
+            Argument<Account> type = Argument.of(Account.class);
+            InputFile file = InputFile.of(ParquetFixture.encode(context, Account.class, accounts));
+            assertEquals(accounts, ParquetFixture.decode(context, type, Views.Internal.class, file));
+            assertEquals(List.of(new Account("a", null)), ParquetFixture.decode(context, type, Views.Public.class, file));
         }
     }
 
@@ -422,7 +429,7 @@ class RoundTripTest {
 
     @Serdeable
     @ParquetSchema
-    record Account(String name, @JsonView(Views.Internal.class) String notes) {
+    record Account(String name, @JsonView(Views.Internal.class) @Nullable String notes) {
     }
 
     @Serdeable
