@@ -15,7 +15,9 @@
  */
 package io.micronaut.hardwood.serde;
 
+import dev.hardwood.InputFile;
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.core.type.Argument;
 import io.micronaut.hardwood.annotation.ParquetField;
 import io.micronaut.hardwood.annotation.ParquetSchema;
 import io.micronaut.serde.annotation.Serdeable;
@@ -33,6 +35,7 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -41,17 +44,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Reads what the encoder writes with an implementation of Parquet other than Hardwood.
+ * Exchanges files with an implementation of Parquet other than Hardwood.
  */
 class DuckDbTest {
 
     @Test
-    void readsTheValues(@TempDir Path directory) throws IOException, SQLException {
+    void duckDbReadsAFile(@TempDir Path directory) throws IOException, SQLException {
         Path path = directory.resolve("orders.parquet");
         List<Order> orders = List.of(
             new Order(1, State.OPEN, new BigDecimal("12.34"), LocalDate.of(2024, 2, 29), LocalTime.of(1, 2, 3), LocalDateTime.of(2024, 1, 2, 3, 4, 5),
@@ -80,6 +84,35 @@ class DuckDbTest {
         }
     }
 
+    @Test
+    void readsAFileOfDuckDb(@TempDir Path directory) throws IOException, SQLException {
+        Path path = directory.resolve("duckdb.parquet");
+        try (Connection connection = DriverManager.getConnection("jdbc:duckdb:"); Statement statement = connection.createStatement()) {
+            statement.execute("""
+                COPY (
+                    SELECT i AS id, (i %% 100)::TINYINT AS small, 'n' || i AS name, 'OPEN'::ENUM ('OPEN', 'CLOSED') AS state, (i / 4)::DECIMAL(12, 2) AS total,
+                           DATE '2024-02-29' AS day, TIME '01:02:03' AS "time", TIMESTAMP '2024-01-02 03:04:05' AS "local",
+                           TIMESTAMPTZ '2024-01-02 03:04:05.123456+00' AS created, '00000000-0000-0001-0000-000000000002'::UUID AS ref,
+                           CASE WHEN i %% 2 = 0 THEN {'name': 'Ada', 'vip': NULL::BOOLEAN, 'unused': 1} END AS customer,
+                           ['a', 'b'] AS tags, MAP {'x': [1, 2]} AS attributes, 'ab'::BLOB AS data, 'unused' AS unused
+                    FROM range(3000) t(i)
+                ) TO '%s' (FORMAT parquet, COMPRESSION gzip, ROW_GROUP_SIZE 1000)""".formatted(path.toString().replace("'", "''")));
+        }
+        List<Foreign> records;
+        try (ApplicationContext context = ApplicationContext.run()) {
+            records = ParquetFixture.decode(context, Argument.of(Foreign.class), InputFile.of(path));
+        }
+
+        assertEquals(3000, records.size());
+        for (int i = 0; i < records.size(); i++) {
+            Foreign actual = records.get(i);
+            assertEquals(new Foreign(i, i % 100, "n" + i, State.OPEN, BigDecimal.valueOf(i * 25L, 2), LocalDate.of(2024, 2, 29), LocalTime.of(1, 2, 3),
+                LocalDateTime.of(2024, 1, 2, 3, 4, 5), Instant.parse("2024-01-02T03:04:05.123456Z"), new UUID(1, 2),
+                i % 2 == 0 ? new Customer("Ada", null) : null, List.of("a", "b"), Map.of("x", List.of(1, 2)), actual.data()), actual);
+            assertArrayEquals(new byte[] {'a', 'b'}, actual.data());
+        }
+    }
+
     private static String row(ResultSet rows) throws SQLException {
         StringBuilder row = new StringBuilder();
         for (int i = 1; i <= rows.getMetaData().getColumnCount(); i++) {
@@ -90,6 +123,11 @@ class DuckDbTest {
 
     enum State {
         OPEN, CLOSED
+    }
+
+    @Serdeable
+    record Foreign(long id, int small, String name, State state, BigDecimal total, LocalDate day, LocalTime time, LocalDateTime local, Instant created,
+                   UUID ref, @Nullable Customer customer, List<String> tags, Map<String, List<Integer>> attributes, byte[] data) {
     }
 
     @Serdeable

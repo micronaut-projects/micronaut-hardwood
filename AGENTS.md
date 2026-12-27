@@ -6,8 +6,8 @@ Micronaut Hardwood reads and writes [Apache Parquet](https://parquet.apache.org)
 
 - `hardwood/` is the `micronaut-hardwood` module: the annotations and the `ParquetSchemaDefinition` contract that generated schemas implement.
 - `hardwood-processor/` is `micronaut-hardwood-processor`: `ParquetSchemaVisitor` finds `@ParquetSchema` types, `ColumnResolver` turns their properties into a `ColumnType` tree, and `ParquetSchemaSourceGen` writes that tree as a `FileSchema.builder(...)` chain with Micronaut SourceGen.
-- `hardwood-serde/` is `micronaut-hardwood-serde`: `ParquetEncoder` is the Micronaut Serialization encoder for Hardwood's rows, and `ParquetSerdeRegistry` the serializers it is used with. The registry is not a bean, so other formats are not affected.
-- `benchmarks/` compares the encoder with rows written by hand: `./gradlew :micronaut-benchmarks:jmh`.
+- `hardwood-serde/` is `micronaut-hardwood-serde`: `ParquetEncoder` and `ParquetDecoder` are the Micronaut Serialization encoder and decoder for Hardwood's rows, and `ParquetSerdeRegistry` has the serializers they are used with. The registry is not a bean, so other formats are not affected.
+- `benchmarks/` compares the encoder and decoder with rows written and read by hand: `./gradlew :micronaut-benchmarks:jmh`.
 - `hardwood-bom/` is the BOM. It manages the `dev.hardwood` artifacts but not the compression libraries Hardwood uses, because other modules use those too.
 - `test-suite/` compiles the guide's examples in a normal build. The guide includes its sources as snippets.
 - `buildSrc/src/main/groovy/io.micronaut.build.internal.hardwood-*.gradle` holds the convention plugins.
@@ -19,6 +19,7 @@ Micronaut Hardwood reads and writes [Apache Parquet](https://parquet.apache.org)
 - A type without a Parquet representation is a compile error that names the property, never a runtime failure.
 - The settings an application chooses for its JSON must not change a Parquet file, because its schema is fixed at compile time. `ParquetConfiguration` pins every setting that could.
 - Hardwood opens nested values only inside a lambda, so `ParquetEncoder` records them and replays them there. Let what Hardwood throws reach it unchanged: it recognizes a rejected record by its own exception.
+- Files are read by their own schema, not by the one generated for the type, so that a file with other columns can be read. `PropertyNames` tells from the metadata of a type which columns to read, without running its deserializer, and `RequiredColumns` refuses a file without one that a constructor needs. A number is never read as a smaller type.
 - Generated code must work with the Java, Kotlin and bytecode generators of the SourceGen version in the catalog. Build schemas in a static method, not in a static initializer, and write lambdas with an expression body for Kotlin only; see the comments in `ParquetSchemaSourceGen` and `ParquetSchemaVisitor`.
 
 ## Contributing Guidelines

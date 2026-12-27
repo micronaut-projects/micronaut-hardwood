@@ -16,7 +16,10 @@
 package io.micronaut.hardwood.serde;
 
 import dev.hardwood.InMemoryOutputFile;
+import dev.hardwood.InputFile;
 import dev.hardwood.OutputFile;
+import dev.hardwood.reader.ParquetFileReader;
+import dev.hardwood.reader.RowReader;
 import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ParquetFileWriter;
 import dev.hardwood.writer.StructBuilder;
@@ -33,11 +36,12 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 
 /**
- * Writes records to memory, with the encoder and by hand.
+ * Writes records to memory, with the encoder and by hand, and reads them.
  */
 final class ParquetFixture {
 
@@ -81,6 +85,28 @@ final class ParquetFixture {
             }
         }
         return file.buffer();
+    }
+
+    static <T> List<T> decode(ApplicationContext context, Class<T> type, ByteBuffer file) throws IOException {
+        return decode(context, Argument.of(type), InputFile.of(file));
+    }
+
+    static <T> List<T> decode(ApplicationContext context, Argument<T> type, InputFile file) throws IOException {
+        return decode(context, type, null, file);
+    }
+
+    static <T> List<T> decode(ApplicationContext context, Argument<T> type, @Nullable Class<?> view, InputFile file) throws IOException {
+        List<T> records = new ArrayList<>();
+        try (ParquetFileReader reader = ParquetFileReader.open(file)) {
+            RecordDecoder<T> decoder = new RecordDecoder<>(registry(context), reader.getFileSchema(), type, view);
+            try (RowReader rows = reader.buildRowReader().projection(decoder.projection()).build()) {
+                while (rows.hasNext()) {
+                    rows.next();
+                    records.add(decoder.read(rows));
+                }
+            }
+        }
+        return records;
     }
 
     static <T> ByteBuffer byHand(FileSchema schema, List<T> records, BiConsumer<StructBuilder, T> filler) throws IOException {

@@ -22,6 +22,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.annotation.JsonView;
 import dev.hardwood.metadata.LogicalType.TimeUnit;
 import dev.hardwood.InMemoryOutputFile;
+import dev.hardwood.InputFile;
 import dev.hardwood.OutputFile;
 import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ParquetFileWriter;
@@ -66,10 +67,11 @@ import java.util.function.BiConsumer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * The encoder has to produce the same bytes as code written by hand for the type, with the serializers
- * that are generated at compile time and with those that inspect the type at runtime.
+ * The encoder has to produce the same bytes as code written by hand for the type, and the decoder has to
+ * read the same records again. Both with the serializers that are generated at compile time and with those
+ * that inspect the type at runtime.
  */
-class RecordEncoderTest {
+class RoundTripTest {
 
     private static final Instant INSTANT = Instant.parse("2024-02-29T12:34:56.123456Z");
 
@@ -81,7 +83,7 @@ class RecordEncoderTest {
             people.add(person(i));
         }
 
-        assertSameAsByHand(runtimeSerializers, Person.class, people, RecordEncoderTest::fill);
+        assertSameAsByHand(runtimeSerializers, Person.class, people, RoundTripTest::fill);
     }
 
     @ParameterizedTest
@@ -261,7 +263,7 @@ class RecordEncoderTest {
 
             ByteBuffer file = ParquetFixture.encode(context, Person.class, people);
 
-            assertEquals(ParquetFixture.byHand(ParquetFixture.schema(context, Person.class), people, RecordEncoderTest::fill), file);
+            assertEquals(ParquetFixture.byHand(ParquetFixture.schema(context, Person.class), people, RoundTripTest::fill), file);
             assertEquals(before, json.writeValueAsString(people));
         }
     }
@@ -280,7 +282,8 @@ class RecordEncoderTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void aPropertyOfAnotherViewIsNull(boolean runtimeSerializers) throws IOException {
-        try (ApplicationContext context = ApplicationContext.run(Map.of("micronaut.serde.serialization.disable-generated-serializer", runtimeSerializers))) {
+        try (ApplicationContext context = ApplicationContext.run(Map.of("micronaut.serde.serialization.disable-generated-serializer", runtimeSerializers,
+            "micronaut.serde.deserialization.disable-generated-deserializer", runtimeSerializers))) {
             FileSchema schema = ParquetFixture.schema(context, Account.class);
             List<Account> accounts = List.of(new Account("a", "secret"));
 
@@ -290,14 +293,23 @@ class RecordEncoderTest {
             assertEquals(
                 ParquetFixture.byHand(schema, accounts, (row, value) -> row.setString("name", "a").setNull("notes")),
                 ParquetFixture.encode(context, Account.class, schema, Views.Public.class, accounts));
+
+            Argument<Account> type = Argument.of(Account.class);
+            InputFile file = InputFile.of(ParquetFixture.encode(context, Account.class, accounts));
+            assertEquals(accounts, ParquetFixture.decode(context, type, Views.Internal.class, file));
+            assertEquals(List.of(new Account("a", null)), ParquetFixture.decode(context, type, Views.Public.class, file));
         }
     }
 
     private static <T> void assertSameAsByHand(boolean runtimeSerializers, Class<T> type, List<T> records, BiConsumer<StructBuilder, T> filler) throws IOException {
-        try (ApplicationContext context = ApplicationContext.run(Map.of("micronaut.serde.serialization.disable-generated-serializer", runtimeSerializers))) {
+        try (ApplicationContext context = ApplicationContext.run(Map.of("micronaut.serde.serialization.disable-generated-serializer", runtimeSerializers,
+            "micronaut.serde.deserialization.disable-generated-deserializer", runtimeSerializers))) {
             FileSchema schema = ParquetFixture.schema(context, type);
 
-            assertEquals(ParquetFixture.byHand(schema, records, filler), ParquetFixture.encode(context, type, records));
+            ByteBuffer file = ParquetFixture.encode(context, type, records);
+            assertEquals(ParquetFixture.byHand(schema, records, filler), file);
+            // Records with arrays are not equal to each other, so compare what is written for them
+            assertEquals(file, ParquetFixture.encode(context, type, ParquetFixture.decode(context, type, file)));
         }
     }
 
@@ -417,7 +429,7 @@ class RecordEncoderTest {
 
     @Serdeable
     @ParquetSchema
-    record Account(String name, @JsonView(Views.Internal.class) String notes) {
+    record Account(String name, @JsonView(Views.Internal.class) @Nullable String notes) {
     }
 
     @Serdeable

@@ -17,6 +17,7 @@ package io.micronaut.hardwood.serde;
 
 import dev.hardwood.metadata.LogicalType;
 import dev.hardwood.metadata.PhysicalType;
+import dev.hardwood.metadata.RepetitionType;
 import dev.hardwood.schema.SchemaNode;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.util.CollectionUtils;
@@ -26,11 +27,13 @@ import io.micronaut.serde.exceptions.SerdeException;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
- * A schema node with what the encoder needs of it resolved once. It is not thread safe, because a struct
- * remembers the keys it was last written with.
+ * A schema node with what the encoder and the decoder need of it resolved once. It is not thread safe,
+ * because a struct remembers the keys it was last written or read with.
  */
 @Internal
 sealed interface ColumnNode {
@@ -50,9 +53,12 @@ sealed interface ColumnNode {
             throw new SerdeException("The Parquet schema exceeds the maximum nesting depth of " + maxDepth);
         }
         if (schema instanceof SchemaNode.PrimitiveNode primitive) {
-            return new Leaf(primitive.name(), Kind.of(primitive), unit(primitive.logicalType()), description(primitive));
+            return new Leaf(primitive.name(), Kind.of(primitive), primitive.type(), unit(primitive.logicalType()), bits(primitive), description(primitive));
         }
         SchemaNode.GroupNode group = (SchemaNode.GroupNode) schema;
+        if (group.isVariant()) {
+            return new Leaf(group.name(), Kind.UNSUPPORTED, PhysicalType.BYTE_ARRAY, null, 0, "VARIANT");
+        }
         SchemaNode element = group.getListElement();
         if (element != null) {
             return new ListOf(group.name(), of(element, depth + 1, maxDepth));
@@ -62,10 +68,24 @@ sealed interface ColumnNode {
         if (key != null && value != null) {
             return new MapOf(group.name(), of(key, depth + 1, maxDepth), of(value, depth + 1, maxDepth));
         }
-        return new Struct(group, depth, maxDepth);
+        return new Struct(group, column -> true, depth, maxDepth);
+    }
+
+    private static int bits(SchemaNode.PrimitiveNode node) {
+        if (node.logicalType() instanceof LogicalType.IntType type) {
+            return type.isSigned() ? type.bitWidth() : type.bitWidth() + 1;
+        }
+        return switch (Kind.of(node)) {
+            case INT -> Integer.SIZE;
+            case LONG -> Long.SIZE;
+            default -> 0;
+        };
     }
 
     private static String description(SchemaNode.PrimitiveNode node) {
+        if (node.logicalType() instanceof LogicalType.IntType type) {
+            return "INT(" + type.bitWidth() + (type.isSigned() ? ")" : ", unsigned)");
+        }
         Kind kind = Kind.of(node);
         if (kind != Kind.UNSUPPORTED) {
             return kind.name();
@@ -127,7 +147,8 @@ sealed interface ColumnNode {
                 case FLOAT -> FLOAT;
                 case DOUBLE -> DOUBLE;
                 case BYTE_ARRAY, FIXED_LEN_BYTE_ARRAY -> BINARY;
-                default -> UNSUPPORTED;
+                // Only old writers produce it, always for timestamps
+                case INT96 -> INSTANT;
             };
         }
     }
@@ -135,12 +156,25 @@ sealed interface ColumnNode {
     /**
      * A column that holds a single value.
      *
-     * @param name The name
-     * @param kind The values it takes
-     * @param unit The unit of a time or timestamp
+     * @param name        The name
+     * @param kind        The values it takes
+     * @param type        How the values are stored
+     * @param unit        The unit of a time or timestamp
+     * @param bits        The size of the smallest signed integer that holds every value of the column, or
+     *                    0 if it does not hold integers
      * @param description A description of the type
      */
-    record Leaf(String name, Kind kind, LogicalType.@Nullable TimeUnit unit, String description) implements ColumnNode {
+    record Leaf(String name, Kind kind, PhysicalType type, LogicalType.@Nullable TimeUnit unit, int bits, String description) implements ColumnNode {
+
+        /**
+         * Old writers do not mark text as such.
+         *
+         * @return Whether the values can be read as text
+         */
+        boolean isText() {
+            return kind == Kind.TEXT || kind == Kind.BINARY && type == PhysicalType.BYTE_ARRAY;
+        }
+
         @Override
         public int depth() {
             return 0;
@@ -192,22 +226,57 @@ sealed interface ColumnNode {
         private static final int KEY_NAMES = KeysSupport.indexOf(new ParquetKeysProvider());
 
         final ColumnNode[] columns;
+        /**
+         * The names of the columns that were not selected.
+         */
+        final List<String> unread;
         private final String name;
         private final Map<String, Integer> indexes;
         private @Nullable Keys keys;
         private int[] keyColumns = new int[0];
+        private int[] columnKeys = new int[0];
 
-        private Struct(SchemaNode.GroupNode group, int depth, int maxDepth) throws SerdeException {
+        /**
+         * @param group    The group
+         * @param selected Selects the columns by name
+         * @throws SerdeException if the schema exceeds the default maximum nesting depth
+         */
+        Struct(SchemaNode.GroupNode group, Predicate<String> selected) throws SerdeException {
+            this(group, selected, 0, DEFAULT_MAX_DEPTH);
+        }
+
+        /**
+         * @param group    The group
+         * @param selected Selects the columns by name
+         * @param depth    The current nesting depth
+         * @param maxDepth The maximum allowed nesting depth
+         * @throws SerdeException if the schema exceeds {@code maxDepth}
+         */
+        Struct(SchemaNode.GroupNode group, Predicate<String> selected, int depth, int maxDepth) throws SerdeException {
             this.name = group.name();
-            ColumnNode[] children = new ColumnNode[group.children().size()];
-            for (int i = 0; i < children.length; i++) {
-                children[i] = of(group.children().get(i), depth + 1, maxDepth);
+            List<ColumnNode> included = new java.util.ArrayList<>();
+            List<String> excluded = new java.util.ArrayList<>();
+            for (SchemaNode child : group.children()) {
+                if (selected.test(child.name())) {
+                    included.add(column(child, depth + 1, maxDepth));
+                } else {
+                    excluded.add(child.name());
+                }
             }
-            this.columns = children;
+            this.columns = included.toArray(ColumnNode[]::new);
+            this.unread = List.copyOf(excluded);
             this.indexes = CollectionUtils.newHashMap(columns.length);
             for (int i = 0; i < columns.length; i++) {
                 indexes.put(columns[i].name(), i);
             }
+        }
+
+        /**
+         * Old writers do not mark a list as such, and repeat the field instead.
+         */
+        private static ColumnNode column(SchemaNode schema, int depth, int maxDepth) throws SerdeException {
+            ColumnNode column = of(schema, depth, maxDepth);
+            return schema.repetitionType() == RepetitionType.REPEATED ? new ListOf(schema.name(), column) : column;
         }
 
         /**
@@ -231,6 +300,17 @@ sealed interface ColumnNode {
         }
 
         /**
+         * Whether there is a column.
+         *
+         * @param column     The column name
+         * @param ignoreCase Whether the case of the name matters
+         * @return True if there is
+         */
+        boolean has(String column, boolean ignoreCase) {
+            return indexes.containsKey(column) || ignoreCase && indexes.keySet().stream().anyMatch(column::equalsIgnoreCase);
+        }
+
+        /**
          * The index of a column.
          *
          * @param keys  The keys of the type that is written
@@ -238,12 +318,40 @@ sealed interface ColumnNode {
          * @return The index, or a negative value if there is no such column
          */
         int indexOf(Keys keys, int index) {
-            // Every record of a type is written with the same instance
-            if (this.keys != keys) {
-                keyColumns = Arrays.stream(names(keys)).mapToInt(this::indexOf).toArray();
-                this.keys = keys;
-            }
+            bind(keys);
             return keyColumns[index];
+        }
+
+        /**
+         * The index of the key for a column.
+         *
+         * @param keys   The keys of the type that is read
+         * @param column The index of the column
+         * @return The index, or a negative value if there is no such key
+         */
+        int keyOf(Keys keys, int column) {
+            bind(keys);
+            return columnKeys[column];
+        }
+
+        /**
+         * Whether the columns for a set of keys are known. Every record of a type is written and read with
+         * the same instance.
+         *
+         * @param keys The keys
+         * @return Whether they are the ones that were used last
+         */
+        boolean isBound(Keys keys) {
+            return this.keys == keys;
+        }
+
+        void bind(Keys keys) {
+            if (isBound(keys)) {
+                return;
+            }
+            keyColumns = Arrays.stream(names(keys)).mapToInt(this::indexOf).toArray();
+            columnKeys = Arrays.stream(columns).mapToInt(column -> keys.indexOf(column.name())).toArray();
+            this.keys = keys;
         }
 
         @Override
