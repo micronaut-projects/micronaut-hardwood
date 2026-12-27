@@ -49,6 +49,7 @@ import java.util.function.BiConsumer;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -287,8 +288,11 @@ class ParquetDecoderTest {
 
     private Decoder open(RowReader rows, String column) throws IOException {
         Decoder object = decoder(rows).decodeObject();
-        while (!column.equals(object.decodeKey())) {
+        String key = object.decodeKey();
+        while (!column.equals(key)) {
+            assertNotNull(key, () -> "The column [" + column + "] was not read");
             object.skipValue();
+            key = object.decodeKey();
         }
         return column.equals("list") ? object.decodeArray() : object.decodeObject();
     }
