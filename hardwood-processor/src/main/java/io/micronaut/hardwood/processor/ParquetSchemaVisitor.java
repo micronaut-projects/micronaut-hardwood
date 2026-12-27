@@ -30,9 +30,12 @@ import io.micronaut.sourcegen.generator.SourceGenerators;
 import io.micronaut.sourcegen.model.ClassDef;
 import io.micronaut.sourcegen.model.ObjectDef;
 
+import java.io.IOException;
+import java.io.StringWriter;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Generates a {@link io.micronaut.hardwood.ParquetSchemaDefinition} for every type annotated with
@@ -40,6 +43,9 @@ import java.util.Set;
  */
 @Internal
 public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSchema, Object> {
+
+    // A public property that is initialized with a string, which only the column names are
+    private static final Pattern KOTLIN_STRING = Pattern.compile("^(\\s+public (?:final )?)(val [^:\\n]+: String =\\s+\")", Pattern.MULTILINE);
 
     private final Set<String> generated = new HashSet<>();
 
@@ -95,14 +101,9 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
         ParquetSchemaSourceGen sourceGen = new ParquetSchemaSourceGen(language == VisitorContext.Language.KOTLIN);
         try {
             ClassDef definition = sourceGen.generate(element, schemaName, new ColumnResolver(element).resolve());
-            // The generator leaves the class out without an error if the compiler does not accept a source
-            if (language == VisitorContext.Language.GROOVY) {
-                ObjectDef marked = definition.markAsGenerated();
-                GeneratedFile generatedFile = context.visitGeneratedSourceFile(marked.getPackageName(), marked.getSimpleName(), element)
-                    .orElseThrow(() -> failure(element, "Groovy needs Micronaut 5.3 or later to compile generated classes"));
-                generatedFile.write(writer -> generator.write(marked, writer));
-            } else {
-                generator.write(definition, context, element);
+            switch (language) {
+                case GROOVY, KOTLIN -> writeSource(generator, definition.markAsGenerated(), element, context);
+                default -> generator.write(definition, context, element);
             }
         } catch (ProcessingException e) {
             throw e;
@@ -112,6 +113,22 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
                 throw postponed;
             });
         }
+    }
+
+    /**
+     * Write a source that the generator does not write as needed. It leaves the class out without an error if
+     * the compiler does not accept a source, as Groovy does before Micronaut 5.3, and it has no way to declare
+     * a constant of Kotlin, without which the column names cannot be used in annotations.
+     */
+    private static void writeSource(SourceGenerator generator, ObjectDef definition, ClassElement element, VisitorContext context) throws IOException {
+        GeneratedFile generatedFile = context.visitGeneratedSourceFile(definition.getPackageName(), definition.getSimpleName(), element)
+            .orElseThrow(() -> failure(element, "Groovy needs Micronaut 5.3 or later to compile generated classes"));
+        generatedFile.write(writer -> {
+            StringWriter source = new StringWriter();
+            generator.write(definition, source);
+            writer.write(generator.getLanguage() == VisitorContext.Language.KOTLIN
+                ? KOTLIN_STRING.matcher(source.toString()).replaceAll("$1const $2") : source.toString());
+        });
     }
 
     private static boolean isPrivateOrEnclosedInPrivate(ClassElement element) {

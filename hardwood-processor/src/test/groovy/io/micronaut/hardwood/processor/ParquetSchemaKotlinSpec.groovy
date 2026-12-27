@@ -75,10 +75,16 @@ data class Person(
     val schema: String,
     val type: String,
     val `is new`: Boolean,
-    val `2nd`: String
+    val `2nd`: String,
+    @JsonProperty("the name that \\$people use for the city where they live, which is too long for one line of source") val city: String
 )
 
+annotation class Named(val value: String)
+
+@Named(PersonParquetSchema.ID)
 object Columns {
+    const val CITY = PersonParquetSchema.CITY
+
     @JvmStatic
     fun names() = listOf(
         PersonParquetSchema.ID,
@@ -86,13 +92,18 @@ object Columns {
         PersonParquetSchema.SCHEMA_,
         PersonParquetSchema.TYPE,
         PersonParquetSchema.IS_NEW,
-        PersonParquetSchema._2ND
+        PersonParquetSchema._2ND,
+        CITY
     )
 }
 ''')
 
         then:
-        context.classLoader.loadClass('test.Columns').names() == ['id', 'full_name', 'schema', 'type', 'is new', '2nd']
+        context.classLoader.loadClass('test.Columns').names() == [
+            'id', 'full_name', 'schema', 'type', 'is new', '2nd',
+            'the name that $people use for the city where they live, which is too long for one line of source'
+        ]
+        context.classLoader.loadClass('test.Columns').annotations.find { it.annotationType().simpleName == 'Named' }.value() == 'id'
 
         cleanup:
         context?.close()
