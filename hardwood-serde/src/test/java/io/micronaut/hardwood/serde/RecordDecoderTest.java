@@ -23,6 +23,7 @@ import com.fasterxml.jackson.annotation.JsonIdentityInfo;
 import com.fasterxml.jackson.annotation.JsonIdentityReference;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonIgnoreType;
 import com.fasterxml.jackson.annotation.JsonIncludeProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
@@ -34,10 +35,10 @@ import dev.hardwood.InputFile;
 import dev.hardwood.metadata.LogicalType;
 import dev.hardwood.metadata.PhysicalType;
 import dev.hardwood.metadata.RepetitionType;
-import dev.hardwood.metadata.SchemaElement;
 import dev.hardwood.reader.ParquetFileReader;
 import dev.hardwood.reader.RowReader;
 import dev.hardwood.schema.FileSchema;
+import dev.hardwood.schema.SchemaNode;
 import dev.hardwood.writer.MapBuilder;
 import dev.hardwood.writer.StructBuilder;
 import io.micronaut.context.ApplicationContext;
@@ -83,7 +84,6 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -475,11 +475,7 @@ class RecordDecoderTest {
 
     @Test
     void theTimestampsOfOldWritersAreRead() throws IOException {
-        // Hardwood does not write INT96. The file comes from the ExampleParquetWriter of parquet-hadoop 1.15.1
-        ByteBuffer file;
-        try (InputStream resource = Objects.requireNonNull(getClass().getResourceAsStream("/int96.parquet"))) {
-            file = ByteBuffer.wrap(resource.readAllBytes());
-        }
+        ByteBuffer file = oldFile("int96.parquet");
         try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(file))) {
             assertEquals(PhysicalType.INT96, reader.getFileSchema().getColumn("value").type());
         }
@@ -579,6 +575,16 @@ class RecordDecoderTest {
     }
 
     @Test
+    void aColumnOfAnIgnoredTypeIsNotRequired() throws IOException {
+        FileSchema schema = FileSchema.builder("x").primitive("id", PhysicalType.INT32, REQUIRED).build();
+        ByteBuffer file = file(schema, row -> row.setInt("id", 1));
+
+        WithInternals instance = ParquetFixture.decode(context, WithInternals.class, file).getFirst();
+        assertEquals(1, instance.id);
+        assertNull(instance.internals);
+    }
+
+    @Test
     void aColumnNamedAtRuntimeCanBeRequired() throws IOException {
         FileSchema schema = FileSchema.builder("x").primitive("column_count", PhysicalType.INT32, REQUIRED).build();
         FileSchema other = FileSchema.builder("x").primitive("count", PhysicalType.INT32, REQUIRED).primitive("column_note", LogicalType.string(), REQUIRED).build();
@@ -636,6 +642,16 @@ class RecordDecoderTest {
         assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, DoubleKeys.class, dates));
     }
 
+    /**
+     * Hardwood does not write what old writers do. These files come from the ExampleParquetWriter of
+     * parquet-hadoop 1.15.1.
+     */
+    private static ByteBuffer oldFile(String name) throws IOException {
+        try (InputStream resource = Objects.requireNonNull(RecordDecoderTest.class.getResourceAsStream("/" + name))) {
+            return ByteBuffer.wrap(resource.readAllBytes());
+        }
+    }
+
     private static ByteBuffer keys(@Nullable LogicalType logicalType, @Nullable PhysicalType physicalType, Consumer<MapBuilder> filler) throws IOException {
         FileSchema schema = FileSchema.builder("x")
             .map("map", REQUIRED, key -> {
@@ -650,15 +666,18 @@ class RecordDecoderTest {
     }
 
     @Test
-    void aRepeatedFieldIsAList() throws SerdeException {
-        // Hardwood does not write these files
-        FileSchema schema = FileSchema.fromSchemaElements(List.of(
-            new SchemaElement("x", null, null, null, 1, null, null, null, null, null),
-            new SchemaElement("values", PhysicalType.INT32, null, RepetitionType.REPEATED, null, null, null, null, null, null)
-        ));
-        ColumnNode.Struct columns = (ColumnNode.Struct) ColumnNode.of(schema.getRootNode());
+    void aRepeatedFieldIsAList() throws IOException {
+        ByteBuffer file = oldFile("repeated.parquet");
+        try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(file))) {
+            assertEquals(List.of(RepetitionType.REPEATED, RepetitionType.REPEATED),
+                reader.getFileSchema().getRootNode().children().stream().map(SchemaNode::repetitionType).toList());
+        }
 
-        assertEquals("INT", assertInstanceOf(ColumnNode.ListOf.class, columns.columns[0]).element().description());
+        assertEquals(List.of(
+            new Repeated(List.of(1, 2, 3), List.of(new Place("Oslo", 150), new Place("Berlin", null))),
+            new Repeated(List.of(), List.of()),
+            new Repeated(List.of(4), List.of(new Place("Paris", 75001)))
+        ), ParquetFixture.decode(context, Repeated.class, file));
     }
 
     @Test
@@ -871,6 +890,31 @@ class RecordDecoderTest {
     record TextKeys(Map<String, Integer> map) {
     }
 
+    @Serdeable
+    @JsonIgnoreType
+    record Internals(String state) {
+    }
+
+    @Serdeable
+    static class WithInternals {
+        private final int id;
+        private final Internals internals;
+
+        @JsonCreator
+        WithInternals(@JsonProperty("id") int id, @JsonProperty("internals") Internals internals) {
+            this.id = id;
+            this.internals = internals;
+        }
+
+        public int getId() {
+            return id;
+        }
+
+        public Internals getInternals() {
+            return internals;
+        }
+    }
+
     @Serdeable(naming = ColumnStrategy.class)
     record NamedAtRuntime(int count, @Nullable String note) {
     }
@@ -972,6 +1016,14 @@ class RecordDecoderTest {
 
     @Serdeable
     record Time(Instant value) {
+    }
+
+    @Serdeable
+    record Repeated(List<Integer> values, List<Place> places) {
+    }
+
+    @Serdeable
+    record Place(String city, @Nullable Integer zip) {
     }
 
     @Serdeable

@@ -111,19 +111,27 @@ final class DefaultParquetMapper implements ParquetMapper {
         return resolved;
     }
 
-    @SuppressWarnings("rawtypes")
     private @Nullable ParquetSchemaDefinition<?> lookupDefinition(Argument<?> type) {
-        ParquetSchemaDefinition<?> qualified = beanContext.findBean(ParquetSchemaDefinition.class, new SchemaOfTypeQualifier(type))
-            .orElse(null);
-        if (qualified != null) {
-            return qualified;
+        // However it was registered, the schema of the type comes before one for any type arguments
+        ParquetSchemaDefinition<?> exact = lookupDefinition(new SchemaOfTypeQualifier(type, true));
+        return exact != null ? exact : lookupDefinition(new SchemaOfTypeQualifier(type, false));
+    }
+
+    @SuppressWarnings("rawtypes")
+    private @Nullable ParquetSchemaDefinition<?> lookupDefinition(SchemaOfTypeQualifier qualifier) {
+        ParquetSchemaDefinition<?> declared = beanContext.findBean(ParquetSchemaDefinition.class, qualifier).orElse(null);
+        if (declared != null) {
+            return declared;
         }
-        // Fallback only for programmatically registered singleton instances without class-level generic metadata
-        List<ParquetSchemaDefinition> candidates = beanContext.getBeanDefinitions(ParquetSchemaDefinition.class).stream()
+        // The bean of an instance that was registered with the context has no type arguments
+        List<ParquetSchemaDefinition> registered = qualifier.select(beanContext.getBeanDefinitions(ParquetSchemaDefinition.class).stream()
             .filter(definition -> definition.getTypeArguments(ParquetSchemaDefinition.class).isEmpty())
             .map(definition -> (ParquetSchemaDefinition) beanContext.getBean(definition))
-            .toList();
-        return candidates.isEmpty() ? null : SchemaOfTypeQualifier.matchInstance(candidates, type);
+            .toList());
+        if (registered.size() > 1) {
+            throw new IllegalArgumentException("There are " + registered.size() + " registered Parquet schemas for [" + qualifier.type().getTypeString(false) + "]");
+        }
+        return registered.isEmpty() ? null : registered.getFirst();
     }
 
     @Override

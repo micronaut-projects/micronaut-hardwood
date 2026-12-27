@@ -1,4 +1,4 @@
-A reader is an `Iterable`. It reads the records while you iterate, so a file does not have to fit into memory. An iteration throws an `UncheckedIOException` if a record cannot be read.
+A reader is an `Iterable`. It reads the records while you iterate, so a file does not have to fit into memory. An iteration throws an `UncheckedIOException` if a record cannot be read, and can go on with the next one.
 
 snippet::io.micronaut.hardwood.docs.PersonMapperTest[tags="stream", indent=0]
 
@@ -8,14 +8,14 @@ A file is read by its own schema and not by the one of the type. The type theref
 +
 snippet::io.micronaut.hardwood.docs.PersonName[source-scala="main"]
 * A column that is missing in the file leaves its property null, or with its default value. If a constructor parameter is neither nullable nor has a default, the file is refused when it is opened. In Kotlin, a `var` in the body of the class is the exception if the JVM stores it as a primitive, such as an `Int` or `Boolean` that is not nullable: it becomes zero or false, as with JSON.
-* A number is read as any type that can hold all values of its column: an `INT32` column can be read as a `long` or `double`, but an `INT64` column not as an `int`.
+* A number is read as any type that can hold all values of its column: an `INT32` column can be read as a `long` or `double`, but an `INT64` column not as an `int`. Text is not read as a number. The keys of a map follow the same rules, and different keys that would become the same one are refused.
 
 [.multi-language-text.lang-scala]
 --
 In Scala, an `Option` also needs a default value to read files without its column: `phones: Option[List[String]] = None`.
 --
 
-A type with a custom deserializer, subtypes, unwrapped properties or `@JsonAnySetter` can ask for any column, so all of them are read.
+A type with a custom deserializer, a naming strategy that the application implements, subtypes, unwrapped properties or `@JsonAnySetter` can ask for any column, so all of them are read.
 
 === Documents
 
