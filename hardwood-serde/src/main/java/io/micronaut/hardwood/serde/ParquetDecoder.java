@@ -51,12 +51,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -436,14 +437,18 @@ abstract class ParquetDecoder implements Decoder {
             next();
             return decoder;
         }
+        Argument<?>[] arguments = type.getTypeParameters();
+        // The type parameters of an object that is not read as a map have another meaning
+        Argument<?> keyType = arguments.length == 2 && Map.class.isAssignableFrom(type.getType()) ? arguments[0] : Argument.OBJECT_ARGUMENT;
         ParquetDecoder decoder = switch (column()) {
-            case Struct struct -> structDecoder(struct, type);
+            case Struct struct -> {
+                requireNames(struct, keyType);
+                yield structDecoder(struct, type);
+            }
             case MapOf map -> {
-                Argument<?>[] arguments = type.getTypeParameters();
-                // The type parameters of an object that is read from a map have another meaning
-                Class<?> keyType = arguments.length == 2 && Map.class.isAssignableFrom(type.getType()) ? arguments[0].getType() : Object.class;
-                requireKeys(map, keyType);
-                yield new MapDecoder(this, mapValue(), map, type, keyType);
+                MapDecoder entries = new MapDecoder(this, mapValue(), map, type, keyType.getType());
+                requireKeys(map, entries, keyType);
+                yield entries;
             }
             default -> throw mismatch(AN_OBJECT);
         };
@@ -452,23 +457,69 @@ abstract class ParquetDecoder implements Decoder {
     }
 
     /**
-     * Micronaut Serialization converts the keys from text, which works for the keys that happen to fit and
-     * can make different keys the same. They follow the same rules as other numbers.
+     * Numeric keys follow the same rules as other numbers: the type has to hold every key of the column, and
+     * text is not a number.
      */
-    private void requireKeys(MapOf map, Class<?> type) throws SerdeException {
-        Integer bits = KEY_BITS.get(type);
-        if (bits == null || !(map.key() instanceof Leaf key) || key.isText()) {
+    private void requireKeys(MapOf map, MapDecoder entries, Argument<?> keyType) throws SerdeException {
+        if (!(map.key() instanceof Leaf key)) {
             return;
         }
-        boolean fits = switch (key.kind()) {
+        Class<?> type = keyType.getType();
+        if (!Number.class.isAssignableFrom(type)) {
+            // A date and a UUID have only one text each, but not if they were written as text
+            boolean single = key.kind() == Kind.DATE && type == LocalDate.class || key.kind() == Kind.UUID && type == UUID.class;
+            if (!single) {
+                requireDistinct(keyType, entries::names);
+            }
+            return;
+        }
+        Integer bits = KEY_BITS.get(type);
+        boolean fits = !key.isText() && (bits == null || switch (key.kind()) {
             case FLOAT -> type == Float.class || type == Double.class;
             case DOUBLE -> type == Double.class;
             default -> key.bits() > 0 && key.bits() <= bits;
-        };
+        });
         if (!fits) {
             throw new SerdeException("Cannot read keys of the type " + type.getSimpleName() + " from the map in the column ["
                 + path() + "], which has keys of the type " + key.description());
         }
+        if (bits == null) {
+            // A BigDecimal has no negative zero, for example
+            requireDistinct(keyType, entries::names);
+        }
+    }
+
+    /**
+     * The keys of a group that is read as a map are the names of its columns.
+     */
+    private void requireNames(Struct struct, Argument<?> keyType) throws SerdeException {
+        if (Number.class.isAssignableFrom(keyType.getType())) {
+            throw new SerdeException("Cannot read keys of the type " + keyType.getType().getSimpleName() + " from the names in " + place());
+        }
+        requireDistinct(keyType, () -> Arrays.stream(struct.columns).map(ColumnNode::name).toArray(String[]::new));
+    }
+
+    /**
+     * Micronaut Serialization converts the keys of a map from text, and keeps the last value of those that
+     * become the same key.
+     */
+    private void requireDistinct(Argument<?> keyType, KeyNames names) throws SerdeException {
+        if (keyType.isInstance("")) {
+            return;
+        }
+        Map<Object, String> converted = new HashMap<>();
+        for (String name : names.get()) {
+            // The deserializer reports a key that cannot be converted
+            Object key = required.registry().getConversionService().convert(name, keyType).orElse(null);
+            String other = key == null ? null : converted.put(key, name);
+            if (other != null && !other.equals(name)) {
+                throw new SerdeException("The keys [" + other + "] and [" + name + "] in " + place() + " are the same " + keyType.getType().getSimpleName());
+            }
+        }
+    }
+
+    private String place() {
+        return path().isEmpty() ? "the file" : "the column [" + path() + "]";
     }
 
     @Override
@@ -1092,7 +1143,7 @@ abstract class ParquetDecoder implements Decoder {
         private int index = -1;
         private boolean unknownKey;
         private boolean valueLeft;
-        private @Nullable String @Nullable [] cachedKeys;
+        private String @Nullable [] cachedKeys;
 
         MapDecoder(ParquetDecoder parent, PqMap map, MapOf node, Argument<?> type, Class<?> keyType) {
             super(parent);
@@ -1106,15 +1157,7 @@ abstract class ParquetDecoder implements Decoder {
         @Override
         public int decodeKey(Keys keys) throws IOException {
             if (index < 0) {
-                @Nullable String[] names = new String[entries.size()];
-                Set<String> keySet = CollectionUtils.newHashSet(entries.size());
-                for (int i = 0; i < entries.size(); i++) {
-                    String name = key(entries.get(i));
-                    names[i] = name;
-                    keySet.add(name);
-                }
-                cachedKeys = names;
-                super.required.check(type, keys, keySet, parentPath());
+                super.required.check(type, keys, CollectionUtils.setOf(names()), parentPath());
             }
             if (!moveOn()) {
                 return MATCH_END_OBJECT;
@@ -1133,12 +1176,24 @@ abstract class ParquetDecoder implements Decoder {
             return moveOn() ? currentKey() : null;
         }
 
-        private String currentKey() throws SerdeException {
-            @Nullable String[] names = cachedKeys;
-            if (names != null) {
-                return Objects.requireNonNull(names[index]);
+        /**
+         * @return The text of every key
+         */
+        String[] names() throws SerdeException {
+            String[] names = cachedKeys;
+            if (names == null) {
+                names = new String[entries.size()];
+                for (int i = 0; i < names.length; i++) {
+                    names[i] = key(entries.get(i));
+                }
+                cachedKeys = names;
             }
-            return key(entry());
+            return names;
+        }
+
+        private String currentKey() throws SerdeException {
+            String[] names = cachedKeys;
+            return names == null ? key(entry()) : names[index];
         }
 
         private boolean moveOn() {
@@ -1392,5 +1447,13 @@ abstract class ParquetDecoder implements Decoder {
             StructAccessor current = Objects.requireNonNull(row);
             return values == null ? new RootDecoder(current, node, super.required, super.documents, CapturedDecoder.capture(current, node), super.maxDepth) : this;
         }
+    }
+
+    /**
+     * Reads the keys of a map only when they have to be compared.
+     */
+    @FunctionalInterface
+    private interface KeyNames {
+        String[] get() throws SerdeException;
     }
 }
