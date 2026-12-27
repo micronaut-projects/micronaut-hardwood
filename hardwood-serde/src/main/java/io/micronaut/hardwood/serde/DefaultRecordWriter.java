@@ -22,6 +22,7 @@ import io.micronaut.core.annotation.Internal;
 
 import java.io.IOException;
 import java.util.Iterator;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
@@ -46,26 +47,18 @@ record DefaultRecordWriter<T>(ParquetFileWriter file, RecordEncoder<T> encoder) 
 
     @Override
     public void writeAll(Iterable<? extends T> records) throws IOException {
-        writeIterator(records.iterator());
+        writeAll(records::iterator);
     }
 
     @Override
     public void writeAll(Stream<? extends T> records) throws IOException {
-        RowWriter rows = file.rowWriter();
-        try {
-            Iterator<? extends T> iterator = records.iterator();
-            while (iterator.hasNext()) {
-                encoder.write(rows, iterator.next());
-            }
-        } catch (Throwable e) {
-            abortSuppressing(e);
-            throw e;
-        }
+        writeAll(records::iterator);
     }
 
-    private void writeIterator(Iterator<? extends T> iterator) throws IOException {
+    private void writeAll(Supplier<Iterator<? extends T>> records) throws IOException {
         RowWriter rows = file.rowWriter();
         try {
+            Iterator<? extends T> iterator = records.get();
             while (iterator.hasNext()) {
                 encoder.write(rows, iterator.next());
             }

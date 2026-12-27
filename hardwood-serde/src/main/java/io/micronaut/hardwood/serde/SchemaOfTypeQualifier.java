@@ -43,7 +43,7 @@ record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchem
     @Override
     public <B extends BeanType<ParquetSchemaDefinition>> Stream<B> reduce(Class<ParquetSchemaDefinition> beanType, Stream<B> candidates) {
         List<B> sameClass = matching(candidates.toList(), described -> described.getType() == type.getType());
-        List<B> sameType = matching(sameClass, described -> isSame(described, type));
+        List<B> sameType = matching(sameClass, described -> isSame(described, type, true));
         if (!sameType.isEmpty()) {
             return sameType.stream();
         }
@@ -64,7 +64,7 @@ record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchem
             .filter(candidate -> candidate.type().getType() == requested.getType())
             .toList();
         List<ParquetSchemaDefinition> sameType = sameClass.stream()
-            .filter(candidate -> isSame(candidate.type(), requested))
+            .filter(candidate -> isSame(candidate.type(), requested, false))
             .toList();
         if (sameType.size() == 1) {
             return sameType.getFirst();
@@ -95,23 +95,27 @@ record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchem
     /**
      * {@link Argument#equalsType(Argument)} does not do, because it also compares the names of the type
      * parameters, which an argument that is created by hand does not have, and ignores wildcards.
+     *
+     * @param described The type of a schema
+     * @param requested The type that is asked for
+     * @param declared  Whether the type of the schema was read from the declaration of a bean, which can have
+     *                  open type variables. In {@code Argument.of(Box.class, String.class)} String is one too
      */
-    private static boolean isSame(Argument<?> described, Argument<?> requested) {
+    private static boolean isSame(Argument<?> described, Argument<?> requested, boolean declared) {
         if (described instanceof WildcardArgument<?> wildcard) {
             return requested instanceof WildcardArgument<?> other
-                && areSame(wildcard.getUpperBounds(), other.getUpperBounds())
-                && areSame(wildcard.getLowerBounds(), other.getLowerBounds());
+                && areSame(wildcard.getUpperBounds(), other.getUpperBounds(), declared)
+                && areSame(wildcard.getLowerBounds(), other.getLowerBounds(), declared);
         }
-        // Only a declaration has a type variable that is open. Argument.of(Box.class, String.class) calls String one too
-        return !described.isTypeVariable()
+        return !(declared && described.isTypeVariable())
             && !(requested instanceof WildcardArgument<?>)
             && described.getType() == requested.getType()
-            && areSame(List.of(described.getTypeParameters()), List.of(requested.getTypeParameters()));
+            && areSame(List.of(described.getTypeParameters()), List.of(requested.getTypeParameters()), declared);
     }
 
-    private static boolean areSame(List<Argument<?>> described, List<Argument<?>> requested) {
+    private static boolean areSame(List<Argument<?>> described, List<Argument<?>> requested, boolean declared) {
         return described.size() == requested.size()
-            && IntStream.range(0, described.size()).allMatch(i -> isSame(described.get(i), requested.get(i)));
+            && IntStream.range(0, described.size()).allMatch(i -> isSame(described.get(i), requested.get(i), declared));
     }
 
     /**

@@ -163,6 +163,20 @@ class ParquetMapperTest {
     }
 
     @Test
+    void recordsThatCannotBeIteratedLeaveNoFile(@TempDir Path directory) throws IOException {
+        Iterable<Item> failing = () -> {
+            throw new IllegalStateException("No records");
+        };
+
+        try (ParquetRecordWriter<Item> writer = parquet.writer(OutputFile.of(directory.resolve("items.parquet")), Item.class)) {
+            writer.write(ITEMS.getFirst());
+            assertThrows(IllegalStateException.class, () -> writer.writeAll(failing));
+        }
+
+        assertEquals(List.of(), files(directory));
+    }
+
+    @Test
     void aStreamThatWasUsedLeavesNoFile(@TempDir Path directory) throws IOException {
         Stream<Item> used = ITEMS.stream();
         assertEquals(3, used.count());
@@ -315,10 +329,14 @@ class ParquetMapperTest {
     }
 
     private <T> String writeOne(Path path, Argument<T> type, T value) throws IOException {
-        try (ParquetRecordWriter<T> writer = parquet.writer(OutputFile.of(path), type)) {
+        return writeOne(parquet, path, type, value);
+    }
+
+    private static <T> String writeOne(ParquetMapper mapper, Path path, Argument<T> type, T value) throws IOException {
+        try (ParquetRecordWriter<T> writer = mapper.writer(OutputFile.of(path), type)) {
             writer.write(value);
         }
-        try (ParquetRecordReader<T> reader = parquet.reader(InputFile.of(path), type)) {
+        try (ParquetRecordReader<T> reader = mapper.reader(InputFile.of(path), type)) {
             assertEquals(List.of(value), reader.stream().toList());
         }
         try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(path))) {
@@ -462,6 +480,53 @@ class ParquetMapperTest {
         try (ParquetRecordReader<Item> reader = parquet.reader(path, Item.class, paged)) {
             assertEquals(List.of(ITEMS.get(1)), reader.stream().toList());
         }
+    }
+
+    @Test
+    void aLimitOfZeroReadsNoRecords() throws IOException {
+        InMemoryOutputFile file = OutputFile.inMemory();
+        try (ParquetRecordWriter<Item> writer = parquet.writer(file, Item.class)) {
+            writer.writeAll(ITEMS);
+        }
+        ParquetReadOptions none = ParquetReadOptions.builder().skip(1).limit(0).build();
+
+        ParquetRecordReader<Item> reader = parquet.reader(InputFile.of(file.buffer()), Item.class, none);
+        try (reader; Stream<Item> records = reader.stream()) {
+            assertEquals(List.of(), records.toList());
+            assertFalse(reader.iterator().hasNext());
+        }
+        assertThrows(IllegalStateException.class, reader::iterator);
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void schemasThatAreRegisteredAreFoundByTheirTypeArguments(@TempDir Path directory) throws IOException {
+        FileSchema text = FileSchema.builder("text").primitive("value", LogicalType.string(), RepetitionType.REQUIRED).build();
+        FileSchema number = FileSchema.builder("number").primitive("value", PhysicalType.INT64, RepetitionType.REQUIRED).build();
+        try (ApplicationContext local = ApplicationContext.run()) {
+            local.registerSingleton(ParquetSchemaDefinition.class, definition(Argument.of(Unknown.class, String.class), text));
+            local.registerSingleton(ParquetSchemaDefinition.class, definition(Argument.of(Unknown.class, Long.class), number));
+            ParquetMapper mapper = local.getBean(ParquetMapper.class);
+
+            assertEquals("text", writeOne(mapper, directory.resolve("text.parquet"), (Argument) Argument.of(Unknown.class, String.class), new Unknown<>("a")));
+            assertEquals("number", writeOne(mapper, directory.resolve("number.parquet"), (Argument) Argument.of(Unknown.class, Long.class), new Unknown<>(1L)));
+            Argument<?> other = Argument.of(Unknown.class, Integer.class);
+            assertThrows(IllegalArgumentException.class, () -> mapper.writer(OutputFile.inMemory(), other));
+        }
+    }
+
+    private static <T> ParquetSchemaDefinition<T> definition(Argument<T> type, FileSchema schema) {
+        return new ParquetSchemaDefinition<>() {
+            @Override
+            public Argument<T> type() {
+                return type;
+            }
+
+            @Override
+            public FileSchema schema() {
+                return schema;
+            }
+        };
     }
 
     @Test
