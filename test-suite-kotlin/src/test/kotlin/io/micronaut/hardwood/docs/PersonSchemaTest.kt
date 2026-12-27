@@ -7,6 +7,7 @@ import dev.hardwood.metadata.SortingColumn
 import dev.hardwood.metadata.SortingColumn.NullOrder
 import dev.hardwood.reader.ParquetFileReader
 import dev.hardwood.writer.ParquetFileWriter
+import io.micronaut.core.type.Argument
 import io.micronaut.hardwood.HardwoodWriterConfiguration
 import io.micronaut.hardwood.ParquetSchemaDefinition
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
@@ -36,7 +37,7 @@ class PersonSchemaTest {
 
     @Test
     fun injectsTheGeneratedSchema() {
-        assertEquals(Person::class.java, personSchema.type())
+        assertEquals(Argument.of(Person::class.java), personSchema.type())
         assertSame(PersonParquetSchema.SCHEMA, personSchema.schema())
         assertEquals("""
             message person {
