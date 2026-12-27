@@ -64,6 +64,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
@@ -75,6 +76,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -469,6 +471,21 @@ class RecordDecoderTest {
             LogicalType.timestamp(false, LogicalType.TimeUnit.MICROS), row -> row.setLocalTimestamp("value", LocalDateTime.of(2024, 1, 1, 0, 0)));
         assertRefused("Cannot read an array from the column [value] of the type INT", Numerals.class, PhysicalType.INT32, null, row -> row.setInt("value", 1));
         assertRefused("Cannot read an object from the column [value] of the type INT", Homes.class, PhysicalType.INT32, null, row -> row.setInt("value", 1));
+    }
+
+    @Test
+    void theTimestampsOfOldWritersAreRead() throws IOException {
+        // Hardwood does not write INT96. The file comes from the ExampleParquetWriter of parquet-hadoop 1.15.1
+        ByteBuffer file;
+        try (InputStream resource = Objects.requireNonNull(getClass().getResourceAsStream("/int96.parquet"))) {
+            file = ByteBuffer.wrap(resource.readAllBytes());
+        }
+        try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(file))) {
+            assertEquals(PhysicalType.INT96, reader.getFileSchema().getColumn("value").type());
+        }
+
+        assertEquals(List.of(new Time(Instant.parse("2024-01-02T03:04:05.123456789Z")), new Time(Instant.parse("1969-12-31T23:59:59.999999999Z"))),
+            ParquetFixture.decode(context, Time.class, file));
     }
 
     @Test
