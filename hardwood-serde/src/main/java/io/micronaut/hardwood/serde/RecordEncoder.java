@@ -42,7 +42,6 @@ final class RecordEncoder<T> {
     private final Argument<T> type;
     private final SerdeRegistry registry;
     private final @Nullable Class<?> view;
-    private Serializer.EncoderContext context;
     private final Serializer<? super T> serializer;
     private final ParquetEncoder encoder;
     private final Consumer<StructBuilder> filler = this::fill;
@@ -69,13 +68,13 @@ final class RecordEncoder<T> {
         this.type = type;
         this.registry = registry;
         this.view = view;
-        this.context = registry.newEncoderContext(view);
-        int maxDepth = context.getSerdeConfiguration()
-            .map(SerdeConfiguration::getMaximumNestingDepth)
-            .orElse(ColumnNode.DEFAULT_MAX_DEPTH);
-        this.encoder = new ParquetEncoder(schema, maxDepth);
-        this.serializer = context.findSerializer(type).createSpecific(context, type);
-        this.context.close();
+        try (Serializer.EncoderContext context = registry.newEncoderContext(view)) {
+            int maxDepth = context.getSerdeConfiguration()
+                .map(SerdeConfiguration::getMaximumNestingDepth)
+                .orElse(ColumnNode.DEFAULT_MAX_DEPTH);
+            this.encoder = new ParquetEncoder(schema, maxDepth);
+            this.serializer = context.findSerializer(type).createSpecific(context, type);
+        }
     }
 
     /**
@@ -117,12 +116,11 @@ final class RecordEncoder<T> {
 
     private void fill(StructBuilder row) {
         encoder.startRecord(row);
-        try {
+        // Every record is a document of its own, and a context is for one document
+        try (Serializer.EncoderContext context = registry.newEncoderContext(view)) {
             serializer.serialize(encoder, context, type, Objects.requireNonNull(next));
-            // Every record is a document of its own, so clear document-scoped identifier state for reuse
-            context.close();
+            encoder.finishRecord();
         } catch (IOException | RuntimeException e) {
-            context = registry.newEncoderContext(view);
             RuntimeException rejection = encoder.rejection();
             if (rejection != null) {
                 throw rejection;
