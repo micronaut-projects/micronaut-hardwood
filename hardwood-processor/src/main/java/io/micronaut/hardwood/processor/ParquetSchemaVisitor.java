@@ -64,12 +64,21 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
         if (!element.hasDeclaredAnnotation(ParquetSchema.class) || !generated.add(element.getName())) {
             return;
         }
-        if (element.isPrivate()) {
-            throw new ProcessingException(element, "Cannot generate the Parquet schema of [" + element.getName() + "]: the type is private");
+        if (isPrivateOrEnclosedInPrivate(element)) {
+            throw failure(element, "the type or an enclosing type is private");
+        }
+        if (SerdeShape.isEnum(element)) {
+            throw failure(element, "an enum is written as a single value, so it has no columns");
+        }
+        if (element.isInterface() || element.isAbstract()) {
+            throw failure(element, "the type is abstract or an interface");
+        }
+        if (element.isInner() && !element.isStatic()) {
+            throw failure(element, "the type is a non-static inner class");
         }
         VisitorContext.Language language = context.getLanguage();
-        SourceGenerator generator = SourceGenerators.findByLanguage(language).orElseThrow(() -> new ProcessingException(element,
-            "Cannot generate the Parquet schema of [" + element.getName() + "]: no Micronaut SourceGen generator for " + language
+        SourceGenerator generator = SourceGenerators.findByLanguage(language).orElseThrow(() -> failure(element,
+            "no Micronaut SourceGen generator for " + language
                 + " is on the processor classpath" + (language == VisitorContext.Language.KOTLIN
                 ? ". Add io.micronaut.sourcegen:micronaut-sourcegen-generator-kotlin to the ksp configuration" : "")));
         String schemaName = element.stringValue(ParquetSchema.class)
@@ -88,6 +97,21 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
                 throw postponed;
             });
         }
+    }
+
+    private static boolean isPrivateOrEnclosedInPrivate(ClassElement element) {
+        ClassElement current = element;
+        while (current != null) {
+            if (current.isPrivate()) {
+                return true;
+            }
+            current = current.getEnclosingType().orElse(null);
+        }
+        return false;
+    }
+
+    private static ProcessingException failure(ClassElement element, String reason) {
+        return new ProcessingException(element, "Cannot generate the Parquet schema of [" + element.getName() + "]: " + reason);
     }
 
     private static String defaultSchemaName(ClassElement element) {
