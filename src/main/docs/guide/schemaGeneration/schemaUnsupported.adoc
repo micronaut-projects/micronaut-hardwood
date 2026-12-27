@@ -1,6 +1,6 @@
 Some annotations make Micronaut Serialization write something other than one value per property. The generated schema would not describe the output, so these fail the compilation:
 
-* `@JsonUnwrapped`, `@JsonRootName`, `@JsonValue` and `@JsonAnyGetter`
+* `@JsonUnwrapped`, `@JsonRootName` and `@JsonAnyGetter`, and `@JsonValue` in the type that has the schema
 * `@JsonTypeInfo` with `@JsonSubTypes`, on the type or on a supertype
 * `@JsonManagedReference`, `@JsonBackReference` and `@JsonIdentityInfo`
 * `@JsonFilter`, and `@JsonIgnoreProperties` or `@JsonIncludeProperties` with names on a property. On a type they are supported.

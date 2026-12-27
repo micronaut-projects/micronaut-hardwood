@@ -25,6 +25,7 @@ import io.micronaut.hardwood.processor.ColumnType.MapOf;
 import io.micronaut.hardwood.processor.ColumnType.Physical;
 import io.micronaut.hardwood.processor.ColumnType.Slot;
 import io.micronaut.hardwood.processor.ColumnType.Struct;
+import io.micronaut.hardwood.processor.ColumnType.VectorOf;
 import io.micronaut.inject.ast.ClassElement;
 import io.micronaut.inject.ast.PropertyElement;
 import io.micronaut.inject.ast.PropertyElementQuery;
@@ -38,6 +39,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +57,11 @@ import java.util.stream.Collectors;
 final class ColumnResolver {
 
     private static final String LOCAL_DATE = "java.time.LocalDate";
+    private static final String LOCAL_TIME = "java.time.LocalTime";
+    private static final String LOCAL_DATE_TIME = "java.time.LocalDateTime";
+    private static final String INSTANT = "java.time.Instant";
+    private static final String OFFSET_DATE_TIME = "java.time.OffsetDateTime";
+    private static final String ZONED_DATE_TIME = "java.time.ZonedDateTime";
 
     private static final Set<String> KEY_TYPES = Set.of(
         "java.lang.String",
@@ -68,11 +75,38 @@ final class ColumnResolver {
 
     private static final Set<String> TEMPORAL_TYPES = Set.of(
         LOCAL_DATE,
-        "java.time.LocalTime",
-        "java.time.LocalDateTime",
-        "java.time.Instant",
-        "java.time.OffsetDateTime",
-        "java.time.ZonedDateTime"
+        LOCAL_TIME,
+        LOCAL_DATE_TIME,
+        INSTANT,
+        OFFSET_DATE_TIME,
+        ZONED_DATE_TIME
+    );
+
+    private static final String BIG_DECIMAL = "java.math.BigDecimal";
+    private static final String BIG_INTEGER = "java.math.BigInteger";
+
+    private static final Set<String> OPTIONAL_PRIMITIVES = Set.of(
+        "java.util.OptionalInt",
+        "java.util.OptionalLong",
+        "java.util.OptionalDouble"
+    );
+
+    private static final Set<String> UNIT_TYPES = Set.of(
+        LOCAL_TIME,
+        LOCAL_DATE_TIME,
+        INSTANT,
+        OFFSET_DATE_TIME,
+        ZONED_DATE_TIME
+    );
+
+    private static final Set<PhysicalType> VECTOR_ELEMENTS = EnumSet.of(
+        PhysicalType.BOOLEAN, PhysicalType.INT32, PhysicalType.INT64, PhysicalType.FLOAT, PhysicalType.DOUBLE);
+
+    // Trees of any shape, which are beans as far as their methods go
+    private static final Set<String> JSON_NODES = Set.of(
+        "io.micronaut.json.tree.JsonNode",
+        "com.fasterxml.jackson.core.TreeNode",
+        "tools.jackson.core.TreeNode"
     );
 
     // Ends types whose type arguments grow at each level, such as Grow<T>(Grow<List<T>> next)
@@ -94,12 +128,16 @@ final class ColumnResolver {
      */
     List<Column> resolve() {
         requireSupported(SerdeShape.unsupported(root));
+        if (SerdeShape.valueMember(root) != null) {
+            throw failure("is written as the value of a single member (@JsonValue), so it has no columns");
+        }
         return nested(root, () -> columns(root));
     }
 
     private List<Column> columns(ClassElement type) {
         List<Column> columns = new ArrayList<>();
         Set<String> names = new HashSet<>();
+        Set<Integer> fieldIds = new HashSet<>();
         // Resolved again rather than taken from the element's cached list, which can be older than the
         // names Micronaut Serialization's own visitor adds to the properties
         for (PropertyElement property : type.getBeanProperties(PropertyElementQuery.of(type))) {
@@ -109,15 +147,15 @@ final class ColumnResolver {
             }
             path.addLast(property.getName());
             if (SerdeShape.isSelected(type, property)) {
-                String name = property.stringValue(SerdeConfig.class, SerdeConfig.PROPERTY)
-                    .orElseGet(() -> translatedName(type, property));
-                if (name.isEmpty()) {
-                    throw failure("has an empty column name");
-                }
+                String name = columnName(type, property);
                 if (!names.add(name)) {
                     throw failure("has the column name [" + name + "], which another property has too");
                 }
-                columns.add(new Column(name, column(type, property, propertyType)));
+                Slot slot = column(type, property, propertyType);
+                if (slot.fieldId() != null && !fieldIds.add(slot.fieldId())) {
+                    throw failure("has the field id " + slot.fieldId() + ", which another property has too");
+                }
+                columns.add(new Column(name, slot));
             }
             path.removeLast();
         }
@@ -128,11 +166,9 @@ final class ColumnResolver {
     }
 
     private Slot column(ClassElement type, PropertyElement property, ClassElement propertyType) {
-        ClassElement optionalValue = optionalValue(propertyType);
-        ClassElement valueType = optionalValue == null ? propertyType : optionalValue;
-        requireSupported(SerdeShape.unsupported(property, !valueType.isArray() && TEMPORAL_TYPES.contains(valueType.getName())));
+        requireSupported(SerdeShape.unsupported(property.getAnnotationMetadata(), isTemporal(propertyType)));
         Slot slot = slot(property, propertyType);
-        return !slot.optional() && SerdeShape.canOmit(type, property, propertyType) ? new Slot(slot.type(), true) : slot;
+        return !slot.optional() && SerdeShape.canOmit(type, property, propertyType) ? new Slot(slot.type(), true, slot.fieldId()) : slot;
     }
 
     private void requireSupported(@Nullable String reason) {
@@ -163,79 +199,165 @@ final class ColumnResolver {
     }
 
     private Slot slot(@Nullable TypedElement declaration, ClassElement type) {
-        ClassElement optionalValue = optionalValue(type);
-        if (optionalValue != null) {
-            return new Slot(columnType(optionalValue), true);
-        }
-        boolean nullable = isReference(type)
-            && (type.isNullable() || declaration != null && declaration.isNullable());
-        return new Slot(columnType(type), nullable);
+        FieldOptions declared = declaration == null ? FieldOptions.NONE : FieldOptions.of(declaration.getAnnotationMetadata());
+        return slot(declared.or(FieldOptions.of(type.getAnnotationMetadata())), declaration != null && declaration.isNullable(), type);
     }
 
-    private ColumnType columnType(ClassElement type) {
+    private Slot slot(FieldOptions options, boolean nullable, ClassElement type) {
+        ClassElement optionalValue = optionalValue(type);
+        if (optionalValue != null) {
+            Slot value = slot(options.or(FieldOptions.of(optionalValue.getAnnotationMetadata())), true, optionalValue);
+            return new Slot(value.type(), true, value.fieldId());
+        }
+        SerdeShape.ValueMember valueMember = isPlatformType(type) || type.isArray() || type.isPrimitive() ? null : SerdeShape.valueMember(type);
+        if (valueMember != null) {
+            requireSupported(SerdeShape.unsupported(type));
+            requireSupported(SerdeShape.unsupported(valueMember.metadata(), isTemporal(valueMember.type())));
+            Slot value = nested(type, () -> slot(
+                options.or(FieldOptions.of(valueMember.metadata())), valueMember.element().isNullable(), valueMember.type()));
+            return new Slot(value.type(), value.optional() || nullable || type.isNullable(), value.fieldId());
+        }
+        boolean optional = isReference(type) && (nullable || type.isNullable()) || !type.isArray() && OPTIONAL_PRIMITIVES.contains(type.getName());
+        return new Slot(columnType(type, options), optional, fieldId(options));
+    }
+
+    private @Nullable Integer fieldId(FieldOptions options) {
+        Integer fieldId = options.fieldId();
+        if (fieldId != null && fieldId < 0) {
+            throw failure("has the field id " + fieldId + ", which is negative");
+        }
+        return fieldId;
+    }
+
+    private ColumnType columnType(ClassElement type, FieldOptions options) {
+        requireApplicable(type, options);
         if (type.isArray()) {
             ClassElement component = type.fromArray();
             if (!component.isArray() && component.getName().equals("byte")) {
                 return new Physical(PhysicalType.BYTE_ARRAY);
             }
-            return new ListOf(slot(null, component));
+            return list(slot(options.ofComponent(), component.isNullable(), component), options);
         }
-        ColumnType leaf = leaf(type);
+        ColumnType leaf = leaf(type, options);
         if (leaf != null) {
             return leaf;
         }
         if (type.getName().equals("java.lang.Iterable")) {
-            return nested(type, () -> new ListOf(slot(null, typeArgument(type, Iterable.class, "T"))));
+            return nested(type, () -> list(slot(null, typeArgument(type, Iterable.class, "T")), options));
         }
         if (!isPlatformType(type) && !type.isPrimitive()) {
             requireSupported(SerdeShape.unsupported(type));
         }
         if (type.isAssignable(Collection.class)) {
-            return nested(type, () -> new ListOf(slot(null, typeArgument(type, Collection.class, "E"))));
+            return nested(type, () -> list(slot(null, typeArgument(type, Collection.class, "E")), options));
         }
         if (type.isAssignable(Map.class)) {
             return nested(type, () -> new MapOf(
-                keyType(typeArgument(type, Map.class, "K")),
+                key(typeArgument(type, Map.class, "K")),
                 slot(null, typeArgument(type, Map.class, "V"))
             ));
         }
-        if (type.isPrimitive() || isPlatformType(type) || type.isAssignable(Iterable.class)) {
+        if (type.isPrimitive() || isPlatformType(type) || type.isAssignable(Iterable.class) || JSON_NODES.stream().anyMatch(type::isAssignable)) {
             throw typeFailure(type, ", which has no Parquet column type");
         }
         return nested(type, () -> new Struct(columns(type)));
     }
 
-    private ColumnType keyType(ClassElement type) {
-        boolean supported = !type.isArray() && (SerdeShape.isEnum(type) || KEY_TYPES.contains(type.getName()));
-        ColumnType leaf = supported ? leaf(type) : null;
-        if (leaf == null) {
-            throw failure("is a map with keys of type [" + type.getName() + "[]".repeat(type.getArrayDimensions()) + "]. Supported are strings, enums, integers, UUID and LocalDate");
+    private ColumnType list(Slot element, FieldOptions options) {
+        Integer dimensions = options.dimensions();
+        if (dimensions == null) {
+            return new ListOf(element);
         }
-        return leaf;
+        if (dimensions <= 0) {
+            throw failure("has " + dimensions + " dimensions. A vector has at least one");
+        }
+        if (element.optional() || !(element.type() instanceof Physical physical) || !VECTOR_ELEMENTS.contains(physical.type())) {
+            throw failure("sets dimensions, but its elements are not a required boolean, int, long, float or double");
+        }
+        return new VectorOf(physical.type(), element.fieldId(), dimensions);
     }
 
-    private @Nullable ColumnType leaf(ClassElement type) {
+    private Slot key(ClassElement type) {
+        boolean supported = !type.isArray()
+            && (SerdeShape.isEnum(type) && SerdeShape.valueMember(type) == null || KEY_TYPES.contains(type.getName()));
+        FieldOptions options = FieldOptions.of(type.getAnnotationMetadata());
+        ColumnType leaf = supported ? columnType(type, options) : null;
+        if (leaf == null) {
+            throw failure("is a map with keys of type [" + type.getName() + "[]".repeat(type.getArrayDimensions())
+                + "]. Supported are strings, enums without @JsonValue, integers, UUID and LocalDate");
+        }
+        return new Slot(leaf, false, fieldId(options));
+    }
+
+    /**
+     * Rejects options that the type does not have, because ignoring them would hide a mistake.
+     */
+    private void requireApplicable(ClassElement type, FieldOptions options) {
+        boolean bytes = type.isArray() && type.getArrayDimensions() == 1 && type.getName().equals("byte");
+        boolean array = type.isArray() && !bytes;
+        String name = type.isArray() ? "" : type.getName();
+        boolean decimal = name.equals(BIG_DECIMAL) || name.equals(BIG_INTEGER);
+        // The component of an array checks the options it takes over
+        if (!decimal && !array && (options.precision() != null || options.scale() != null)) {
+            throw failure("sets a precision or scale, which only a BigDecimal or BigInteger has");
+        }
+        if (options.unit() != null && !array && !UNIT_TYPES.contains(name)) {
+            throw failure("sets a time unit, which only a time or timestamp has");
+        }
+        boolean list = array || type.isAssignable(Collection.class) || name.equals("java.lang.Iterable");
+        if (options.dimensions() != null && (bytes || !list)) {
+            throw failure("sets dimensions, which only an array or collection has");
+        }
+    }
+
+    private ColumnType decimal(ClassElement type, FieldOptions options) {
+        Integer precision = options.precision();
+        if (precision == null) {
+            throw typeFailure(type, " without a precision. Set it with @ParquetField(precision = ...)");
+        }
+        int scale = options.scale() == null ? 0 : options.scale();
+        if (precision <= 0 || scale < 0 || scale > precision) {
+            throw failure("has precision " + precision + " and scale " + scale + ". The precision has to be positive and the scale between zero and the precision");
+        }
+        if (scale != 0 && type.getName().equals(BIG_INTEGER)) {
+            throw failure("sets a scale, which a BigInteger does not have");
+        }
+        return new Logical(LogicalType.decimal(precision, scale));
+    }
+
+    private @Nullable ColumnType leaf(ClassElement type, FieldOptions options) {
         if (SerdeShape.isEnum(type)) {
             requireSupported(SerdeShape.unsupported(type));
             return new Logical(LogicalType.enumType());
         }
+        LogicalType.TimeUnit unit = options.unit() == null ? LogicalType.TimeUnit.MICROS : options.unit();
         return switch (type.getName()) {
             case "boolean", "java.lang.Boolean" -> new Physical(PhysicalType.BOOLEAN);
             case "byte", "java.lang.Byte" -> new Logical(LogicalType.intType(8, true));
             case "short", "java.lang.Short" -> new Logical(LogicalType.intType(16, true));
             case "int", "java.lang.Integer", "java.util.OptionalInt" -> new Physical(PhysicalType.INT32);
-            case "long", "java.lang.Long", "java.util.OptionalLong" -> new Physical(PhysicalType.INT64);
+            case "long", "java.lang.Long", "java.util.OptionalLong", "java.time.Duration" -> new Physical(PhysicalType.INT64);
             case "float", "java.lang.Float" -> new Physical(PhysicalType.FLOAT);
             case "double", "java.lang.Double", "java.util.OptionalDouble" -> new Physical(PhysicalType.DOUBLE);
             case "char", "java.lang.Character", "java.lang.String", "java.lang.CharSequence" -> new Logical(LogicalType.string());
+            case BIG_DECIMAL, BIG_INTEGER -> decimal(type, options);
             case "java.util.UUID" -> new Logical(LogicalType.uuid());
             case LOCAL_DATE -> new Logical(LogicalType.date());
-            case "java.time.LocalTime" -> new Logical(LogicalType.time(false, LogicalType.TimeUnit.MICROS));
-            case "java.time.LocalDateTime" -> new Logical(LogicalType.timestamp(false, LogicalType.TimeUnit.MICROS));
-            case "java.time.Instant", "java.time.OffsetDateTime", "java.time.ZonedDateTime" ->
-                new Logical(LogicalType.timestamp(true, LogicalType.TimeUnit.MICROS));
+            case LOCAL_TIME -> new Logical(LogicalType.time(false, unit));
+            case LOCAL_DATE_TIME -> new Logical(LogicalType.timestamp(false, unit));
+            case INSTANT, OFFSET_DATE_TIME, ZONED_DATE_TIME ->
+                new Logical(LogicalType.timestamp(true, unit));
             default -> null;
         };
+    }
+
+    private String columnName(ClassElement type, PropertyElement property) {
+        String name = property.stringValue(SerdeConfig.class, SerdeConfig.PROPERTY)
+            .orElseGet(() -> translatedName(type, property));
+        if (name.isEmpty()) {
+            throw failure("has an empty column name");
+        }
+        return name;
     }
 
     /**
@@ -260,14 +382,13 @@ final class ColumnResolver {
     }
 
     private static @Nullable ClassElement optionalValue(ClassElement type) {
-        if (type.isArray()) {
-            return null;
-        }
-        return switch (type.getName()) {
-            case "java.util.Optional" -> type.getFirstTypeArgument().orElse(null);
-            case "java.util.OptionalInt", "java.util.OptionalLong", "java.util.OptionalDouble" -> type;
-            default -> null;
-        };
+        return type.isArray() || !type.getName().equals("java.util.Optional") ? null : type.getFirstTypeArgument().orElse(null);
+    }
+
+    private static boolean isTemporal(ClassElement type) {
+        ClassElement optionalValue = optionalValue(type);
+        ClassElement valueType = optionalValue == null ? type : optionalValue;
+        return !valueType.isArray() && TEMPORAL_TYPES.contains(valueType.getName());
     }
 
     private static boolean isReference(ClassElement type) {

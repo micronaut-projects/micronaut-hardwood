@@ -5,6 +5,7 @@ quickStart:
 schemaGeneration:
   title: Schema Generation
   schemaTypes: Column Types
+  schemaFields: Field Options
   schemaNames: Column Names
   schemaUnsupported: Unsupported Annotations
 repository: Repository

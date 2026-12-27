@@ -29,6 +29,7 @@ import io.micronaut.hardwood.processor.ColumnType.MapOf;
 import io.micronaut.hardwood.processor.ColumnType.Physical;
 import io.micronaut.hardwood.processor.ColumnType.Slot;
 import io.micronaut.hardwood.processor.ColumnType.Struct;
+import io.micronaut.hardwood.processor.ColumnType.VectorOf;
 import io.micronaut.inject.ast.ClassElement;
 import io.micronaut.sourcegen.model.ClassDef;
 import io.micronaut.sourcegen.model.ClassTypeDef;
@@ -57,6 +58,7 @@ final class ParquetSchemaSourceGen {
     static final String SCHEMA_FIELD = "SCHEMA";
     private static final String TYPE_FIELD = "TYPE";
     private static final String CREATE_METHOD = "createSchema";
+    private static final String PRIMITIVE_METHOD = "primitive";
     private static final String CLASS_SUFFIX = "ParquetSchema";
 
     private static final ClassTypeDef ARGUMENT = ClassTypeDef.of(Argument.class);
@@ -140,7 +142,7 @@ final class ParquetSchemaSourceGen {
     private ExpressionDef schema(String schemaName, List<Column> columns) {
         ExpressionDef builder = FILE_SCHEMA.invokeStatic(method(FileSchema.class, "builder", String.class), ExpressionDef.constant(schemaName));
         for (Column column : columns) {
-            builder = declare(builder, FileSchema.Builder.class, column.name(), column.slot().type(), repetition(column.slot()), 0);
+            builder = declare(builder, FileSchema.Builder.class, column.name(), column.slot(), 0);
         }
         return builder.invoke(method(FileSchema.Builder.class, "build"));
     }
@@ -148,20 +150,20 @@ final class ParquetSchemaSourceGen {
     /**
      * Declare a column, list element, map key or map value on one of Hardwood's builders.
      *
-     * @param target     The builder
-     * @param owner      The type of the builder
-     * @param name       The column name, or null where the format fixes the name
-     * @param type       The type to declare
-     * @param repetition The repetition, or null for a map key, which is always required
-     * @param depth      The nesting depth, which keeps the names of nested lambda parameters apart
+     * @param target The builder
+     * @param owner  The type of the builder
+     * @param name   The column name, or null where the format fixes the name
+     * @param slot   The value to declare
+     * @param depth  The nesting depth, which keeps the names of nested lambda parameters apart
      * @return The declaration
      */
     private ExpressionDef declare(ExpressionDef target,
                                   Class<?> owner,
                                   @Nullable String name,
-                                  ColumnType type,
-                                  @Nullable ExpressionDef repetition,
+                                  Slot slot,
                                   int depth) {
+        ColumnType type = slot.type();
+        Integer fieldId = slot.fieldId();
         Arguments arguments = new Arguments();
         if (name != null) {
             arguments.add(String.class, ExpressionDef.constant(name));
@@ -169,31 +171,47 @@ final class ParquetSchemaSourceGen {
         String verb = switch (type) {
             case Physical physical -> {
                 arguments.add(PhysicalType.class, PHYSICAL_TYPE.getStaticField(physical.type().name(), PHYSICAL_TYPE));
-                yield "primitive";
+                yield PRIMITIVE_METHOD;
             }
             case Logical logical -> {
                 arguments.add(LogicalType.class, logicalType(logical.type()));
-                yield "primitive";
+                yield PRIMITIVE_METHOD;
             }
             case Struct ignored -> "struct";
             case ListOf ignored -> "list";
+            case VectorOf ignored -> "finiteVector";
             case MapOf ignored -> "map";
         };
-        if (repetition != null) {
-            arguments.add(RepetitionType.class, repetition);
+        // A map key is always required
+        if (owner != FileSchema.KeyBuilder.class) {
+            arguments.add(RepetitionType.class, repetition(slot));
+        }
+        if (type instanceof VectorOf vector) {
+            arguments.add(int.class, ExpressionDef.constant(vector.dimensions()));
+        }
+        // A struct sets its id among its fields, every other type in a lambda of its own
+        if (fieldId != null && !(type instanceof Struct)) {
+            Class<?> attributes = switch (type) {
+                case Physical ignored -> FileSchema.PrimitiveBuilder.class;
+                case Logical ignored -> FileSchema.AnnotatedPrimitiveBuilder.class;
+                default -> FileSchema.GroupBuilder.class;
+            };
+            arguments.add(Consumer.class, lambda(attributes, "a" + depth, builder -> fieldId(builder, attributes, fieldId)));
         }
         switch (type) {
             case Struct struct -> arguments.add(Consumer.class, lambda(FileSchema.StructBuilder.class, "s" + depth, builder -> {
-                ExpressionDef chain = builder;
+                ExpressionDef chain = fieldId == null ? builder : fieldId(builder, FileSchema.StructBuilder.class, fieldId);
                 for (Column column : struct.columns()) {
-                    chain = declare(chain, FileSchema.StructBuilder.class, column.name(), column.slot().type(), repetition(column.slot()), depth + 1);
+                    chain = declare(chain, FileSchema.StructBuilder.class, column.name(), column.slot(), depth + 1);
                 }
                 return chain;
             }));
             case ListOf list -> arguments.add(Consumer.class, element(list.element(), "e" + depth, depth));
+            case VectorOf vector -> arguments.add(Consumer.class, lambda(FileSchema.VectorElementBuilder.class, "e" + depth,
+                builder -> vectorElement(builder, vector, depth)));
             case MapOf map -> {
                 arguments.add(Consumer.class, lambda(FileSchema.KeyBuilder.class, "k" + depth,
-                    builder -> declare(builder, FileSchema.KeyBuilder.class, null, map.key(), null, depth + 1)));
+                    builder -> declare(builder, FileSchema.KeyBuilder.class, null, map.key(), depth + 1)));
                 arguments.add(Consumer.class, element(map.value(), "v" + depth, depth));
             }
             default -> {
@@ -205,7 +223,22 @@ final class ParquetSchemaSourceGen {
 
     private ExpressionDef element(Slot slot, String parameter, int depth) {
         return lambda(FileSchema.ElementBuilder.class, parameter,
-            builder -> declare(builder, FileSchema.ElementBuilder.class, null, slot.type(), repetition(slot), depth + 1));
+            builder -> declare(builder, FileSchema.ElementBuilder.class, null, slot, depth + 1));
+    }
+
+    private ExpressionDef vectorElement(ExpressionDef builder, VectorOf vector, int depth) {
+        Arguments arguments = new Arguments();
+        arguments.add(PhysicalType.class, PHYSICAL_TYPE.getStaticField(vector.element().name(), PHYSICAL_TYPE));
+        Integer elementId = vector.elementId();
+        if (elementId != null) {
+            arguments.add(Consumer.class, lambda(FileSchema.PrimitiveBuilder.class, "a" + (depth + 1),
+                attributes -> fieldId(attributes, FileSchema.PrimitiveBuilder.class, elementId)));
+        }
+        return builder.invoke(method(FileSchema.VectorElementBuilder.class, PRIMITIVE_METHOD, arguments.types()), arguments.values);
+    }
+
+    private static ExpressionDef fieldId(ExpressionDef builder, Class<?> builderType, int fieldId) {
+        return builder.invoke(method(builderType, "fieldId", int.class), ExpressionDef.constant(fieldId));
     }
 
     private ExpressionDef lambda(Class<?> builderType, String parameter, Function<ExpressionDef, ExpressionDef> body) {
@@ -223,6 +256,8 @@ final class ParquetSchemaSourceGen {
             case LogicalType.EnumType ignored -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "enumType"));
             case LogicalType.UuidType ignored -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "uuid"));
             case LogicalType.DateType ignored -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "date"));
+            case LogicalType.DecimalType decimal -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "decimal", int.class, int.class),
+                ExpressionDef.constant(decimal.precision()), ExpressionDef.constant(decimal.scale()));
             case LogicalType.IntType intType -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "intType", int.class, boolean.class),
                 ExpressionDef.constant(intType.bitWidth()), ExpressionDef.constant(intType.isSigned()));
             case LogicalType.TimeType time -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "time", boolean.class, LogicalType.TimeUnit.class),

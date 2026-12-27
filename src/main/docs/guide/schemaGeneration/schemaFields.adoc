@@ -1,0 +1,29 @@
+Some properties of a column cannot be derived from the Java type. Set them with ann:hardwood.annotation.ParquetField[]:
+
+snippet::io.micronaut.hardwood.docs.Invoice[]
+
+|===
+|Member |Applies to |Description
+
+|`precision`, `scale`
+|`BigDecimal`, `BigInteger`
+|The number of digits in total and after the decimal point. Both types require a precision, because a Parquet decimal has a fixed one. The scale is zero unless it is set, and only a `BigDecimal` can have another one.
+
+|`unit`
+|Times and timestamps
+|`MILLIS`, `MICROS` (the default) or `NANOS`
+
+|`dimensions`
+|Arrays and collections with elements that are stored as `BOOLEAN`, `INT32`, `INT64`, `FLOAT` or `DOUBLE` and have no logical type
+|Declares a vector: a list that always has this number of elements, none of them null. The elements can be `float` or `Duration`, for example, but not `short` or `LocalDate`, which have a logical type.
+
+|`fieldId`
+|Everything
+|The id that table formats such as Apache Iceberg use to identify a column. It has to be unique among the properties of a type, and Iceberg requires more; see below.
+|===
+
+The annotation can also be placed on a type argument, where it describes the elements of a list or the keys and values of a map. On an array, `precision`, `scale` and `unit` describe the elements, and `fieldId` and `dimensions` the array.
+
+Setting a member that the type of the property does not have fails the compilation.
+
+NOTE: The processor only checks that the ids of the properties of one type differ. Apache Iceberg requires every id to be unique in the https://iceberg.apache.org/spec/#schemas[whole schema], including those of list elements and of map keys and values. A type that is used for two properties repeats the ids of its own properties at both places, so for Iceberg use two types with different ids.

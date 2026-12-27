@@ -3,7 +3,6 @@ package io.micronaut.hardwood.processor
 import dev.hardwood.metadata.LogicalType
 import dev.hardwood.metadata.PhysicalType
 import dev.hardwood.schema.FileSchema
-import io.micronaut.annotation.processing.test.AbstractTypeElementSpec
 import io.micronaut.core.type.Argument
 import io.micronaut.hardwood.ParquetSchemaDefinition
 import spock.lang.Unroll
@@ -12,7 +11,7 @@ import static dev.hardwood.metadata.LogicalType.TimeUnit.MICROS
 import static dev.hardwood.metadata.RepetitionType.OPTIONAL
 import static dev.hardwood.metadata.RepetitionType.REQUIRED
 
-class ParquetSchemaVisitorSpec extends AbstractTypeElementSpec {
+class ParquetSchemaVisitorSpec extends AbstractParquetSchemaSpec {
 
     void "the schema of a flat record matches the handwritten one"() {
         when:
@@ -596,8 +595,6 @@ record Point(int x, int y) {
         'Map<String[], Integer> value'                     | 'is a map with keys of type [java.lang.String[]]'
         'Animal value'                                     | 'is written with a type discriminator'
         'Dog value'                                        | 'is written with a type discriminator'
-        'Amount value'                                     | 'is written as the value of a single member (@JsonValue)'
-        'Level value'                                      | 'is written as the value of a single member (@JsonValue)'
         'Dynamic value'                                    | 'has dynamic properties (@JsonAnyGetter)'
         'Money value'                                      | 'is written by the custom serializer [test.MoneySerde]'
         'Tags value'                                       | 'is written by the custom serializer [test.TagsSerde]'
@@ -686,28 +683,5 @@ record Holder(@JsonProperty("") String name) {
         then:
         def e = thrown(RuntimeException)
         e.message.contains("has an empty column name")
-    }
-
-    private FileSchema schemaOf(String type, String source) {
-        buildClassLoader("test.$type", this.source(source))
-            .loadClass("test.${type}ParquetSchema")
-            .getField('SCHEMA')
-            .get(null) as FileSchema
-    }
-
-    private static String source(String types) {
-        """
-package test;
-
-import com.fasterxml.jackson.annotation.*;
-import io.micronaut.hardwood.annotation.*;
-import io.micronaut.serde.annotation.Serdeable;
-import io.micronaut.serde.config.naming.*;
-import java.time.*;
-import java.util.*;
-import org.jspecify.annotations.Nullable;
-
-$types
-"""
     }
 }
