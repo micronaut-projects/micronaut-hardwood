@@ -72,6 +72,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
     private final ColumnNode[] scopes;
     private final int[] columns;
     private int depth = NOT_IN_RECORD;
+    private boolean recordOpened;
 
     private Op[] ops = new Op[INITIAL_TAPE_SIZE];
     private int[] opColumns = new int[INITIAL_TAPE_SIZE];
@@ -109,7 +110,23 @@ final class ParquetEncoder implements KeysAwareEncoder {
         this.row = row;
         rejection = null;
         depth = NOT_IN_RECORD;
+        recordOpened = false;
         clearTape();
+    }
+
+    /**
+     * End a record. Hardwood would write null for whatever a serializer has left out or not finished.
+     *
+     * @throws SerdeException if the record is not one whole object
+     */
+    void finishRecord() throws SerdeException {
+        if (depth != NOT_IN_RECORD) {
+            String column = path(depth - 1);
+            throw new SerdeException("A serializer did not finish the " + (column.isEmpty() ? "record" : "column [" + column + "]"));
+        }
+        if (!recordOpened) {
+            throw new SerdeException("A serializer did not write the record");
+        }
     }
 
     /**
@@ -125,6 +142,10 @@ final class ParquetEncoder implements KeysAwareEncoder {
     @Override
     public Encoder encodeObject(Argument<?> type) throws IOException {
         if (depth == NOT_IN_RECORD) {
+            if (recordOpened) {
+                throw new SerdeException("A serializer wrote a second object for a record");
+            }
+            recordOpened = true;
             depth = 0;
             scopes[0] = root;
             columns[0] = NO_COLUMN;
@@ -419,14 +440,11 @@ final class ParquetEncoder implements KeysAwareEncoder {
         if (depth == NOT_IN_RECORD) {
             throw new SerdeException("Cannot write null as a record of a Parquet file");
         }
-        // Serializers also write the key of a map entry as null
-        requireMapKey();
+        // Any column can be null, but there has to be one. Serializers also write the key of a map entry as null
+        column();
         if (depth == 0) {
             StructBuilder target = record();
             int col = columns[0];
-            if (col < 0) {
-                throw new SerdeException("No column key was written before the value");
-            }
             try {
                 target.setNull(col);
             } catch (RuntimeException e) {

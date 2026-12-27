@@ -142,10 +142,9 @@ public class WriteBenchmark {
                     rows.writeRow(row -> filler.accept(row, instance));
                 }
             } else {
-                try (RecordEncoder<T> encoder = new RecordEncoder<>(registry, schema, Argument.of(type))) {
-                    for (T instance : records) {
-                        encoder.write(rows, instance);
-                    }
+                RecordEncoder<T> encoder = new RecordEncoder<>(registry, schema, Argument.of(type));
+                for (T instance : records) {
+                    encoder.write(rows, instance);
                 }
             }
         }
