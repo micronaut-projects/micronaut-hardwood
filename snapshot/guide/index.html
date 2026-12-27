@@ -1,0 +1,514 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN"
+        "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
+<head>
+    <title>Micronaut Hardwood</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1" />
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <link rel="stylesheet" href="../css/main.css" type="text/css" media="screen, print" title="Style" charset="utf-8" />
+    <link rel="stylesheet" href="../css/custom.css" type="text/css" media="screen, print" title="Style" charset="utf-8" />
+    <link rel="stylesheet" href="../css/pdf.css" type="text/css" media="print" title="PDF" charset="utf-8" />
+    <link rel="stylesheet" href="../css/highlight/agate.css">
+    <script src="../js/highlight.pack.js"></script>
+    <script src="../js/guide.js"></script>
+    <script src="../js/multi-language-sample.js"></script>
+    <script>hljs.initHighlightingOnLoad();</script>
+    <link rel="stylesheet" href="../css/multi-language-sample.css"/>
+    <script src="../js/docs.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/clipboard.js/2.0.11/clipboard.min.js"></script>
+    <script type="text/javascript">
+        function addJsClass(el) {
+            var classes = document.body.className.split(" ");
+            classes.push("js");
+            document.body.className = classes.join(" ");
+        }
+    </script>
+    <style type="text/css">
+        
+    </style>
+</head>
+
+<body class="body" id="docs" onload="addJsClass();" onhashchange="highlightMenu()">
+
+<div id="table-of-content-nav-link" class="desktop">
+    <a id="theme-switcher" title="Switch to dark theme" href="javascript:switchTheme(true)"><i class="fa fa-moon-o"></i></a>
+    <a title="Collapse/Open Table of contents" title="Hide Table of Contents" href="javascript:hideTableOfContents();" class="button">[ + ]</a>
+</div>
+
+<div id="main">
+    <div id="navigation" class="no-print">
+        <div class="navTitle">
+            <span id="logo"><a href="http://micronaut.io" title="Go to Micronaut Website"><img src="../img/micronaut-logo-white.svg" alt="Micronaut"/></a></span>
+        </div>
+        <div class="navLinks">
+            <ul>
+                    <li><div id="nav-summary" onmouseover="toggleNavSummary(false)" onmouseout="toggleNavSummary(true)" class="desktop">
+                            <a href="../guide/index.html" class="button">Table of contents</a>
+                            <div id="nav-summary-childs" style="display:none;">
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#introduction"><strong>1</strong><span>Introduction</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#quickStart"><strong>2</strong><span>Quick Start</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#schemaGeneration"><strong>3</strong><span>Schema Generation</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#repository"><strong>4</strong><span>Repository</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#releaseHistory"><strong>5</strong><span>Release History</span></a></div>
+                                
+                            </div>
+                        </div>
+                    </li>
+
+                <li id="table-of-content-nav-link-mobile" class="mobile">
+                    <a title="Scroll to Table of contents" href="javascript:scrollToTop();" class="button">Toc</a>
+                </li>
+                <li class="desktop">
+                    <a title="Go to API documentation" href="../api/index.html" class="button">API Reference</a>
+                </li>
+                <li class="mobile">
+                    <a title="Go to API documentation" href="../api/index.html" class="button">API</a>
+                </li>
+                <li class="desktop">
+                    <a title="Go to Configuration Reference documentation" href="../guide/configurationreference.html" class="button">Configuration Reference</a>
+                </li>
+                <li class="mobile">
+                    <a title="Go to Configuration Reference documentation" href="../guide/configurationreference.html" class="button">Conf</a>
+                </li>
+            </ul>
+
+        </div>
+    </div>
+    
+    <div id="table-of-content">
+        <div class="toc-content">
+
+        <h2>Table of Contents</h2>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-introduction"><a href="#introduction"><strong>1</strong><span>Introduction</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-quickStart"><a href="#quickStart"><strong>2</strong><span>Quick Start</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-schemaGeneration"><a href="#schemaGeneration"><strong>3</strong><span>Schema Generation</span></a></div>
+        
+        <div class="toc-item" style="margin-left:10px" id="toc-item-schemaTypes"><a href="#schemaTypes"><strong>3.1</strong><span>Column Types</span></a></div>
+        
+        <div class="toc-item" style="margin-left:10px" id="toc-item-schemaNames"><a href="#schemaNames"><strong>3.2</strong><span>Column Names</span></a></div>
+        
+        <div class="toc-item" style="margin-left:10px" id="toc-item-schemaUnsupported"><a href="#schemaUnsupported"><strong>3.3</strong><span>Unsupported Annotations</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>4</strong><span>Repository</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>5</strong><span>Release History</span></a></div>
+        
+        </div>
+    </div>
+    
+    <div class="docs-content">
+    <div class="project">
+        <h1>Micronaut Hardwood</h1>
+        <p></p>
+        <p>Apache Parquet support for the Micronaut framework based on Hardwood</p>
+        <p><strong>Version:</strong> 1.0.0-SNAPSHOT </p>
+    </div>
+    
+<h1 id="introduction"><a class="anchor" href="#introduction"></a>1 Introduction</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/introduction.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p><a href="https://parquet.apache.org">Apache Parquet</a> is a columnar file format for analytical data. <a href="https://hardwood.dev">Hardwood</a> is a Java library without mandatory dependencies that reads and writes it.</p>
+</div>
+<div class="paragraph">
+<p>This module integrates Hardwood with the Micronaut framework. It generates the Parquet schema of a record or bean at compile time, so the schema cannot drift from the type it describes and no reflection is needed at runtime.</p>
+</div>
+
+<h1 id="quickStart"><a class="anchor" href="#quickStart"></a>2 Quick Start</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/quickStart.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>Add the annotation processor and the module to your build:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">annotationProcessor(<span class="hljs-string">"io.micronaut.hardwood:micronaut-hardwood-processor")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;annotationProcessorPaths&gt;
+    &lt;path&gt;
+        &lt;groupId&gt;io.micronaut.hardwood&lt;/groupId&gt;
+        &lt;artifactId&gt;micronaut-hardwood-processor&lt;/artifactId&gt;
+    &lt;/path&gt;
+&lt;/annotationProcessorPaths&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+build = [
+    <span class="hljs-string">"io.micronaut.hardwood:micronaut-hardwood-processor"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.hardwood:micronaut-hardwood")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.hardwood&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-hardwood&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.hardwood:micronaut-hardwood"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>Kotlin needs a second processor that writes the Kotlin sources, and both belong in the <code>ksp</code> configuration:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">ksp("io.micronaut.hardwood:micronaut-hardwood-processor")
+ksp("io.micronaut.sourcegen:micronaut-sourcegen-generator-kotlin")</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Annotate a type with <a href="../api/io/micronaut/hardwood/annotation/ParquetSchema.html">@ParquetSchema</a>:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">package io.micronaut.hardwood.docs;
+
+import io.micronaut.hardwood.annotation.ParquetSchema;
+import org.jspecify.annotations.Nullable;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@ParquetSchema("person")
+public record Person(long id,
+                     String name,
+                     @Nullable LocalDate hired,
+                     @Nullable List&lt;String&gt; phones) {
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The processor generates <code>PersonParquetSchema</code> in the same package, with the schema built as you would write it by hand:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">public static final FileSchema SCHEMA = FileSchema.builder("person")
+    .primitive("id", PhysicalType.INT64, RepetitionType.REQUIRED)
+    .primitive("name", LogicalType.string(), RepetitionType.REQUIRED)
+    .primitive("hired", LogicalType.date(), RepetitionType.OPTIONAL)
+    .list("phones", RepetitionType.OPTIONAL, e -&gt; e.primitive(LogicalType.string(), RepetitionType.REQUIRED))
+    .build();</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Use it with Hardwood&#8217;s writer:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">FileSchema schema = PersonParquetSchema.SCHEMA;
+try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
+    RowWriter rows = writer.rowWriter();
+    rows.writeRow(row -&gt; row
+        .setLong("id", person.id())
+        .setString("name", person.name())
+        .setDate("hired", person.hired())
+        .setList("phones", phones -&gt; person.phones().forEach(phones::addString)));
+}</code></pre>
+</div>
+</div>
+
+<h1 id="schemaGeneration"><a class="anchor" href="#schemaGeneration"></a>3 Schema Generation</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/schemaGeneration.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>For each type annotated with <a href="../api/io/micronaut/hardwood/annotation/ParquetSchema.html">@ParquetSchema</a> the processor generates a class named after the type with the suffix <code>ParquetSchema</code>. For a nested type such as <code>Outer.Inner</code> it is <code>Outer$InnerParquetSchema</code>.</p>
+</div>
+<div class="paragraph">
+<p>The annotation&#8217;s value is the name of the schema. It defaults to the simple name of the type with a lower case first letter.</p>
+</div>
+<div class="paragraph">
+<p>The generated class implements <a href="../api/io/micronaut/hardwood/ParquetSchemaDefinition.html">ParquetSchemaDefinition</a> and is a bean, so it can be injected by the type it describes:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">@Inject
+ParquetSchemaDefinition&lt;Person&gt; personSchema;</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>To supply the schema of a type you cannot annotate, declare a bean that implements <a href="../api/io/micronaut/hardwood/ParquetSchemaDefinition.html">ParquetSchemaDefinition</a> yourself.</p>
+</div>
+
+<h2 id="schemaTypes"><a class="anchor" href="#schemaTypes"></a>3.1 Column Types</h2>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/schemaGeneration/schemaTypes.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>Every property maps to a column by its type:</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 50%;">
+<col style="width: 50%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Java</th>
+<th class="tableblock halign-left valign-top">Parquet</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>boolean</code>, <code>int</code>, <code>long</code>, <code>float</code>, <code>double</code> and their wrappers</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>BOOLEAN</code>, <code>INT32</code>, <code>INT64</code>, <code>FLOAT</code>, <code>DOUBLE</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>byte</code>, <code>short</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>INT(8)</code>, <code>INT(16)</code>, signed</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>String</code>, <code>CharSequence</code>, <code>char</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>STRING</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">An enum</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>ENUM</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>UUID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>UUID</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>byte[]</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>BYTE_ARRAY</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>LocalDate</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>DATE</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>LocalTime</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>TIME(MICROS)</code>, local</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>LocalDateTime</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>TIMESTAMP(MICROS)</code>, local</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Instant</code>, <code>OffsetDateTime</code>, <code>ZonedDateTime</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>TIMESTAMP(MICROS)</code>, UTC. The original offset or zone is not stored.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">A <code>Collection</code> or an array</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>LIST</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">A <code>Map</code> with keys that are strings, enums, integers, <code>UUID</code> or <code>LocalDate</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>MAP</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Any other record or bean</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">A group with a column for each of its properties</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>A column is <code>REQUIRED</code> unless the property is <code>@Nullable</code>, or is an <code>Optional</code>, <code>OptionalInt</code>, <code>OptionalLong</code> or <code>OptionalDouble</code>; then it is <code>OPTIONAL</code>. The same applies to the elements of a list and the values of a map: <code>List&lt;@Nullable String&gt;</code> has optional elements. A column is also <code>OPTIONAL</code> when serialization can leave out its value, because the property or its type has:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>a <code>@JsonInclude</code> rule that applies to it: <code>NON_EMPTY</code> for anything but a primitive, and <code>NON_DEFAULT</code>; or</p>
+</li>
+<li>
+<p>a <code>@JsonView</code>, because the view may not be active.</p>
+</li>
+</ul>
+</div>
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+With Micronaut Core 5.2, a type-use annotation on an array of primitives, such as <code>byte @Nullable []</code>, is not recognized and the column is <code>REQUIRED</code>. Use <code>Optional&lt;byte[]&gt;</code>, or annotate the property with <code>@io.micronaut.core.annotation.Nullable</code>.
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>The compilation fails, naming the property, when a type has no Parquet representation: for example <code>Object</code>, a map with other keys, or a type that contains itself, because a Parquet schema has a fixed depth.</p>
+</div>
+
+<h2 id="schemaNames"><a class="anchor" href="#schemaNames"></a>3.2 Column Names</h2>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/schemaGeneration/schemaNames.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>Columns follow <a href="https://micronaut-projects.github.io/micronaut-serialization/latest/guide/">Micronaut Serialization</a>. The columns of a type are the properties that Micronaut Serialization writes, in declaration order and under the names it writes them:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>@JsonProperty("full_name")</code> names the column <code>full_name</code>.</p>
+</li>
+<li>
+<p><code>@Serdeable(naming = SnakeCaseStrategy.class)</code> names the column of <code>employeeId</code> <code>employee_id</code>.</p>
+</li>
+<li>
+<p>Properties that are ignored or write-only have no column.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>For example, this type has the columns <code>id</code> and <code>full_name</code>:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">package io.micronaut.hardwood.docs;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.micronaut.hardwood.annotation.ParquetSchema;
+
+@ParquetSchema
+public record Employee(long id,
+                       @JsonProperty("full_name") String fullName,
+                       @JsonIgnore String password) {
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The naming strategy has to be one of the strategies Micronaut Serialization provides, because the names are resolved at compile time. The global <code>micronaut.serde.property-naming-strategy</code> setting does not change the generated schema.</p>
+</div>
+
+<h2 id="schemaUnsupported"><a class="anchor" href="#schemaUnsupported"></a>3.3 Unsupported Annotations</h2>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/schemaGeneration/schemaUnsupported.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>Some annotations make Micronaut Serialization write something other than one value per property. The generated schema would not describe the output, so these fail the compilation:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>@JsonUnwrapped</code>, <code>@JsonRootName</code>, <code>@JsonValue</code> and <code>@JsonAnyGetter</code></p>
+</li>
+<li>
+<p><code>@JsonTypeInfo</code> with <code>@JsonSubTypes</code>, on the type or on a supertype</p>
+</li>
+<li>
+<p><code>@JsonManagedReference</code>, <code>@JsonBackReference</code> and <code>@JsonIdentityInfo</code></p>
+</li>
+<li>
+<p><code>@JsonFilter</code>, and <code>@JsonIgnoreProperties</code> or <code>@JsonIncludeProperties</code> with names on a property. On a type they are supported.</p>
+</li>
+<li>
+<p>A custom serializer, or serialization as another type, set with <code>@Serdeable.Serializable</code></p>
+</li>
+<li>
+<p><code>@JsonFormat</code>, except on a date or time. The format applies to text; the column is the same with or without it.</p>
+</li>
+</ul>
+</div>
+
+<h1 id="repository"><a class="anchor" href="#repository"></a>4 Repository</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/repository.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>You can find the source code of this project in this repository:</p>
+</div>
+<div class="paragraph">
+<p><a href="https://github.com/micronaut-projects/micronaut-hardwood">https://github.com/micronaut-projects/micronaut-hardwood</a></p>
+</div>
+
+<h1 id="releaseHistory"><a class="anchor" href="#releaseHistory"></a>5 Release History</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/releaseHistory.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>For this project, you can find a list of releases (with release notes) here:</p>
+</div>
+<div class="paragraph">
+<p><a href="https://github.com/micronaut-projects/micronaut-hardwood/releases">https://github.com/micronaut-projects/micronaut-hardwood/releases</a></p>
+</div>
+
+    </div>
+</div>
+
+<script type="text/javascript">
+
+</script>
+</body>
+</html>
