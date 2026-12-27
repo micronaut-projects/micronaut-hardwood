@@ -60,6 +60,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
@@ -518,6 +519,24 @@ class RecordDecoderTest {
         SerdeException e = assertThrows(SerdeException.class, () ->
             ParquetFixture.decode(context, Argument.mapOf(Boolean.class, Integer.class), InputFile.of(columns)));
         assertEquals("The keys [yes] and [on] in the file are the same Boolean", e.getMessage());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PhysicalType.class, names = {"FLOAT", "DOUBLE"})
+    void aDecimalHasNoNegativeZero(PhysicalType type) throws IOException {
+        ByteBuffer zeros = keys(null, type, entries -> addKeys(entries, type, -0d, 0d));
+        ByteBuffer numbers = keys(null, type, entries -> addKeys(entries, type, -1.5, 0d));
+
+        assertKeysRefused("The keys [-0.0] and [0.0] in the column [map] are the same BigDecimal", BigDecimal.class, zeros);
+        assertEquals(List.of(new DoubleKeys(Map.of(-0d, 1, 0d, 2))), ParquetFixture.decode(context, DoubleKeys.class, zeros));
+        assertEquals(List.of(Map.of("map", Map.of(new BigDecimal("-1.5"), 1, new BigDecimal("0.0"), 2))),
+            ParquetFixture.decode(context, mapWithKeys(BigDecimal.class), InputFile.of(numbers)));
+    }
+
+    private static void addKeys(MapBuilder entries, PhysicalType type, double... keys) {
+        for (int i = 0; i < keys.length; i++) {
+            (type == PhysicalType.FLOAT ? entries.addFloatKey((float) keys[i]) : entries.addDoubleKey(keys[i])).setIntValue(i + 1);
+        }
     }
 
     @Test

@@ -435,8 +435,9 @@ abstract class ParquetDecoder implements Decoder {
         }
         Class<?> type = keyType.getType();
         if (!Number.class.isAssignableFrom(type)) {
-            // Every date and UUID has a single text, unless it was written as text
-            if (key.isText() || type != LocalDate.class && type != UUID.class) {
+            // A date and a UUID have only one text each, but not if they were written as text
+            boolean single = key.kind() == Kind.DATE && type == LocalDate.class || key.kind() == Kind.UUID && type == UUID.class;
+            if (!single) {
                 requireDistinct(keyType, entries::names);
             }
             return;
@@ -450,6 +451,10 @@ abstract class ParquetDecoder implements Decoder {
         if (!fits) {
             throw new SerdeException("Cannot read keys of the type " + type.getSimpleName() + " from the map in the column ["
                 + path() + "], which has keys of the type " + key.description());
+        }
+        if (bits == null) {
+            // A BigDecimal has no negative zero, for example
+            requireDistinct(keyType, entries::names);
         }
     }
 
