@@ -7,6 +7,7 @@ dependencies {
     api libs.managed.hardwood.core
     // Generated schema definitions are annotated with @GeneratedSource
     api mnSourcegen.micronaut.sourcegen.annotations
+    compileOnly mn.graalvm.nativeimage
 
     testImplementation mnTest.junit.jupiter.api
     testImplementation mnTest.junit.jupiter.params

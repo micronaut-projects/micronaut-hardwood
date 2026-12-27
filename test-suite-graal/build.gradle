@@ -11,6 +11,10 @@ dependencies {
 
     testImplementation projects.micronautHardwoodSerde
     testImplementation mnTest.micronaut.test.junit5
+    testImplementation mnTest.junit.jupiter.params
+    testRuntimeOnly libs.zstd.jni
+    testRuntimeOnly libs.snappy.java
+    testRuntimeOnly libs.lz4.java
     testRuntimeOnly mnTest.junit.jupiter.engine
     testRuntimeOnly mnTest.junit.platform.launcher
     testRuntimeOnly mnLogging.logback.classic

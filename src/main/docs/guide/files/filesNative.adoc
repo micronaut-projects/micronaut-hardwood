@@ -1,14 +1,6 @@
 Generated schemas and the api:hardwood.serde.ParquetMapper[] work in a GraalVM native image without configuration. You do not have to register your types for reflection.
 
-Files that are not compressed or use `GZIP` can be read and written. The other codecs are not available, even with their library on the class path: Hardwood looks for the library by reflection and then reports that it is missing. This has two consequences:
+`micronaut-hardwood` includes a GraalVM native-image `Feature` (`io.micronaut.hardwood.graal.HardwoodFeature`) that is discovered automatically and registers Hardwood's optional compression libraries whenever they are on the class path:
 
-* Files are not compressed unless you set a codec, because the default is only `ZSTD` if its library is found:
-+
-[configuration]
-----
-micronaut:
-  hardwood:
-    writer:
-      compression: GZIP
-----
-* A file that another application compressed with `ZSTD` or `SNAPPY` cannot be read.
+* `UNCOMPRESSED` and `GZIP` work out of the box.
+* `ZSTD` (`com.github.luben:zstd-jni`), `SNAPPY` (`org.xerial.snappy:snappy-java`), `LZ4_RAW` (`at.yawk.lz4:lz4-java`), and `BROTLI` (`com.aayushatharva.brotli4j:brotli4j`) are automatically enabled for reading and writing when their dependency is present.
