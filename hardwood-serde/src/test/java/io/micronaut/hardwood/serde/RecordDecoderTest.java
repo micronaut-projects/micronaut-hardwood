@@ -23,6 +23,7 @@ import com.fasterxml.jackson.annotation.JsonIdentityInfo;
 import com.fasterxml.jackson.annotation.JsonIdentityReference;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonIgnoreType;
 import com.fasterxml.jackson.annotation.JsonIncludeProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
@@ -579,6 +580,16 @@ class RecordDecoderTest {
     }
 
     @Test
+    void aColumnOfAnIgnoredTypeIsNotRequired() throws IOException {
+        FileSchema schema = FileSchema.builder("x").primitive("id", PhysicalType.INT32, REQUIRED).build();
+        ByteBuffer file = file(schema, row -> row.setInt("id", 1));
+
+        WithInternals instance = ParquetFixture.decode(context, WithInternals.class, file).getFirst();
+        assertEquals(1, instance.id);
+        assertNull(instance.internals);
+    }
+
+    @Test
     void aColumnNamedAtRuntimeCanBeRequired() throws IOException {
         FileSchema schema = FileSchema.builder("x").primitive("column_count", PhysicalType.INT32, REQUIRED).build();
         FileSchema other = FileSchema.builder("x").primitive("count", PhysicalType.INT32, REQUIRED).primitive("column_note", LogicalType.string(), REQUIRED).build();
@@ -869,6 +880,31 @@ class RecordDecoderTest {
 
     @Serdeable
     record TextKeys(Map<String, Integer> map) {
+    }
+
+    @Serdeable
+    @JsonIgnoreType
+    record Internals(String state) {
+    }
+
+    @Serdeable
+    static class WithInternals {
+        private final int id;
+        private final Internals internals;
+
+        @JsonCreator
+        WithInternals(@JsonProperty("id") int id, @JsonProperty("internals") Internals internals) {
+            this.id = id;
+            this.internals = internals;
+        }
+
+        public int getId() {
+            return id;
+        }
+
+        public Internals getInternals() {
+            return internals;
+        }
     }
 
     @Serdeable(naming = ColumnStrategy.class)
