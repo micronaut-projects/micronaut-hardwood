@@ -21,6 +21,8 @@ dependencies {
     api mn.jackson.annotations
 
     testImplementation libs.micronaut.inject.scala.test
+    testImplementation projects.micronautHardwoodObjectStorage
+    testImplementation mnObjectStorage.micronaut.object.storage.local
 
     testImplementation mnTest.micronaut.test.junit5
     testImplementation mnTest.junit.jupiter.params
