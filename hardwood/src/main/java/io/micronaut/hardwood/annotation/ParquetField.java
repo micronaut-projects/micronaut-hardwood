@@ -76,6 +76,21 @@ public @interface ParquetField {
     int dimensions() default 0;
 
     /**
+     * The type of the column, if it is not the one that follows from the Java type.
+     *
+     * @return The type
+     */
+    ParquetLogicalType logicalType() default ParquetLogicalType.DEFAULT;
+
+    /**
+     * The coordinate reference system of a {@link ParquetLogicalType#GEOMETRY} or
+     * {@link ParquetLogicalType#GEOGRAPHY}, such as {@code EPSG:3857}.
+     *
+     * @return The coordinate reference system. The default is longitude and latitude, {@code OGC:CRS84}
+     */
+    String crs() default "";
+
+    /**
      * How the values are encoded, for a column whose values have a structure that the default does not make
      * use of. It takes effect for a writer that is configured with
      * {@link io.micronaut.hardwood.ParquetSchemaDefinition#configure}.

@@ -26,6 +26,7 @@ import io.micronaut.core.naming.NameUtils;
 import io.micronaut.core.type.Argument;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
 import io.micronaut.hardwood.processor.ColumnType.Column;
+import io.micronaut.hardwood.processor.ColumnType.FileReference;
 import io.micronaut.hardwood.processor.ColumnType.ListOf;
 import io.micronaut.hardwood.processor.ColumnType.Logical;
 import io.micronaut.hardwood.processor.ColumnType.MapOf;
@@ -78,6 +79,7 @@ final class ParquetSchemaSourceGen {
     private static final ClassTypeDef PHYSICAL_TYPE = ClassTypeDef.of(PhysicalType.class);
     private static final ClassTypeDef LOGICAL_TYPE = ClassTypeDef.of(LogicalType.class);
     private static final ClassTypeDef TIME_UNIT = ClassTypeDef.of(LogicalType.TimeUnit.class);
+    private static final ClassTypeDef EDGE_INTERPOLATION = ClassTypeDef.of(LogicalType.EdgeInterpolationAlgorithm.class);
     private static final ClassTypeDef COLUMN_ENCODING = ClassTypeDef.of(ColumnEncoding.class);
     private static final ClassTypeDef REPETITION = ClassTypeDef.of(RepetitionType.class);
 
@@ -273,6 +275,7 @@ final class ParquetSchemaSourceGen {
                 collectStorage(entries + ".key", map.key(), storage);
                 collectStorage(entries + ".value", map.value(), storage);
             }
+            case FileReference ignored -> FileReference.CHILDREN.forEach(child -> storage.accept(path + "." + child, Storage.DEFAULT));
             default -> {
                 // a leaf has nothing below it
             }
@@ -339,6 +342,7 @@ final class ParquetSchemaSourceGen {
                 arguments.add(LogicalType.class, logicalType(logical.type()));
                 yield PRIMITIVE_METHOD;
             }
+            case FileReference ignored -> "file";
             case Struct ignored -> "struct";
             case ListOf ignored -> "list";
             case VectorOf ignored -> "finiteVector";
@@ -390,11 +394,18 @@ final class ParquetSchemaSourceGen {
 
     private ExpressionDef vectorElement(ExpressionDef builder, VectorOf vector, int depth) {
         Arguments arguments = new Arguments();
-        arguments.add(PhysicalType.class, PHYSICAL_TYPE.getStaticField(vector.type().name(), PHYSICAL_TYPE));
+        Class<?> attributesType;
+        if (vector.element().type() instanceof Physical physical) {
+            arguments.add(PhysicalType.class, PHYSICAL_TYPE.getStaticField(physical.type().name(), PHYSICAL_TYPE));
+            attributesType = FileSchema.PrimitiveBuilder.class;
+        } else {
+            arguments.add(LogicalType.class, logicalType(((Logical) vector.element().type()).type()));
+            attributesType = FileSchema.AnnotatedPrimitiveBuilder.class;
+        }
         Integer elementId = vector.element().fieldId();
         if (elementId != null) {
-            arguments.add(Consumer.class, lambda(FileSchema.PrimitiveBuilder.class, "a" + (depth + 1),
-                attributes -> fieldId(attributes, FileSchema.PrimitiveBuilder.class, elementId)));
+            arguments.add(Consumer.class, lambda(attributesType, "a" + (depth + 1),
+                attributes -> fieldId(attributes, attributesType, elementId)));
         }
         return builder.invoke(method(FileSchema.VectorElementBuilder.class, PRIMITIVE_METHOD, arguments.types()), arguments.values);
     }
@@ -432,6 +443,15 @@ final class ParquetSchemaSourceGen {
             case LogicalType.EnumType ignored -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "enumType"));
             case LogicalType.UuidType ignored -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "uuid"));
             case LogicalType.DateType ignored -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "date"));
+            case LogicalType.JsonType ignored -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "json"));
+            case LogicalType.BsonType ignored -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "bson"));
+            case LogicalType.Float16Type ignored -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "float16"));
+            case LogicalType.GeometryType geometry -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "geometry", String.class),
+                ExpressionDef.constant(geometry.crs()));
+            case LogicalType.GeographyType geography -> LOGICAL_TYPE.invokeStatic(
+                method(LogicalType.class, "geography", String.class, LogicalType.EdgeInterpolationAlgorithm.class),
+                ExpressionDef.constant(geography.crs()),
+                EDGE_INTERPOLATION.getStaticField(geography.edgeInterpolation().name(), EDGE_INTERPOLATION));
             case LogicalType.DecimalType decimal -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "decimal", int.class, int.class),
                 ExpressionDef.constant(decimal.precision()), ExpressionDef.constant(decimal.scale()));
             case LogicalType.IntType intType -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "intType", int.class, boolean.class),

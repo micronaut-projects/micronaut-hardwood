@@ -17,6 +17,14 @@ snippet::io.micronaut.hardwood.docs.Invoice[source-scala="main"]
 |Arrays and collections of `boolean`, `int`, `long`, `float` or `double`
 |Declares a vector: a list that always has this number of elements, none of them null.
 
+|`logicalType`
+|Depends on the type, see below
+|The type of the column, if it is not the one that follows from the Java type.
+
+|`crs`
+|`byte[]` with the logical type `GEOMETRY` or `GEOGRAPHY`
+|The coordinate reference system, such as `EPSG:3857`. The default is longitude and latitude, `OGC:CRS84`.
+
 |`encoding`
 |Columns with a single value, and the elements, keys and values of others
 |How the values are encoded. By default Hardwood chooses between a dictionary and the plain values.
@@ -30,10 +38,44 @@ snippet::io.micronaut.hardwood.docs.Invoice[source-scala="main"]
 |The id that table formats such as Apache Iceberg use to identify a column. It has to be unique among the properties of a type, and Iceberg requires more; see below.
 |===
 
-The annotation can also be placed on a type argument, where it describes the elements of a list or the keys and values of a map. On an array, `precision`, `scale`, `unit`, `encoding` and `bloomFilter` describe the elements, and `fieldId` and `dimensions` the array.
+The annotation can also be placed on a type argument, where it describes the elements of a list or the keys and values of a map. On an array, `precision`, `scale`, `unit`, `logicalType`, `crs`, `encoding` and `bloomFilter` describe the elements, and `fieldId` and `dimensions` the array.
 
 Setting a member that the type of the property does not have fails the compilation, and so does an encoding that Hardwood does not have for the type of the column.
 
 `encoding` and `bloomFilter` are not part of the schema. The api:hardwood.serde.ParquetMapper[] applies them. If you create Hardwood's writer yourself, see <<filesHardwood, Using the Hardwood API>>.
 
 NOTE: The processor only checks that the ids of the properties of one type differ. Apache Iceberg requires every id to be unique in the https://iceberg.apache.org/spec/#schemas[whole schema], including those of list elements and of map keys and values. A type that is used for two properties repeats the ids of its own properties at both places, so for Iceberg use two types with different ids.
+
+=== Logical types
+
+Some columns have a type that no Java type stands for. Set it with `logicalType`:
+
+snippet::io.micronaut.hardwood.docs.Place[source-scala="main"]
+
+|===
+|Logical type |Applies to |Description
+
+|`JSON`
+|Text, maps, and types with properties
+|A JSON document. Text is stored as it is, so it has to be valid JSON. Anything else is written as JSON.
+
+|`BSON`
+|`byte[]`
+|A BSON document
+
+|`GEOMETRY`, `GEOGRAPHY`
+|`byte[]`
+|A shape on a plane or on a sphere, as Well-Known Binary (WKB)
+
+|`FLOAT16`
+|`float`
+|A number with half precision, which takes 2 bytes instead of 4. It has about three digits and goes up to 65504.
+|===
+
+The bytes and the text of these columns are not checked when they are written.
+
+A `JSON` column holds values that a group of columns cannot: a map with values of any type, a type that contains itself, or objects that differ from record to record. This has a cost. A reader has to load and parse the whole document even if it needs only one property, and a filter cannot look into it. Prefer a group if the properties are known.
+
+The settings of the application for JSON, such as `micronaut.serde.serialization.inclusion`, do not apply to these documents. `NaN` and infinite numbers are refused, because JSON does not have them.
+
+A `FLOAT16` column rounds each value to the nearest number that it can hold. A value of 65520 or more is refused, because it would become infinite. This fits embeddings, which seldom need more digits.

@@ -16,6 +16,8 @@
 package io.micronaut.hardwood.serde;
 
 import dev.hardwood.metadata.LogicalType;
+import dev.hardwood.metadata.PhysicalType;
+import dev.hardwood.row.PqFile;
 import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ListBuilder;
 import dev.hardwood.writer.MapBuilder;
@@ -27,6 +29,7 @@ import io.micronaut.hardwood.serde.ColumnNode.Leaf;
 import io.micronaut.hardwood.serde.ColumnNode.ListOf;
 import io.micronaut.hardwood.serde.ColumnNode.MapOf;
 import io.micronaut.hardwood.serde.ColumnNode.Struct;
+import io.micronaut.json.tree.JsonNode;
 import io.micronaut.serde.Encoder;
 import io.micronaut.serde.Keys;
 import io.micronaut.serde.KeysAwareEncoder;
@@ -67,6 +70,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
     private static final int NO_MAP_VALUE = -1;
 
     private final Struct root;
+    private final Documents documents;
 
     // The structures that are open, from the record inwards, and the column each struct is at
     private final ColumnNode[] scopes;
@@ -89,11 +93,12 @@ final class ParquetEncoder implements KeysAwareEncoder {
     private @Nullable StructBuilder row;
     private @Nullable RuntimeException rejection;
 
-    ParquetEncoder(FileSchema schema) throws SerdeException {
-        this(schema, ColumnNode.DEFAULT_MAX_DEPTH);
+    ParquetEncoder(FileSchema schema, Documents documents) throws SerdeException {
+        this(schema, documents, ColumnNode.DEFAULT_MAX_DEPTH);
     }
 
-    ParquetEncoder(FileSchema schema, int maxDepth) throws SerdeException {
+    ParquetEncoder(FileSchema schema, Documents documents, int maxDepth) throws SerdeException {
+        this.documents = documents;
         root = (Struct) ColumnNode.of(schema.getRootNode(), maxDepth);
         int treeDepth = root.depth();
         scopes = new ColumnNode[treeDepth];
@@ -137,6 +142,9 @@ final class ParquetEncoder implements KeysAwareEncoder {
         if (column instanceof MapOf) {
             return open(Op.MAP, column);
         }
+        if (isDocument(column)) {
+            return DocumentEncoder.object(this, documents.encoder(), type);
+        }
         throw mismatch(column, "an object");
     }
 
@@ -149,7 +157,26 @@ final class ParquetEncoder implements KeysAwareEncoder {
         if (column instanceof ListOf) {
             return open(Op.LIST, column);
         }
+        if (isDocument(column)) {
+            return DocumentEncoder.array(this, documents.encoder(), type);
+        }
         throw mismatch(column, "an array");
+    }
+
+    private static boolean isDocument(ColumnNode column) {
+        return column instanceof Leaf leaf && leaf.kind() == Kind.JSON;
+    }
+
+    /**
+     * @return Whether the next value is stored as a JSON document
+     * @throws SerdeException if there is no column for a value
+     */
+    boolean isAtDocument() throws SerdeException {
+        return depth != NOT_IN_RECORD && isDocument(column());
+    }
+
+    void encodeDocument(JsonNode value) throws IOException {
+        encodeString(documents.write(value, currentPath()));
     }
 
     private Encoder open(Op op, ColumnNode structure) {
@@ -224,7 +251,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
         Kind kind = map.key() instanceof Leaf leaf ? leaf.kind() : Kind.UNSUPPORTED;
         try {
             switch (kind) {
-                case TEXT -> append(Op.TEXT, 0, key);
+                case TEXT, JSON -> append(Op.TEXT, 0, key);
                 case INT -> append(Op.INT, Integer.parseInt(key), null);
                 case LONG -> append(Op.LONG, Long.parseLong(key), null);
                 case DATE -> append(Op.DATE, 0, LocalDate.parse(key));
@@ -240,7 +267,11 @@ final class ParquetEncoder implements KeysAwareEncoder {
 
     @Override
     public void encodeString(String value) throws IOException {
-        require(Kind.TEXT, "text");
+        Leaf leaf = leaf("text");
+        // Text in a JSON column is the document itself
+        if (leaf.kind() != Kind.TEXT && leaf.kind() != Kind.JSON) {
+            throw mismatch(leaf, "text");
+        }
         if (depth == 0) {
             StructBuilder target = record();
             int col = columns[0];
@@ -341,19 +372,29 @@ final class ParquetEncoder implements KeysAwareEncoder {
 
     @Override
     public void encodeFloat(float value) throws IOException {
-        require(Kind.FLOAT, "a float");
+        Leaf leaf = require(Kind.FLOAT, "a float");
+        float adjusted = leaf.type() == PhysicalType.FLOAT ? value : roundToHalf(value);
         if (depth == 0) {
             StructBuilder target = record();
             int col = columns[0];
             try {
-                target.setFloat(col, value);
+                target.setFloat(col, adjusted);
             } catch (RuntimeException e) {
                 rejection = e;
                 throw e;
             }
             return;
         }
-        append(Op.FLOAT, Float.floatToRawIntBits(value), null);
+        append(Op.FLOAT, Float.floatToRawIntBits(adjusted), null);
+    }
+
+    /**
+     * Hardwood refuses a value that half precision cannot hold exactly, unless the writer is configured to
+     * round, which would also round decimals. One that is too large is left for it to refuse.
+     */
+    private static float roundToHalf(float value) {
+        float half = Float.float16ToFloat(Float.floatToFloat16(value));
+        return Float.isInfinite(half) ? value : half;
     }
 
     @Override
@@ -503,6 +544,28 @@ final class ParquetEncoder implements KeysAwareEncoder {
             return;
         }
         append(Op.LOCAL_DATE_TIME, 0, adjusted);
+    }
+
+    void encodeFile(PqFile value) throws IOException {
+        if (depth == NOT_IN_RECORD) {
+            throw new SerdeException("Cannot write a file reference as a record of a Parquet file. A record has to be an object");
+        }
+        ColumnNode column = column();
+        if (!(column instanceof Struct struct) || !struct.file) {
+            throw mismatch(column, "a file reference");
+        }
+        if (depth == 0) {
+            StructBuilder target = record();
+            int col = columns[0];
+            try {
+                target.setFile(col, value);
+            } catch (RuntimeException e) {
+                rejection = e;
+                throw e;
+            }
+            return;
+        }
+        append(Op.FILE, 0, value);
     }
 
     void encodeUuid(UUID value) throws IOException {
@@ -694,6 +757,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
             case LOCAL_DATE_TIME -> struct.setLocalTimestamp(column, (LocalDateTime) object);
             case DECIMAL -> struct.setDecimal(column, (BigDecimal) object);
             case UUID -> struct.setUuid(column, (UUID) object);
+            case FILE -> struct.setFile(column, (PqFile) object);
             default -> throw unbalanced();
         }
     }
@@ -721,6 +785,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
                 case LOCAL_DATE_TIME -> list.addLocalTimestamp((LocalDateTime) object);
                 case DECIMAL -> list.addDecimal((BigDecimal) object);
                 case UUID -> list.addUuid((UUID) object);
+                case FILE -> list.addFile((PqFile) object);
                 default -> throw unbalanced();
             }
         }
@@ -759,6 +824,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
                 case LOCAL_DATE_TIME -> entry.setLocalTimestampValue((LocalDateTime) object);
                 case DECIMAL -> entry.setDecimalValue((BigDecimal) object);
                 case UUID -> entry.setUuidValue((UUID) object);
+                case FILE -> entry.setFileValue((PqFile) object);
                 default -> throw unbalanced();
             }
         }
@@ -769,6 +835,6 @@ final class ParquetEncoder implements KeysAwareEncoder {
      * What is on the tape: a value, or the start or end of a structure.
      */
     private enum Op {
-        STRUCT, LIST, MAP, END, NULL, BOOLEAN, INT, LONG, FLOAT, DOUBLE, TEXT, BINARY, DATE, TIME, INSTANT, LOCAL_DATE_TIME, DECIMAL, UUID
+        STRUCT, LIST, MAP, END, NULL, BOOLEAN, INT, LONG, FLOAT, DOUBLE, TEXT, BINARY, DATE, TIME, INSTANT, LOCAL_DATE_TIME, DECIMAL, UUID, FILE
     }
 }

@@ -261,7 +261,7 @@ class ParquetDecoderTest {
         ColumnNode.Struct columns = new ColumnNode.Struct(SCHEMA.getRootNode(), "int"::equals);
         try (ParquetFileReader reader = reader(1); RowReader rows = reader.rowReader()) {
             rows.next();
-            KeysAwareDecoder object = KeysAwareDecoder.of(ParquetDecoder.of(rows, columns, required).decodeObject(Argument.of(Object.class)));
+            KeysAwareDecoder object = KeysAwareDecoder.of(ParquetDecoder.of(rows, columns, required, ParquetFixture.registry(context).documents()).decodeObject(Argument.of(Object.class)));
 
             SerdeException e = assertThrows(SerdeException.class, () -> object.decodeKey(Keys.create("int", "text")));
             assertEquals("The column [text] was not read from the file, because the properties of [java.lang.Object] do not show that it is needed", e.getMessage());
@@ -274,7 +274,7 @@ class ParquetDecoderTest {
         ColumnNode.Struct columns = new ColumnNode.Struct(SCHEMA.getRootNode(), column -> true);
         try (ParquetFileReader reader = reader(1); RowReader rows = reader.rowReader()) {
             rows.next();
-            Decoder decoder = ParquetDecoder.of(rows, columns, required, 1);
+            Decoder decoder = ParquetDecoder.of(rows, columns, required, ParquetFixture.registry(context).documents(), 1);
             assertThrows(SerdeException.class, decoder::decodeArbitrary);
         }
     }
@@ -299,7 +299,7 @@ class ParquetDecoderTest {
     }
 
     private ParquetDecoder decoder(RowReader rows, FileSchema schema) throws SerdeException {
-        return ParquetDecoder.of(rows, new ColumnNode.Struct(schema.getRootNode(), column -> true), new RequiredColumns(context.getBean(SerdeIntrospections.class)));
+        return ParquetDecoder.of(rows, new ColumnNode.Struct(schema.getRootNode(), column -> true), new RequiredColumns(context.getBean(SerdeIntrospections.class)), ParquetFixture.registry(context).documents());
     }
 
     private static ParquetFileReader reader(Integer... records) throws IOException {

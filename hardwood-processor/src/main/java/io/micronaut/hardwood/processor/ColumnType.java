@@ -17,6 +17,9 @@ package io.micronaut.hardwood.processor;
 
 import dev.hardwood.metadata.LogicalType;
 import dev.hardwood.metadata.PhysicalType;
+import dev.hardwood.metadata.RepetitionType;
+import dev.hardwood.schema.ColumnSchema;
+import dev.hardwood.schema.FileSchema;
 import io.micronaut.core.annotation.Internal;
 import org.jspecify.annotations.Nullable;
 
@@ -45,6 +48,18 @@ sealed interface ColumnType {
     }
 
     /**
+     * A reference to a file.
+     */
+    record FileReference() implements ColumnType {
+
+        /**
+         * The names of the columns that the format puts into it.
+         */
+        static final List<String> CHILDREN = FileSchema.builder("file").file("file", RepetitionType.OPTIONAL).build()
+            .getColumns().stream().map(ColumnSchema::name).toList();
+    }
+
+    /**
      * A nested record or bean.
      *
      * @param columns The fields
@@ -64,10 +79,9 @@ sealed interface ColumnType {
      * An array or collection that always has the same number of elements.
      *
      * @param element    The element, which is always required
-     * @param type       The type of the element
      * @param dimensions The number of elements
      */
-    record VectorOf(Slot element, PhysicalType type, int dimensions) implements ColumnType {
+    record VectorOf(Slot element, int dimensions) implements ColumnType {
     }
 
     /**

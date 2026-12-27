@@ -17,8 +17,11 @@ package io.micronaut.hardwood.processor;
 
 import dev.hardwood.metadata.LogicalType;
 import dev.hardwood.metadata.PhysicalType;
+import io.micronaut.core.annotation.AnnotationUtil;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.hardwood.annotation.ParquetLogicalType;
 import io.micronaut.hardwood.processor.ColumnType.Column;
+import io.micronaut.hardwood.processor.ColumnType.FileReference;
 import io.micronaut.hardwood.processor.ColumnType.ListOf;
 import io.micronaut.hardwood.processor.ColumnType.Logical;
 import io.micronaut.hardwood.processor.ColumnType.MapOf;
@@ -82,6 +85,9 @@ final class ColumnResolver {
         ZONED_DATE_TIME
     );
 
+    private static final Set<String> FLOAT_TYPES = Set.of("float", "java.lang.Float");
+
+    private static final String STRING = "java.lang.String";
     private static final String BIG_DECIMAL = "java.math.BigDecimal";
     private static final String BIG_INTEGER = "java.math.BigInteger";
 
@@ -109,9 +115,13 @@ final class ColumnResolver {
     private static final String SCALA_ITERABLE = "scala.collection.Iterable";
     private static final String SCALA_MAP = "scala.collection.Map";
 
+    private static final String JSON_NODE = "io.micronaut.json.tree.JsonNode";
+    private static final String FILE_REFERENCE = "dev.hardwood.row.PqFile";
+
+    private static final Set<String> TEXT_TYPES = Set.of(STRING, "java.lang.CharSequence");
+
     // Trees of any shape, which are beans as far as their methods go
-    private static final Set<String> JSON_NODES = Set.of(
-        "io.micronaut.json.tree.JsonNode",
+    private static final Set<String> OTHER_JSON_NODES = Set.of(
         "com.fasterxml.jackson.core.TreeNode",
         "tools.jackson.core.TreeNode"
     );
@@ -211,7 +221,9 @@ final class ColumnResolver {
 
     private Slot slot(@Nullable TypedElement declaration, ClassElement type) {
         FieldOptions declared = declaration == null ? FieldOptions.NONE : FieldOptions.of(declaration.getAnnotationMetadata());
-        return slot(declared.or(FieldOptions.of(type.getAnnotationMetadata())), declaration != null && declaration.isNullable(), type);
+        // For an array of primitives in Kotlin, such as ByteArray?, only the metadata says that it is nullable
+        boolean nullable = declaration != null && (declaration.isNullable() || declaration.hasStereotype(AnnotationUtil.NULLABLE));
+        return slot(declared.or(FieldOptions.of(type.getAnnotationMetadata())), nullable, type);
     }
 
     private Slot slot(FieldOptions options, boolean nullable, ClassElement type) {
@@ -261,9 +273,15 @@ final class ColumnResolver {
         if (type.isArray()) {
             ClassElement component = type.fromArray();
             if (!component.isArray() && component.getName().equals("byte")) {
-                return new Physical(PhysicalType.BYTE_ARRAY);
+                return binary(options);
             }
             return list(slot(options.ofComponent(), component.isNullable(), component), options);
+        }
+        if (options.logicalType() == ParquetLogicalType.JSON || type.getName().equals(JSON_NODE)) {
+            return new Logical(LogicalType.json());
+        }
+        if (type.getName().equals(FILE_REFERENCE)) {
+            return new FileReference();
         }
         ColumnType leaf = leaf(type, options);
         if (leaf != null) {
@@ -288,10 +306,24 @@ final class ColumnResolver {
         if (type.isAssignable(SCALA_ITERABLE)) {
             return nested(type, () -> list(slot(null, typeArgument(type, SCALA_ITERABLE, "A")), options));
         }
-        if (type.isPrimitive() || isPlatformType(type) || type.isAssignable(Iterable.class) || JSON_NODES.stream().anyMatch(type::isAssignable)) {
+        if (!hasProperties(type)) {
             throw typeFailure(type, ", which has no Parquet column type");
         }
         return nested(type, () -> new Struct(columns(type)));
+    }
+
+    private static boolean hasProperties(ClassElement type) {
+        return !type.isPrimitive() && !isPlatformType(type) && !type.isAssignable(Iterable.class)
+            && !type.getName().equals(FILE_REFERENCE) && OTHER_JSON_NODES.stream().noneMatch(type::isAssignable);
+    }
+
+    private static ColumnType binary(FieldOptions options) {
+        return switch (options.logicalType()) {
+            case BSON -> new Logical(LogicalType.bson());
+            case GEOMETRY -> new Logical(LogicalType.geometry(options.crs()));
+            case GEOGRAPHY -> new Logical(LogicalType.geography(options.crs(), null));
+            case null, default -> new Physical(PhysicalType.BYTE_ARRAY);
+        };
     }
 
     private ColumnType list(Slot element, FieldOptions options) {
@@ -302,10 +334,15 @@ final class ColumnResolver {
         if (dimensions <= 0) {
             throw failure("has " + dimensions + " dimensions. A vector has at least one");
         }
-        if (element.optional() || !(element.type() instanceof Physical physical) || !VECTOR_ELEMENTS.contains(physical.type())) {
+        boolean supported = switch (element.type()) {
+            case Physical physical -> VECTOR_ELEMENTS.contains(physical.type());
+            case Logical logical -> logical.type() instanceof LogicalType.Float16Type;
+            default -> false;
+        };
+        if (element.optional() || !supported) {
             throw failure("sets dimensions, but its elements are not a required boolean, int, long, float or double");
         }
-        return new VectorOf(element, physical.type(), dimensions);
+        return new VectorOf(element, dimensions);
     }
 
     private MapOf map(ClassElement type, String declaringType) {
@@ -344,6 +381,27 @@ final class ColumnResolver {
         if (options.dimensions() != null && (bytes || !list)) {
             throw failure("sets dimensions, which only an array or collection has");
         }
+        if (!array) {
+            requireSupported(unsupportedLogicalType(type, options, bytes));
+        }
+    }
+
+    private static @Nullable String unsupportedLogicalType(ClassElement type, FieldOptions options, boolean bytes) {
+        ParquetLogicalType logicalType = options.logicalType();
+        if (options.crs() != null && logicalType != ParquetLogicalType.GEOMETRY && logicalType != ParquetLogicalType.GEOGRAPHY) {
+            return "sets a coordinate reference system, which only the logical types GEOMETRY and GEOGRAPHY have";
+        }
+        return switch (logicalType) {
+            case BSON, GEOMETRY, GEOGRAPHY -> bytes ? null : "sets the logical type " + logicalType + ", which only a byte[] can have";
+            case FLOAT16 -> FLOAT_TYPES.contains(type.getName()) ? null : "sets the logical type FLOAT16, which only a float can have";
+            case JSON -> !bytes && canBeJson(type) ? null : "sets the logical type JSON, which only text, a map or a type with properties can have";
+            case null, default -> null;
+        };
+    }
+
+    private static boolean canBeJson(ClassElement type) {
+        return TEXT_TYPES.contains(type.getName()) || type.getName().equals(JSON_NODE) || type.isAssignable(Map.class) || type.isAssignable(SCALA_MAP)
+            || !SerdeShape.isEnum(type) && !type.isAssignable(SCALA_ITERABLE) && hasProperties(type);
     }
 
     private ColumnType decimal(ClassElement type, FieldOptions options) {
@@ -373,9 +431,11 @@ final class ColumnResolver {
             case "short", "java.lang.Short" -> new Logical(LogicalType.intType(16, true));
             case "int", "java.lang.Integer", "java.util.OptionalInt" -> new Physical(PhysicalType.INT32);
             case "long", "java.lang.Long", "java.util.OptionalLong", "java.time.Duration" -> new Physical(PhysicalType.INT64);
-            case "float", "java.lang.Float" -> new Physical(PhysicalType.FLOAT);
+            case "float", "java.lang.Float" -> options.logicalType() == ParquetLogicalType.FLOAT16
+                ? new Logical(LogicalType.float16())
+                : new Physical(PhysicalType.FLOAT);
             case "double", "java.lang.Double", "java.util.OptionalDouble" -> new Physical(PhysicalType.DOUBLE);
-            case "char", "java.lang.Character", "java.lang.String", "java.lang.CharSequence" -> new Logical(LogicalType.string());
+            case "char", "java.lang.Character", STRING, "java.lang.CharSequence" -> new Logical(LogicalType.string());
             case BIG_DECIMAL, BIG_INTEGER -> decimal(type, options);
             case "java.util.UUID" -> new Logical(LogicalType.uuid());
             case LOCAL_DATE -> new Logical(LogicalType.date());
