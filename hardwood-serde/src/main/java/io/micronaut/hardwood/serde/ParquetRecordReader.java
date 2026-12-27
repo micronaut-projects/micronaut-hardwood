@@ -24,7 +24,7 @@ import java.util.stream.Stream;
  * Reads the records of a Parquet file one by one. It is not thread safe.
  *
  * <p>Every iteration starts with the first record. Closing the reader ends all of them. An iteration
- * throws an {@link java.io.UncheckedIOException} if a record cannot be read.</p>
+ * throws an {@link java.io.UncheckedIOException} if a record cannot be read, and can go on with the next one.</p>
  *
  * @param <T> The type of the records
  * @since 1.0.0
