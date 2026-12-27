@@ -25,6 +25,8 @@ import io.micronaut.inject.BeanType;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -34,62 +36,46 @@ import java.util.stream.Stream;
  * of {@code Box<Long>} is not the one of {@code Box<String>}. A schema that is declared for {@code Box<?>} is
  * used if there is none for the type arguments that are asked for.
  *
- * @param type The type that is written
+ * @param type  The type that is written
+ * @param exact Whether to find the schema of this type, or one to use when there is none
  */
 @Internal
 @SuppressWarnings("rawtypes")
-record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchemaDefinition> {
+record SchemaOfTypeQualifier(Argument<?> type, boolean exact) implements Qualifier<ParquetSchemaDefinition> {
 
     @Override
     public <B extends BeanType<ParquetSchemaDefinition>> Stream<B> reduce(Class<ParquetSchemaDefinition> beanType, Stream<B> candidates) {
-        List<B> sameClass = matching(candidates.toList(), described -> described.getType() == type.getType());
-        List<B> sameType = matching(sameClass, described -> isSame(described, type, true));
-        if (!sameType.isEmpty()) {
-            return sameType.stream();
-        }
-        List<B> forAnyArguments = matching(sameClass, SchemaOfTypeQualifier::isForAnyArguments);
-        // Without type arguments any schema of the class will do, if there is only one
-        return forAnyArguments.isEmpty() && type.getTypeParameters().length == 0 ? sameClass.stream() : forAnyArguments.stream();
+        return select(candidates.filter(candidate -> declaredType(candidate) != null).toList(), SchemaOfTypeQualifier::declaredType, true).stream();
     }
 
     /**
-     * Match programmatically registered {@link ParquetSchemaDefinition} instances using {@link ParquetSchemaDefinition#type()}.
+     * Select from schemas that were registered as instances, whose beans do not know the type.
      *
-     * @param candidates The candidate instances
-     * @param requested  The requested argument
-     * @return The unique matching definition, or null if none match
+     * @param registered The schemas
+     * @return The schemas for the type
      */
-    static @Nullable ParquetSchemaDefinition<?> matchInstance(List<ParquetSchemaDefinition> candidates, Argument<?> requested) {
-        List<ParquetSchemaDefinition> sameClass = candidates.stream()
-            .filter(candidate -> candidate.type().getType() == requested.getType())
-            .toList();
-        List<ParquetSchemaDefinition> sameType = sameClass.stream()
-            .filter(candidate -> isSame(candidate.type(), requested, false))
-            .toList();
-        if (sameType.size() == 1) {
-            return sameType.getFirst();
-        }
-        if (!sameType.isEmpty()) {
-            return null;
-        }
-        List<ParquetSchemaDefinition> forAnyArguments = sameClass.stream()
-            .filter(candidate -> isForAnyArguments(candidate.type()))
-            .toList();
-        if (forAnyArguments.size() == 1) {
-            return forAnyArguments.getFirst();
-        }
-        return forAnyArguments.isEmpty() && requested.getTypeParameters().length == 0 && sameClass.size() == 1
-            ? sameClass.getFirst()
-            : null;
+    List<ParquetSchemaDefinition> select(List<ParquetSchemaDefinition> registered) {
+        return select(registered, ParquetSchemaDefinition::type, false);
     }
 
-    private static <B extends BeanType<ParquetSchemaDefinition>> List<B> matching(List<B> candidates, Predicate<Argument<?>> described) {
-        return candidates.stream().filter(candidate -> isDescribed(candidate, described)).toList();
+    private <C> List<C> select(List<C> candidates, Function<? super C, @Nullable Argument<?>> described, boolean declared) {
+        List<C> sameClass = matching(candidates, described, candidate -> candidate.getType() == type.getType());
+        if (exact) {
+            return matching(sameClass, described, candidate -> isSame(candidate, type, declared));
+        }
+        List<C> forAnyArguments = matching(sameClass, described, SchemaOfTypeQualifier::isForAnyArguments);
+        // Without type arguments any schema of the class will do, if there is only one
+        return forAnyArguments.isEmpty() && type.getTypeParameters().length == 0 ? sameClass : forAnyArguments;
     }
 
-    private static boolean isDescribed(BeanType<ParquetSchemaDefinition> candidate, Predicate<Argument<?>> described) {
+    private static <C> List<C> matching(List<C> candidates, Function<? super C, @Nullable Argument<?>> described, Predicate<Argument<?>> predicate) {
+        return candidates.stream().filter(candidate -> predicate.test(Objects.requireNonNull(described.apply(candidate)))).toList();
+    }
+
+    private static @Nullable Argument<?> declaredType(BeanType<ParquetSchemaDefinition> candidate) {
         return candidate instanceof BeanDefinition<ParquetSchemaDefinition> definition
-            && definition.getTypeArguments(ParquetSchemaDefinition.class).stream().limit(1).anyMatch(described);
+            ? definition.getTypeArguments(ParquetSchemaDefinition.class).stream().findFirst().orElse(null)
+            : null;
     }
 
     /**
