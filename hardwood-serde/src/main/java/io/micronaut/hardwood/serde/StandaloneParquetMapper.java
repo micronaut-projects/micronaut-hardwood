@@ -18,18 +18,27 @@ package io.micronaut.hardwood.serde;
 import dev.hardwood.InputFile;
 import dev.hardwood.OutputFile;
 import io.micronaut.context.ApplicationContext;
-import io.micronaut.context.ApplicationContextBuilder;
+import io.micronaut.context.ApplicationContextConfigurer;
+import io.micronaut.context.DefaultApplicationContextBuilder;
+import io.micronaut.context.env.EnvironmentNamesDeducer;
+import io.micronaut.context.env.EnvironmentPackagesDeducer;
 import io.micronaut.context.env.PropertySource;
+import io.micronaut.context.env.PropertySourcesLocator;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
+import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.QualifiedBeanType;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * A mapper for code that has no application context. It has one of its own, with the beans of this module and
@@ -76,24 +85,12 @@ record StandaloneParquetMapper(ApplicationContext context, ParquetMapper mapper)
         List<String> prefixes = new ArrayList<>();
         PACKAGES.forEach(name -> prefixes.add(name + "."));
         packages.forEach(name -> prefixes.add(name + "."));
-        ApplicationContextBuilder builder = ApplicationContext.builder()
-            .beansPredicate(bean -> isIncluded(bean, prefixes))
-            .beanConfigurationsPredicate(beans -> startsWithAny(beans.getName() + ".", prefixes))
-            .eventsEnabled(false)
-            .eagerBeansEnabled(false)
-            .deducePackage(false)
-            .bootstrapEnvironment(false)
-            .deduceCloudEnvironment(false)
-            .enableDefaultPropertySources(false);
-        ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
-        if (classLoader != null) {
-            builder.classLoader(classLoader);
-        }
-        if (!configuration.isEmpty()) {
-            builder.propertySources(PropertySource.of("parquet-mapper", configuration));
-        }
-        ApplicationContext context = builder.start();
+        ClassLoader contextClassLoader = Thread.currentThread().getContextClassLoader();
+        ClassLoader classLoader = contextClassLoader == null ? StandaloneParquetMapper.class.getClassLoader() : contextClassLoader;
+        ApplicationContext context = new IsolatedContextBuilder(classLoader, bean -> isIncluded(bean, prefixes)).build();
+        context.getEnvironment().addPropertySource(PropertySource.of("parquet-mapper", configuration));
         try {
+            context.start();
             return new StandaloneParquetMapper(context, context.getBean(ParquetMapper.class));
         } catch (RuntimeException e) {
             context.close();
@@ -107,10 +104,11 @@ record StandaloneParquetMapper(ApplicationContext context, ParquetMapper mapper)
         if (startsWithAny(bean.getClass().getName(), prefixes)) {
             return true;
         }
-        // A schema that is a class of its own, as all generated ones are. The interface is the type of one that a
-        // factory makes
+        // A schema that is a class of its own, as all generated ones are, and not made by a factory
         Class<?> type = bean.getBeanType();
-        return type != ParquetSchemaDefinition.class && ParquetSchemaDefinition.class.isAssignableFrom(type);
+        return ParquetSchemaDefinition.class.isAssignableFrom(type)
+            && bean instanceof BeanDefinition<?> definition
+            && definition.getDeclaringType().filter(type::equals).isPresent();
     }
 
     private static boolean startsWithAny(String name, List<String> prefixes) {
@@ -135,5 +133,62 @@ record StandaloneParquetMapper(ApplicationContext context, ParquetMapper mapper)
     @Override
     public void close() {
         context.close();
+    }
+
+    /**
+     * Builds a context that does not depend on the program it is in. A builder applies every
+     * {@link ApplicationContextConfigurer} on the class path when it is created, and a context always reads the
+     * names of the active environments. So this one hands only its own settings to the context.
+     */
+    private static final class IsolatedContextBuilder extends DefaultApplicationContextBuilder {
+
+        IsolatedContextBuilder(ClassLoader classLoader, Predicate<QualifiedBeanType<?>> beans) {
+            classLoader(classLoader);
+            beansPredicate(beans);
+            // One that is disabled has to disable the beans in its package, wherever they come from
+            beanConfigurationsPredicate(configuration -> true);
+            eventsEnabled(false);
+            eagerBeansEnabled(false);
+            bootstrapEnvironment(false);
+            enableDefaultPropertySources(false);
+        }
+
+        /**
+         * Without what else is in the builder, such as properties.
+         */
+        @Override
+        public ApplicationContext build() {
+            return newApplicationContext();
+        }
+
+        @Override
+        public Optional<ApplicationContextConfigurer> getContextConfigurer() {
+            return Optional.empty();
+        }
+
+        @Override
+        public List<String> getEnvironments() {
+            return List.of();
+        }
+
+        @Override
+        public EnvironmentNamesDeducer getEnvironmentNamesDeducer() {
+            return Set::of;
+        }
+
+        @Override
+        public EnvironmentPackagesDeducer getPackageDeducer() {
+            return List::of;
+        }
+
+        @Override
+        public List<PropertySourcesLocator> getPropertySourcesLocators() {
+            return List.of();
+        }
+
+        @Override
+        public Set<Class<? extends Annotation>> getEagerInitAnnotated() {
+            return Set.of();
+        }
     }
 }

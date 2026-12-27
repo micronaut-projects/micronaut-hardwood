@@ -55,8 +55,8 @@ public interface ParquetMapper {
      * Create a mapper for code that has no application context, with a configuration and beans of its own. It has
      * threads of its own too, so create it once and not for every file.
      *
-     * @param configuration The configuration, such as {@code micronaut.hardwood.threads}. Settings are not read
-     *                      from elsewhere, neither from a file nor from the environment
+     * @param configuration The configuration, such as {@code micronaut.hardwood.threads}. Nothing is read from
+     *                      elsewhere, neither from a file nor from the environment, and no environment is active
      * @param packageNames  The packages with serializers, factories and other beans that the mapper uses. It finds
      *                      the classes that the default mapper finds without them
      * @return The new mapper, which has to be closed after the files that it opened

@@ -8,7 +8,7 @@ Use `ParquetMapper.create` to change the configuration, or to add the beans of a
 
 snippet::io.micronaut.hardwood.docs.StandaloneTest[tags="create", indent=0]
 
-The map takes the same settings as the configuration of an application. Settings are not read from a configuration file, a system property or an environment variable. Only the names of the active environments in `MICRONAUT_ENVIRONMENTS` apply, to beans that require one of them.
+The map takes the same settings as the configuration of an application. Nothing else is read: no configuration file, no system property and no environment variable. No environment is active either, so a bean that requires one is left out.
 
 Each mapper that you create has an application context and threads of its own, so create one for all files and not one for each. Close it after the files that it opened. The default mapper lives as long as the JVM and does not keep it from exiting.
 
