@@ -21,8 +21,10 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadPoolExecutor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -43,11 +45,18 @@ class HardwoodContextFactoryTest {
         assertEquals(List.of(file.name()), files);
     }
 
+    @SuppressWarnings("removal")
     @ParameterizedTest
     @ValueSource(ints = {0, 2})
     void theNumberOfThreads(int threads) throws IOException {
         try (ApplicationContext context = ApplicationContext.run(Map.of("micronaut.hardwood.threads", threads))) {
-            assertEquals(1, rows(file(), context.getBean(HardwoodContext.class)));
+            HardwoodContext hardwood = context.getBean(HardwoodContext.class);
+            assertEquals(1, rows(file(), hardwood));
+            if (threads == 0) {
+                assertThrows(UnsupportedOperationException.class, hardwood::executor);
+            } else {
+                assertEquals(threads, assertInstanceOf(ThreadPoolExecutor.class, hardwood.executor()).getMaximumPoolSize());
+            }
         }
     }
 
