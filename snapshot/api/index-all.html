@@ -49,7 +49,22 @@ loadScripts(document, 'script');</script>
 <div class="header">
 <h1>Index</h1>
 </div>
-<a href="#I:G">G</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:P">P</a>&nbsp;<a href="#I:S">S</a>&nbsp;<a href="#I:T">T</a>&nbsp;<a href="#I:V">V</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a>
+<a href="#I:D">D</a>&nbsp;<a href="#I:F">F</a>&nbsp;<a href="#I:G">G</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:P">P</a>&nbsp;<a href="#I:S">S</a>&nbsp;<a href="#I:T">T</a>&nbsp;<a href="#I:U">U</a>&nbsp;<a href="#I:V">V</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a>
+<h2 class="title" id="I:D">D</h2>
+<dl class="index">
+<dt><a href="io/micronaut/hardwood/annotation/ParquetField.html#dimensions()" class="member-name-link">dimensions()</a> - Element in annotation interface io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetField.html" title="annotation interface in io.micronaut.hardwood.annotation">ParquetField</a></dt>
+<dd>
+<div class="block">The number of elements of an array or collection that always has the same length, such as an
+embedding.</div>
+</dd>
+</dl>
+<h2 class="title" id="I:F">F</h2>
+<dl class="index">
+<dt><a href="io/micronaut/hardwood/annotation/ParquetField.html#fieldId()" class="member-name-link">fieldId()</a> - Element in annotation interface io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetField.html" title="annotation interface in io.micronaut.hardwood.annotation">ParquetField</a></dt>
+<dd>
+<div class="block">The id of the column, which table formats such as Apache Iceberg use to find a column after it is renamed.</div>
+</dd>
+</dl>
 <h2 class="title" id="I:G">G</h2>
 <dl class="index">
 <dt><a href="io/micronaut/hardwood/processor/ParquetSchemaVisitor.html#getOrder()" class="member-name-link">getOrder()</a> - Method in class io.micronaut.hardwood.processor.<a href="io/micronaut/hardwood/processor/ParquetSchemaVisitor.html" title="class in io.micronaut.hardwood.processor">ParquetSchemaVisitor</a></dt>
@@ -91,6 +106,10 @@ loadScripts(document, 'script');</script>
 </dl>
 <h2 class="title" id="I:P">P</h2>
 <dl class="index">
+<dt><a href="io/micronaut/hardwood/annotation/ParquetField.html" class="type-name-link" title="annotation interface in io.micronaut.hardwood.annotation">ParquetField</a> - Annotation Interface in <a href="io/micronaut/hardwood/annotation/package-summary.html">io.micronaut.hardwood.annotation</a></dt>
+<dd>
+<div class="block">Describes what the Java type of a property cannot say about its Parquet column.</div>
+</dd>
 <dt><a href="io/micronaut/hardwood/annotation/ParquetSchema.html" class="type-name-link" title="annotation interface in io.micronaut.hardwood.annotation">ParquetSchema</a> - Annotation Interface in <a href="io/micronaut/hardwood/annotation/package-summary.html">io.micronaut.hardwood.annotation</a></dt>
 <dd>
 <div class="block">Generates the Parquet schema of a record or bean at compile time.</div>
@@ -106,9 +125,18 @@ loadScripts(document, 'script');</script>
 </dd>
 <dt><a href="io/micronaut/hardwood/processor/ParquetSchemaVisitor.html#%3Cinit%3E()" class="member-name-link">ParquetSchemaVisitor()</a> - Constructor for class io.micronaut.hardwood.processor.<a href="io/micronaut/hardwood/processor/ParquetSchemaVisitor.html" title="class in io.micronaut.hardwood.processor">ParquetSchemaVisitor</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/hardwood/annotation/ParquetField.html#precision()" class="member-name-link">precision()</a> - Element in annotation interface io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetField.html" title="annotation interface in io.micronaut.hardwood.annotation">ParquetField</a></dt>
+<dd>
+<div class="block">The total number of digits of a <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/math/BigDecimal.html" title="class or interface in java.math" class="external-link"><code>BigDecimal</code></a> or <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/math/BigInteger.html" title="class or interface in java.math" class="external-link"><code>BigInteger</code></a>, which
+these types require.</div>
+</dd>
 </dl>
 <h2 class="title" id="I:S">S</h2>
 <dl class="index">
+<dt><a href="io/micronaut/hardwood/annotation/ParquetField.html#scale()" class="member-name-link">scale()</a> - Element in annotation interface io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetField.html" title="annotation interface in io.micronaut.hardwood.annotation">ParquetField</a></dt>
+<dd>
+<div class="block">The number of digits of a <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/math/BigDecimal.html" title="class or interface in java.math" class="external-link"><code>BigDecimal</code></a> after the decimal point.</div>
+</dd>
 <dt><a href="io/micronaut/hardwood/ParquetSchemaDefinition.html#schema()" class="member-name-link">schema()</a> - Method in interface io.micronaut.hardwood.<a href="io/micronaut/hardwood/ParquetSchemaDefinition.html" title="interface in io.micronaut.hardwood">ParquetSchemaDefinition</a></dt>
 <dd>
 <div class="block">The schema files of this type are written with.</div>
@@ -121,6 +149,13 @@ loadScripts(document, 'script');</script>
 <div class="block">The type the schema describes.</div>
 </dd>
 </dl>
+<h2 class="title" id="I:U">U</h2>
+<dl class="index">
+<dt><a href="io/micronaut/hardwood/annotation/ParquetField.html#unit()" class="member-name-link">unit()</a> - Element in annotation interface io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetField.html" title="annotation interface in io.micronaut.hardwood.annotation">ParquetField</a></dt>
+<dd>
+<div class="block">The unit in which a time or timestamp is stored.</div>
+</dd>
+</dl>
 <h2 class="title" id="I:V">V</h2>
 <dl class="index">
 <dt><a href="io/micronaut/hardwood/annotation/ParquetSchema.html#value()" class="member-name-link">value()</a> - Element in annotation interface io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetSchema.html" title="annotation interface in io.micronaut.hardwood.annotation">ParquetSchema</a></dt>
@@ -130,7 +165,7 @@ loadScripts(document, 'script');</script>
 <dt><a href="io/micronaut/hardwood/processor/ParquetSchemaVisitor.html#visitClass(io.micronaut.inject.ast.ClassElement,io.micronaut.inject.visitor.VisitorContext)" class="member-name-link">visitClass(ClassElement, VisitorContext)</a> - Method in class io.micronaut.hardwood.processor.<a href="io/micronaut/hardwood/processor/ParquetSchemaVisitor.html" title="class in io.micronaut.hardwood.processor">ParquetSchemaVisitor</a></dt>
 <dd>&nbsp;</dd>
 </dl>
-<a href="#I:G">G</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:P">P</a>&nbsp;<a href="#I:S">S</a>&nbsp;<a href="#I:T">T</a>&nbsp;<a href="#I:V">V</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a></main>
+<a href="#I:D">D</a>&nbsp;<a href="#I:F">F</a>&nbsp;<a href="#I:G">G</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:P">P</a>&nbsp;<a href="#I:S">S</a>&nbsp;<a href="#I:T">T</a>&nbsp;<a href="#I:U">U</a>&nbsp;<a href="#I:V">V</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a></main>
 </div>
 </body>
 </html>

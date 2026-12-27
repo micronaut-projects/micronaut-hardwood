@@ -93,9 +93,11 @@
         
         <div class="toc-item" style="margin-left:10px" id="toc-item-schemaTypes"><a href="#schemaTypes"><strong>3.1</strong><span>Column Types</span></a></div>
         
-        <div class="toc-item" style="margin-left:10px" id="toc-item-schemaNames"><a href="#schemaNames"><strong>3.2</strong><span>Column Names</span></a></div>
+        <div class="toc-item" style="margin-left:10px" id="toc-item-schemaFields"><a href="#schemaFields"><strong>3.2</strong><span>Field Options</span></a></div>
         
-        <div class="toc-item" style="margin-left:10px" id="toc-item-schemaUnsupported"><a href="#schemaUnsupported"><strong>3.3</strong><span>Unsupported Annotations</span></a></div>
+        <div class="toc-item" style="margin-left:10px" id="toc-item-schemaNames"><a href="#schemaNames"><strong>3.3</strong><span>Column Names</span></a></div>
+        
+        <div class="toc-item" style="margin-left:10px" id="toc-item-schemaUnsupported"><a href="#schemaUnsupported"><strong>3.4</strong><span>Unsupported Annotations</span></a></div>
         
         <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>4</strong><span>Repository</span></a></div>
         
@@ -337,23 +339,35 @@ ParquetSchemaDefinition&lt;Person&gt; personSchema;</code></pre>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>LocalTime</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>TIME(MICROS)</code>, local</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>TIME</code>, local</p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>LocalDateTime</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>TIMESTAMP(MICROS)</code>, local</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>TIMESTAMP</code>, local</p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>Instant</code>, <code>OffsetDateTime</code>, <code>ZonedDateTime</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>TIMESTAMP(MICROS)</code>, UTC. The original offset or zone is not stored.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>TIMESTAMP</code>, UTC. The original offset or zone is not stored.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Duration</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>INT64</code>, the number of nanoseconds</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>BigDecimal</code>, <code>BigInteger</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>DECIMAL</code>, with the precision and scale set by <a href="../api/io/micronaut/hardwood/annotation/ParquetField.html">@ParquetField</a></p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock">A <code>Collection</code> or an array</p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>LIST</code></p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">A <code>Map</code> with keys that are strings, enums, integers, <code>UUID</code> or <code>LocalDate</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">A <code>Map</code> with keys that are strings, enums without <code>@JsonValue</code>, integers, <code>UUID</code> or <code>LocalDate</code></p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>MAP</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">A type with a <code>@JsonValue</code> member</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The column of that member</p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock">Any other record or bean</p></td>
@@ -361,6 +375,9 @@ ParquetSchemaDefinition&lt;Person&gt; personSchema;</code></pre>
 </tr>
 </tbody>
 </table>
+<div class="paragraph">
+<p>Times and timestamps are stored in microseconds, unless <a href="../api/io/micronaut/hardwood/annotation/ParquetField.html">@ParquetField</a> sets another unit.</p>
+</div>
 <div class="paragraph">
 <p>A column is <code>REQUIRED</code> unless the property is <code>@Nullable</code>, or is an <code>Optional</code>, <code>OptionalInt</code>, <code>OptionalLong</code> or <code>OptionalDouble</code>; then it is <code>OPTIONAL</code>. The same applies to the elements of a list and the values of a map: <code>List&lt;@Nullable String&gt;</code> has optional elements. A column is also <code>OPTIONAL</code> when serialization can leave out its value, because the property or its type has:</p>
 </div>
@@ -390,7 +407,95 @@ With Micronaut Core 5.2, a type-use annotation on an array of primitives, such a
 <p>The compilation fails, naming the property, when a type has no Parquet representation: for example <code>Object</code>, a map with other keys, or a type that contains itself, because a Parquet schema has a fixed depth.</p>
 </div>
 
-<h2 id="schemaNames"><a class="anchor" href="#schemaNames"></a>3.2 Column Names</h2>
+<h2 id="schemaFields"><a class="anchor" href="#schemaFields"></a>3.2 Field Options</h2>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/schemaGeneration/schemaFields.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>Some properties of a column cannot be derived from the Java type. Set them with <a href="../api/io/micronaut/hardwood/annotation/ParquetField.html">@ParquetField</a>:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">package io.micronaut.hardwood.docs;
+
+import dev.hardwood.metadata.LogicalType.TimeUnit;
+import io.micronaut.hardwood.annotation.ParquetField;
+import io.micronaut.hardwood.annotation.ParquetSchema;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+
+@ParquetSchema
+public record Invoice(@ParquetField(fieldId = 1) long id,
+                      @ParquetField(fieldId = 2, precision = 12, scale = 2) BigDecimal total,
+                      List&lt;@ParquetField(precision = 12, scale = 2) BigDecimal&gt; payments,
+                      @ParquetField(unit = TimeUnit.MILLIS) Instant issued,
+                      @ParquetField(dimensions = 3) float[] embedding) {
+}</code></pre>
+</div>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 33.3333%;">
+<col style="width: 33.3334%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Member</th>
+<th class="tableblock halign-left valign-top">Applies to</th>
+<th class="tableblock halign-left valign-top">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>precision</code>, <code>scale</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>BigDecimal</code>, <code>BigInteger</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The number of digits in total and after the decimal point. Both types require a precision, because a Parquet decimal has a fixed one. The scale is zero unless it is set, and only a <code>BigDecimal</code> can have another one.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>unit</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Times and timestamps</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>MILLIS</code>, <code>MICROS</code> (the default) or <code>NANOS</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>dimensions</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Arrays and collections with elements that are stored as <code>BOOLEAN</code>, <code>INT32</code>, <code>INT64</code>, <code>FLOAT</code> or <code>DOUBLE</code> and have no logical type</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Declares a vector: a list that always has this number of elements, none of them null. The elements can be <code>float</code> or <code>Duration</code>, for example, but not <code>short</code> or <code>LocalDate</code>, which have a logical type.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>fieldId</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Everything</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The id that table formats such as Apache Iceberg use to identify a column. It has to be unique among the properties of a type, and Iceberg requires more; see below.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>The annotation can also be placed on a type argument, where it describes the elements of a list or the keys and values of a map. On an array, <code>precision</code>, <code>scale</code> and <code>unit</code> describe the elements, and <code>fieldId</code> and <code>dimensions</code> the array.</p>
+</div>
+<div class="paragraph">
+<p>Setting a member that the type of the property does not have fails the compilation.</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+The processor only checks that the ids of the properties of one type differ. Apache Iceberg requires every id to be unique in the <a href="https://iceberg.apache.org/spec/#schemas">whole schema</a>, including those of list elements and of map keys and values. A type that is used for two properties repeats the ids of its own properties at both places, so for Iceberg use two types with different ids.
+</td>
+</tr>
+</table>
+</div>
+
+<h2 id="schemaNames"><a class="anchor" href="#schemaNames"></a>3.3 Column Names</h2>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/schemaGeneration/schemaNames.adoc"'>
@@ -437,7 +542,7 @@ public record Employee(long id,
 <p>The naming strategy has to be one of the strategies Micronaut Serialization provides, because the names are resolved at compile time. The global <code>micronaut.serde.property-naming-strategy</code> setting does not change the generated schema.</p>
 </div>
 
-<h2 id="schemaUnsupported"><a class="anchor" href="#schemaUnsupported"></a>3.3 Unsupported Annotations</h2>
+<h2 id="schemaUnsupported"><a class="anchor" href="#schemaUnsupported"></a>3.4 Unsupported Annotations</h2>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/schemaGeneration/schemaUnsupported.adoc"'>
@@ -452,7 +557,7 @@ public record Employee(long id,
 <div class="ulist">
 <ul>
 <li>
-<p><code>@JsonUnwrapped</code>, <code>@JsonRootName</code>, <code>@JsonValue</code> and <code>@JsonAnyGetter</code></p>
+<p><code>@JsonUnwrapped</code>, <code>@JsonRootName</code> and <code>@JsonAnyGetter</code>, and <code>@JsonValue</code> in the type that has the schema</p>
 </li>
 <li>
 <p><code>@JsonTypeInfo</code> with <code>@JsonSubTypes</code>, on the type or on a supertype</p>
