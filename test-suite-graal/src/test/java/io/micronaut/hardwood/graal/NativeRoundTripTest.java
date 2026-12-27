@@ -85,7 +85,7 @@ class NativeRoundTripTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = CompressionCodec.class, names = {"UNCOMPRESSED", "GZIP", "ZSTD", "SNAPPY", "LZ4_RAW"})
+    @EnumSource(value = CompressionCodec.class, names = {"UNCOMPRESSED", "GZIP", "ZSTD", "SNAPPY", "LZ4_RAW", "BROTLI"})
     void recordsAreReadAsTheyWereWrittenWithCodec(CompressionCodec codec, @TempDir Path directory) throws IOException {
         Path path = write(directory, codec);
 

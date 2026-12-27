@@ -22,17 +22,6 @@ import org.graalvm.nativeimage.hosted.RuntimeJNIAccess;
 import org.graalvm.nativeimage.hosted.RuntimeReflection;
 import org.graalvm.nativeimage.hosted.RuntimeResourceAccess;
 
-import java.io.IOException;
-import java.net.URISyntaxException;
-import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.CodeSource;
-import java.util.Enumeration;
-import java.util.Locale;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
-
 /**
  * Registers Hardwood's optional compression codec libraries for GraalVM native-image builds when they
  * are present on the image classpath.
@@ -43,6 +32,7 @@ import java.util.zip.ZipFile;
 @Internal
 public final class HardwoodFeature implements Feature {
 
+    private static final NativeLibraries LIBRARIES = NativeLibraries.of(System.getProperty("os.name"), System.getProperty("os.arch"));
     private static final String[] LZ4_IMPLEMENTATIONS = {
         "net.jpountz.lz4.LZ4JavaUnsafeCompressor",
         "net.jpountz.lz4.LZ4JavaUnsafeFastDecompressor",
@@ -81,13 +71,21 @@ public final class HardwoodFeature implements Feature {
         }
         RuntimeReflection.register(zstd);
         initializeAtRunTime(access, "com.github.luben.zstd.util.Native", "com.github.luben.zstd.Zstd");
-        registerNativeLibResources(zstd);
+        registerLibrary(zstd, LIBRARIES.zstd(zstdVersion(access)));
         Class<?> exception = access.findClassByName("com.github.luben.zstd.ZstdException");
         if (exception != null) {
             RuntimeJNIAccess.register(exception);
             RuntimeJNIAccess.register(exception.getDeclaredConstructors());
         }
         RuntimeJNIAccess.register(zstd);
+    }
+
+    private static String zstdVersion(BeforeAnalysisAccess access) {
+        try {
+            return (String) access.findClassByName("com.github.luben.zstd.util.ZstdVersion").getField("VERSION").get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot find the version of zstd-jni", e);
+        }
     }
 
     private static void registerSnappy(BeforeAnalysisAccess access) {
@@ -97,7 +95,7 @@ public final class HardwoodFeature implements Feature {
         }
         RuntimeReflection.register(snappy);
         initializeAtRunTime(access, "org.xerial.snappy.Snappy", "org.xerial.snappy.SnappyLoader", "org.xerial.snappy.OSInfo");
-        registerNativeLibResources(snappy);
+        registerLibrary(snappy, LIBRARIES.snappy());
         Class<?> snappyNative = access.findClassByName("org.xerial.snappy.SnappyNative");
         if (snappyNative != null) {
             RuntimeReflection.register(snappyNative);
@@ -128,7 +126,7 @@ public final class HardwoodFeature implements Feature {
         Class<?> lz4Native = access.findClassByName("net.jpountz.util.Native");
         if (lz4Native != null) {
             RuntimeClassInitialization.initializeAtRunTime(lz4Native);
-            registerNativeLibResources(lz4Factory);
+            registerLibrary(lz4Factory, LIBRARIES.lz4());
         }
     }
 
@@ -139,6 +137,7 @@ public final class HardwoodFeature implements Feature {
         }
         RuntimeReflection.register(brotli);
         initializeAtRunTime(access, "com.aayushatharva.brotli4j.Brotli4jLoader", "dev.hardwood.internal.compression.BrotliLoader");
+        registerLibrary(brotli, LIBRARIES.brotli());
     }
 
     private static void initializeAtRunTime(BeforeAnalysisAccess access, String... classNames) {
@@ -158,62 +157,10 @@ public final class HardwoodFeature implements Feature {
         }
     }
 
-    private static void registerNativeLibResources(Class<?> anchor) {
-        CodeSource codeSource = anchor.getProtectionDomain().getCodeSource();
-        if (codeSource == null) {
-            return;
-        }
-        URL location = codeSource.getLocation();
-        if (location == null || !"file".equals(location.getProtocol())) {
-            return;
-        }
-        Path path;
-        try {
-            path = Path.of(location.toURI());
-        } catch (URISyntaxException e) {
-            return;
-        }
-        if (!Files.isRegularFile(path)) {
-            return;
-        }
-        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        String ext = libraryExtension(os);
-        Module module = anchor.getModule();
-        try (ZipFile zip = new ZipFile(path.toFile())) {
-            Enumeration<? extends ZipEntry> entries = zip.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry entry = entries.nextElement();
-                String name = entry.getName();
-                if (!entry.isDirectory() && name.endsWith(ext) && matchesOs(name.toLowerCase(Locale.ROOT), os)) {
-                    RuntimeResourceAccess.addResource(module, name);
-                }
-            }
-        } catch (IOException ignored) {
-            // Leave resource registration best-effort if the jar cannot be inspected
-        }
-    }
-
-    private static String libraryExtension(String os) {
-        if (isMac(os)) {
-            return ".dylib";
-        }
-        return os.contains("win") ? ".dll" : ".so";
-    }
-
-    private static boolean isMac(String lowerName) {
-        return lowerName.contains("mac") || lowerName.contains("darwin");
-    }
-
-    private static boolean matchesOs(String lowerEntryName, String os) {
-        if (isMac(os)) {
-            return isMac(lowerEntryName) || lowerEntryName.contains("osx");
-        }
-        if (os.contains("win")) {
-            return lowerEntryName.contains("win");
-        }
-        if (os.contains("linux")) {
-            return lowerEntryName.contains("linux");
-        }
-        return true;
+    /**
+     * By its name on the class path, so that it does not matter whether the codec is in a JAR.
+     */
+    private static void registerLibrary(Class<?> codec, String name) {
+        RuntimeResourceAccess.addResource(codec.getModule(), name);
     }
 }
