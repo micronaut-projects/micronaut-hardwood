@@ -68,11 +68,12 @@ final class ParquetEncoder implements KeysAwareEncoder {
 
     private final Struct root;
 
-    // The structures that are open, from the record inwards, the column each struct is at and whether that has no value yet
+    // The structures that are open, from the record inwards, and the column each struct is at
     private final ColumnNode[] scopes;
     private final int[] columns;
-    private final boolean[] missing;
     private int depth = NOT_IN_RECORD;
+    // Whether the last key of a struct still needs a value. A structure is one as soon as it starts
+    private boolean valueMissing;
     private boolean recordOpened;
 
     private Op[] ops = new Op[INITIAL_TAPE_SIZE];
@@ -100,7 +101,6 @@ final class ParquetEncoder implements KeysAwareEncoder {
         int treeDepth = root.depth();
         scopes = new ColumnNode[treeDepth];
         columns = new int[treeDepth];
-        missing = new boolean[treeDepth];
     }
 
     /**
@@ -151,7 +151,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
             depth = 0;
             scopes[0] = root;
             columns[0] = NO_COLUMN;
-            missing[0] = false;
+            valueMissing = false;
             return this;
         }
         ColumnNode column = column();
@@ -180,7 +180,6 @@ final class ParquetEncoder implements KeysAwareEncoder {
         append(op, 0, null);
         scopes[++depth] = structure;
         columns[depth] = NO_COLUMN;
-        missing[depth] = false;
         return this;
     }
 
@@ -243,14 +242,14 @@ final class ParquetEncoder implements KeysAwareEncoder {
     private void startColumn(int column) throws SerdeException {
         requireValue();
         columns[depth] = column;
-        missing[depth] = true;
+        valueMissing = true;
     }
 
     /**
      * Hardwood would write null for a column that has got a key and no value.
      */
     private void requireValue() throws SerdeException {
-        if (missing[depth]) {
+        if (valueMissing) {
             throw new SerdeException("A serializer did not write a value for the column [" + currentPath() + "]");
         }
     }
@@ -632,7 +631,7 @@ final class ParquetEncoder implements KeysAwareEncoder {
                 if (col < 0) {
                     throw new SerdeException("No column key was written before the value");
                 }
-                missing[depth] = false;
+                valueMissing = false;
                 yield struct.columns[col];
             }
             case ListOf list -> list.element();
