@@ -115,8 +115,8 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
                 case KOTLIN -> writeSource(generator(language, element), definition.markAsGenerated(), element, context,
                     source -> KotlinConstants.declare(source, columns));
                 case SCALA -> writeClass(definition, element, context);
-                // Python compiles generated Java sources
-                case PYTHON -> generator(VisitorContext.Language.JAVA, element).write(definition, context, element);
+                // Python and TypeScript compile generated Java sources
+                case PYTHON, TYPESCRIPT -> generator(VisitorContext.Language.JAVA, element).write(definition, context, element);
                 default -> generator(language, element).write(definition, context, element);
             }
         } catch (ProcessingException e) {

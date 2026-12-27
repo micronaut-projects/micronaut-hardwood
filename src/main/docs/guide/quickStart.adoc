@@ -47,9 +47,16 @@ Python needs Micronaut 5.3 or later. The processor has to be on the class path t
 Python code in the same module cannot import the generated class, because the compiler resolves the imports before it runs the processor. Load it with `java.type("example.PersonParquetSchema")`, or inject a `ParquetSchemaDefinition[Person]`.
 --
 
+[.multi-language-text.lang-typescript]
+--
+TypeScript needs Micronaut 5.4 or later. The processor has to be on the class path of the https://docs.micronaut.io/latest/guide/#tsBuilding[TypeScript compile tool], next to `micronaut-serde-processor`.
+
+TypeScript code in the same source set cannot import the generated class, because its imports are resolved before the processor runs. Inject a `ParquetSchemaDefinition<Person>` instead, or import the class from another module or in the tests, as the examples of this guide do.
+--
+
 Annotate a type with ann:hardwood.annotation.ParquetSchema[], and with ann:serde.annotation.Serdeable[] so that it can be read and written:
 
-snippet::io.micronaut.hardwood.docs.Person[source-scala="main"]
+snippet::io.micronaut.hardwood.docs.Person[source-scala="main", source-typescript="main"]
 
 The processor generates `PersonParquetSchema` in the same package, with the schema built as you would write it by hand:
 
@@ -72,3 +79,8 @@ snippet::io.micronaut.hardwood.docs.PersonMapperTest[tags="inject,write", indent
 and to read it:
 
 snippet::io.micronaut.hardwood.docs.PersonMapperTest[tags="read", indent=0]
+
+[.multi-language-text.lang-typescript]
+--
+TypeScript runs on event loops, which must not wait for a file. In an application, read and write files in a method that Micronaut calls, such as a route, and annotate it with `@ExecuteOn(TaskExecutors.BLOCKING)`. The annotation has no effect on a call from other TypeScript code.
+--

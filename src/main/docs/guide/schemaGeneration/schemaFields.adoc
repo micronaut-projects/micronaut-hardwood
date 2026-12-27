@@ -1,6 +1,6 @@
 Some properties of a column cannot be derived from the Java type. Set them with ann:hardwood.annotation.ParquetField[]:
 
-snippet::io.micronaut.hardwood.docs.Invoice[source-scala="main"]
+snippet::io.micronaut.hardwood.docs.Invoice[source-scala="main", source-typescript="main"]
 
 |===
 |Member |Applies to |Description
@@ -31,6 +31,11 @@ snippet::io.micronaut.hardwood.docs.Invoice[source-scala="main"]
 |===
 
 The annotation can also be placed on a type argument, where it describes the elements of a list or the keys and values of a map. On an array, `precision`, `scale`, `unit`, `encoding` and `bloomFilter` describe the elements, and `fieldId` and `dimensions` the array.
+
+[.multi-language-text.lang-typescript]
+--
+TypeScript cannot annotate type arguments, and an array of TypeScript is a `List` for Java. The options of elements can therefore not be set, and a list of `BigDecimal` or `bigint`, which needs a precision, is not possible.
+--
 
 Setting a member that the type of the property does not have fails the compilation, and so does an encoding that Hardwood does not have for the type of the column.
 

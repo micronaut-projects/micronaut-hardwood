@@ -1,0 +1,22 @@
+plugins {
+    id 'java-library'
+    id 'io.micronaut.build.internal.typescript'
+    id 'io.micronaut.build.internal.hardwood-base'
+}
+
+dependencies {
+    typescriptCompiler projects.micronautHardwoodProcessor
+    typescriptCompiler mnSerde.micronaut.serde.processor
+
+    api projects.micronautHardwoodSerde
+    api mn.jackson.annotations
+    api 'io.micronaut:micronaut-context-typescript'
+
+    testImplementation mn.micronaut.http.server.netty
+    testImplementation mn.micronaut.http.client
+    testRuntimeOnly mnSerde.micronaut.serde.jackson
+    testImplementation mnTest.micronaut.test.junit5
+    testRuntimeOnly mnTest.junit.jupiter.engine
+    testRuntimeOnly mnTest.junit.platform.launcher
+    testRuntimeOnly mnLogging.logback.classic
+}

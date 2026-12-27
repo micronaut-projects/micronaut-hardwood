@@ -6,7 +6,7 @@ Columns follow https://micronaut-projects.github.io/micronaut-serialization/late
 
 For example, this type has the columns `id` and `full_name`:
 
-snippet::io.micronaut.hardwood.docs.Employee[source-scala="main"]
+snippet::io.micronaut.hardwood.docs.Employee[source-scala="main", source-typescript="main"]
 
 The generated class has a constant for each of these names, called after the property: `EmployeeParquetSchema.ID`, and `EmployeeParquetSchema.FULL_NAME` with the value `full_name`. If a constant would have the same name as another one, as `SCHEMA` or as the type, it gets an underscore at the end: that of a property `schema` is `SCHEMA_`. The columns of a nested type have constants if you annotate that type with ann:hardwood.annotation.ParquetSchema[] too.
 
