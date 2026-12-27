@@ -122,7 +122,7 @@ record RequiredColumns(ParquetSerdeRegistry registry) {
         for (Argument<?> argument : introspection.getConstructorArguments()) {
             AnnotationMetadata metadata = PropertyNames.metadata(introspection, argument);
             String name = name(introspection, argument, metadata);
-            if (missing.contains(name) && isRequired(argument, metadata) && !isIgnored(argument, metadata)
+            if (missing.contains(name) && isRequired(argument, metadata) && !PropertyNames.isIgnored(metadata)
                 && Arrays.stream(metadata.stringValues(SerdeConfig.class, SerdeConfig.ALIASES)).noneMatch(present)) {
                 throw new SerdeException(message.apply(name) + ", which [" + type.getType().getName()
                     + "] requires. Make the property nullable or give it a default value to read files without it");
@@ -144,11 +144,6 @@ record RequiredColumns(ParquetSerdeRegistry registry) {
 
     static String path(String parent, String name) {
         return parent.isEmpty() || name.isEmpty() ? parent + name : parent + "." + name;
-    }
-
-    private static boolean isIgnored(Argument<?> argument, AnnotationMetadata metadata) {
-        return PropertyNames.isIgnored(metadata)
-            || argument.getType().isAnnotationPresent(SerdeConfig.SerIgnored.SerType.class);
     }
 
     private static boolean isRequired(Argument<?> argument, AnnotationMetadata metadata) {

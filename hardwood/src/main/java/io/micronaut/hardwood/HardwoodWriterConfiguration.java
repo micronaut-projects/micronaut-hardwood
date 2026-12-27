@@ -153,7 +153,7 @@ public class HardwoodWriterConfiguration {
      * Start the configuration of a file with these settings.
      *
      * @return A new builder, to which the settings of the file can be added
-     * @throws ConfigurationException if there is a compression level that the codec does not have
+     * @throws ConfigurationException if a setting has a value that Hardwood does not take
      */
     public WriterConfig.Builder newBuilder() {
         WriterConfig.Builder builder = WriterConfig.builder();

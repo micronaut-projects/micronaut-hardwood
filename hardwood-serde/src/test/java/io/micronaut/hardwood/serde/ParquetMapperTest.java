@@ -432,7 +432,7 @@ class ParquetMapperTest {
     @Test
     void aRecordThatCannotBeRead() throws IOException {
         FileSchema schema = FileSchema.builder("x").primitive("name", LogicalType.string(), RepetitionType.OPTIONAL).build();
-        ByteBuffer file = ParquetFixture.byHand(schema, List.of("a", ""), (row, name) -> {
+        ByteBuffer file = ParquetFixture.byHand(schema, List.of("a", "", "b"), (row, name) -> {
             if (!name.isEmpty()) {
                 row.setString("name", name);
             }
@@ -441,6 +441,8 @@ class ParquetMapperTest {
             Iterator<Plain> records = reader.iterator();
             assertEquals(new Plain("a"), records.next());
             assertInstanceOf(SerdeException.class, assertThrows(UncheckedIOException.class, records::next).getCause());
+            assertEquals(new Plain("b"), records.next());
+            assertFalse(records.hasNext());
         }
     }
 
@@ -512,6 +514,25 @@ class ParquetMapperTest {
             assertEquals("number", writeOne(mapper, directory.resolve("number.parquet"), (Argument) Argument.of(Unknown.class, Long.class), new Unknown<>(1L)));
             Argument<?> other = Argument.of(Unknown.class, Integer.class);
             assertThrows(IllegalArgumentException.class, () -> mapper.writer(OutputFile.inMemory(), other));
+        }
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void aSchemaForTheExactTypeComesFirst(@TempDir Path directory) throws IOException {
+        FileSchema registered = FileSchema.builder("registered").primitive("count", PhysicalType.INT32, RepetitionType.REQUIRED).build();
+        try (ApplicationContext local = ApplicationContext.run(Map.of("spec.name", "ParquetMapperTest"))) {
+            local.registerSingleton(ParquetSchemaDefinition.class, definition(Argument.of(AnyCounter.class, Long.class), registered));
+            for (int i = 0; i < 2; i++) {
+                local.registerSingleton(ParquetSchemaDefinition.class, definition(Argument.of(AnyCounter.class, Short.class), registered));
+            }
+            ParquetMapper mapper = local.getBean(ParquetMapper.class);
+
+            assertEquals("registered", writeOne(mapper, directory.resolve("exact.parquet"), (Argument) Argument.of(AnyCounter.class, Long.class), new AnyCounter<>(1)));
+            assertEquals("any", writeOne(mapper, directory.resolve("any.parquet"), (Argument) Argument.of(AnyCounter.class, Integer.class), new AnyCounter<>(1)));
+            Argument<?> several = Argument.of(AnyCounter.class, Short.class);
+            assertEquals("There are 2 registered Parquet schemas for [" + AnyCounter.class.getCanonicalName() + "<java.lang.Short>]",
+                assertThrows(IllegalArgumentException.class, () -> mapper.writer(OutputFile.inMemory(), several)).getMessage());
         }
     }
 
