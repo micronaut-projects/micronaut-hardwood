@@ -136,7 +136,7 @@ public final class ParquetReadOptions {
         }
 
         /**
-         * Push a row-group predicate down to Hardwood.
+         * Push a row-group predicate down to Hardwood. This works for a single file.
          *
          * @param rowGroupFilter The row-group predicate
          * @return This builder

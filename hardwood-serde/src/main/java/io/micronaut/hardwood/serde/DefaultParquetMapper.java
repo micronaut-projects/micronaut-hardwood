@@ -135,6 +135,9 @@ final class DefaultParquetMapper implements ParquetMapper {
     public <T> ParquetRecordReader<T> reader(List<? extends InputFile> files, Argument<T> type, ParquetReadOptions options) throws IOException {
         ParquetFileReader reader = ParquetFileReader.openAll(files, hardwoodContext);
         try {
+            if (files.size() > 1 && (options.rowGroupFilter() != null || options.tail() != null)) {
+                throw new IllegalArgumentException("A row group filter and tail are for a single file, but there are " + files.size());
+            }
             return new DefaultRecordReader<>(reader, new RecordDecoder<>(registry, reader.getFileSchema(), type, options.view()), options);
         } catch (Throwable e) {
             try {

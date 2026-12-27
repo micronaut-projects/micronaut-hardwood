@@ -294,6 +294,18 @@ record Country(String code) {
         ]
     }
 
+    void "a path that two columns share has no constant"() {
+        expect:
+        constantsOf('Trip', '''
+@ParquetSchema
+record Trip(Place from, @JsonProperty("from.city") String origin) {
+}
+
+record Place(String city, String country) {
+}
+''') == [FROM: 'from', ORIGIN: 'from.city', FROM_COUNTRY: 'from.country']
+    }
+
     void "constants have names of their own"() {
         expect:
         constantsOf('Entry', '''

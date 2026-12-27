@@ -471,9 +471,6 @@ class ParquetMapperTest {
         try (ParquetRecordReader<Item> reader = parquet.reader(InputFile.of(file), Item.class, lastTwo)) {
             assertEquals(ITEMS.subList(1, 3), list(reader));
         }
-        try (ParquetRecordReader<Item> reader = parquet.reader(List.of(InputFile.of(file), InputFile.of(file)), Item.class, lastTwo)) {
-            assertThrows(UnsupportedOperationException.class, reader::iterator);
-        }
         for (ParquetReadOptions.Builder options : List.of(
             ParquetReadOptions.builder().filter(FilterPredicate.gt("id", 1)),
             ParquetReadOptions.builder().rowGroupFilter(RowGroupPredicate.byteRange(0, 1)),
@@ -510,6 +507,21 @@ class ParquetMapperTest {
             assertEquals(ITEMS, list(reader));
         }
         assertThrows(IllegalArgumentException.class, () -> parquet.reader(List.of(), Item.class));
+    }
+
+    @Test
+    void optionsForASingleFileAreRefusedForSeveral() throws IOException {
+        for (ParquetReadOptions options : List.of(
+            ParquetReadOptions.builder().tail(1).build(),
+            ParquetReadOptions.builder().rowGroupFilter(RowGroupPredicate.byteRange(0, 100)).build())) {
+            List<Closeable> files = List.of(
+                new Closeable(InputFile.of(write(Item.class, ITEMS))),
+                new Closeable(InputFile.of(write(Item.class, ITEMS))));
+            assertEquals("A row group filter and tail are for a single file, but there are 2",
+                assertThrows(IllegalArgumentException.class, () -> parquet.reader(files, Item.class, options)).getMessage());
+            assertTrue(files.stream().allMatch(file -> file.closed));
+            parquet.reader(files.subList(0, 1), Item.class, options).close();
+        }
     }
 
     @Test

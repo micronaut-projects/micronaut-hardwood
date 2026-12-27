@@ -244,7 +244,7 @@ public interface ParquetMapper {
      * @return The reader, which has to be closed
      * @throws IOException              if the first file cannot be read, the type cannot be deserialized, or the
      *                                  first file has no column for a property that the type requires
-     * @throws IllegalArgumentException if there are no files
+     * @throws IllegalArgumentException if there are no files, or several with an option for a single file
      */
     default <T> ParquetRecordReader<T> reader(List<? extends InputFile> files, Class<T> type, ParquetReadOptions options) throws IOException {
         return reader(files, Argument.of(type), options);
@@ -285,7 +285,7 @@ public interface ParquetMapper {
      * @return The reader, which has to be closed
      * @throws IOException              if the first file cannot be read, the type cannot be deserialized, or the
      *                                  first file has no column for a property that the type requires
-     * @throws IllegalArgumentException if there are no files
+     * @throws IllegalArgumentException if there are no files, or several with an option for a single file
      */
     <T> ParquetRecordReader<T> reader(List<? extends InputFile> files, Argument<T> type, ParquetReadOptions options) throws IOException;
 

@@ -58,6 +58,8 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Generates the {@link ParquetSchemaDefinition} of a type from its resolved columns.
@@ -176,7 +178,8 @@ final class ParquetSchemaSourceGen {
      * generated class refers to: Kotlin would take {@code URL} for the constant.
      *
      * <p>A column of a struct has a constant with its path, as filters need it. The columns of the type itself
-     * choose their names first, so that a nested one cannot change them.</p>
+     * choose their names first, so that a nested one cannot change them. A path that two columns share, because
+     * a name can have a dot, does not lead to either of them, so it has no constant.</p>
      *
      * @param element The type
      * @param columns The columns of the type
@@ -186,16 +189,26 @@ final class ParquetSchemaSourceGen {
         Set<String> taken = new HashSet<>(List.of(element.getSimpleName().split("\\$")));
         taken.add(SCHEMA_FIELD);
         Map<String, String> constants = new LinkedHashMap<>();
-        BiConsumer<String, String> add = (name, column) -> {
-            String constant = name;
-            while (!taken.add(constant)) {
-                constant += "_";
+        columns.forEach(column -> constants.put(unique(constantName(column.property()), taken), column.name()));
+        Map<String, String> nested = new LinkedHashMap<>();
+        columns.forEach(column -> nestedConstants(constantName(column.property()), column.name(), column.slot().type(),
+            (name, path) -> nested.put(unique(name, taken), path)));
+        Map<String, Long> uses = Stream.of(constants, nested).flatMap(map -> map.values().stream())
+            .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+        nested.forEach((constant, path) -> {
+            if (uses.get(path) == 1) {
+                constants.put(constant, path);
             }
-            constants.put(constant, column);
-        };
-        columns.forEach(column -> add.accept(constantName(column.property()), column.name()));
-        columns.forEach(column -> nestedConstants(constantName(column.property()), column.name(), column.slot().type(), add));
+        });
         return constants;
+    }
+
+    private static String unique(String name, Set<String> taken) {
+        String constant = name;
+        while (!taken.add(constant)) {
+            constant += "_";
+        }
+        return constant;
     }
 
     /**

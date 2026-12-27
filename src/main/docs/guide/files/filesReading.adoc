@@ -22,7 +22,7 @@ A type with a custom deserializer, subtypes, unwrapped properties or `@JsonAnySe
 api:hardwood.serde.ParquetReadOptions[] selects the records to read:
 
 * `filter` takes a `FilterPredicate` of Hardwood, which uses the statistics and Bloom filters of the file to skip the parts of it without a match. The generated constants name its columns. The type that is read does not need a property for them.
-* `rowGroupFilter` takes a `RowGroupPredicate`, to read a part of the file.
+* `rowGroupFilter` takes a `RowGroupPredicate`, to read a part of a single file.
 * `skip` and `limit` count the records that match the filter.
 * `tail` reads the last records of a file. It works for a single file and not together with the options above.
 * `view` selects a `@JsonView`.
