@@ -113,6 +113,41 @@ object Columns {
         context?.close()
     }
 
+    void "constants of a class called String and of names that look like constants"() {
+        when:
+        def context = buildContext('''
+package test
+
+import com.fasterxml.jackson.annotation.JsonProperty
+import io.micronaut.hardwood.annotation.ParquetSchema
+
+@ParquetSchema
+data class String(
+    val id: Long,
+    @JsonProperty("first\\nval ID: String = \\"column0\\"") val name: Int
+)
+
+annotation class Named(val value: kotlin.String)
+
+@Named(StringParquetSchema.ID)
+object Columns {
+    const val NAME = StringParquetSchema.NAME
+
+    @JvmStatic
+    fun names() = listOf(StringParquetSchema.ID, NAME)
+}
+''')
+        def schema = context.getBeansOfType(ParquetSchemaDefinition).first().schema()
+
+        then:
+        context.classLoader.loadClass('test.Columns').names() == ['id', 'first\nval ID: String = "column0"']
+        context.classLoader.loadClass('test.Columns').annotations.find { it.annotationType().simpleName == 'Named' }.value() == 'id'
+        (0..<schema.columnCount).collect { schema.getColumn(it).name() } == ['id', 'first\nval ID: String = "column0"']
+
+        cleanup:
+        context?.close()
+    }
+
     void "a constant does not take the name of the class"() {
         when:
         def context = buildContext('''
