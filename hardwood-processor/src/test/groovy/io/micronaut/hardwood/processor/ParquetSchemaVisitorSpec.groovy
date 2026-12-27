@@ -220,9 +220,10 @@ record Company(String name) {
         ParquetSchemaDefinition<?> definition = context.getBean(Argument.of(ParquetSchemaDefinition, person))
 
         then:
-        definition.type() == person
+        definition.type() == Argument.of(person)
         definition.schema().is(definition.getClass().getField("SCHEMA").get(null))
         definition.schema().name == 'person'
+        !definition.getClass().isAnnotationPresent(javax.annotation.processing.Generated)
 
         cleanup:
         context.close()
@@ -633,6 +634,58 @@ record Holder(String name, @JsonProperty("name") String other) {
         then:
         def e = thrown(RuntimeException)
         e.message.contains("property [other] has the column name [name], which another property has too")
+    }
+
+    @Unroll
+    void "invalid target type fails compilation: #label"() {
+        when:
+        buildClassLoader("test.$target", source(code))
+
+        then:
+        def e = thrown(RuntimeException)
+        e.message.contains(expected)
+
+        where:
+        label                            | target        | code                                                                                                    | expected
+        'enum with getter'               | 'Kind'        | '@ParquetSchema enum Kind { A; public int getCode() { return ordinal(); } }'                            | 'an enum is written as a single value'
+        'interface'                      | 'Shape'       | '@ParquetSchema interface Shape { String getName(); }'                                                  | 'the type is abstract or an interface'
+        'abstract class'                 | 'Base'        | '@ParquetSchema abstract class Base { public String getName() { return "a"; } }'                        | 'the type is abstract or an interface'
+        'non-static inner class'         | 'Outer'       | 'class Outer { @ParquetSchema class Inner { public String getName() { return "a"; } } }'                | 'the type is a non-static inner class'
+        'nested in private outer class'  | 'Outer'       | 'class Outer { private static class Secret { @ParquetSchema public record Inner(String name) {} } }'    | 'the type or an enclosing type is private'
+    }
+
+    void "excluded property with custom naming strategy does not fail compilation"() {
+        when:
+        FileSchema schema = schemaOf('Holder', '''
+@Serdeable(naming = CustomStrategy.class)
+@JsonIgnoreProperties("ignored")
+@ParquetSchema
+record Holder(@JsonProperty("id") long id, String ignored) {
+}
+
+class CustomStrategy implements PropertyNamingStrategy {
+    @Override
+    public String translate(io.micronaut.core.annotation.AnnotatedElement element) {
+        return element.getName();
+    }
+}
+''')
+
+        then:
+        schema.rootNode.children()*.name() == ['id']
+    }
+
+    void "empty column name fails compilation"() {
+        when:
+        schemaOf('Holder', '''
+@ParquetSchema
+record Holder(@JsonProperty("") String name) {
+}
+''')
+
+        then:
+        def e = thrown(RuntimeException)
+        e.message.contains("has an empty column name")
     }
 
     private FileSchema schemaOf(String type, String source) {
