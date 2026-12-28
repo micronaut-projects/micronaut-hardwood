@@ -436,17 +436,14 @@ abstract class ParquetDecoder implements Decoder {
             next();
             return decoder;
         }
-        Argument<?>[] arguments = type.getTypeParameters();
-        // The type parameters of an object that is not read as a map have another meaning
-        Argument<?> keyType = arguments.length == 2 && Map.class.isAssignableFrom(type.getType()) ? arguments[0] : Argument.OBJECT_ARGUMENT;
         ParquetDecoder decoder = switch (column()) {
             case Struct struct -> {
-                requireNames(struct, keyType);
+                requireNames(struct, type);
                 yield structDecoder(struct, type);
             }
             case MapOf map -> {
-                MapDecoder entries = new MapDecoder(this, mapValue(), map, type, keyType.getType());
-                requireKeys(map, entries, keyType);
+                MapDecoder entries = new MapDecoder(this, mapValue(), map, type, DistinctKeys.keyType(type).getType());
+                requireKeys(map, entries, type);
                 yield entries;
             }
             default -> throw mismatch(AN_OBJECT);
@@ -459,16 +456,16 @@ abstract class ParquetDecoder implements Decoder {
      * Numeric keys follow the same rules as other numbers: the type has to hold every key of the column, and
      * text is not a number.
      */
-    private void requireKeys(MapOf map, MapDecoder entries, Argument<?> keyType) throws SerdeException {
+    private void requireKeys(MapOf map, MapDecoder entries, Argument<?> mapType) throws SerdeException {
         if (!(map.key() instanceof Leaf key)) {
             return;
         }
-        Class<?> type = keyType.getType();
+        Class<?> type = DistinctKeys.keyType(mapType).getType();
         if (!Number.class.isAssignableFrom(type)) {
             // A date and a UUID have only one text each, but not if they were written as text
             boolean single = key.kind() == Kind.DATE && type == LocalDate.class || key.kind() == Kind.UUID && type == UUID.class;
             if (!single) {
-                requireDistinct(keyType, entries::names);
+                requireDistinct(mapType, entries::names);
             }
             return;
         }
@@ -484,22 +481,23 @@ abstract class ParquetDecoder implements Decoder {
         }
         if (bits == null) {
             // A BigDecimal has no negative zero, for example
-            requireDistinct(keyType, entries::names);
+            requireDistinct(mapType, entries::names);
         }
     }
 
     /**
      * The keys of a group that is read as a map are the names of its columns.
      */
-    private void requireNames(Struct struct, Argument<?> keyType) throws SerdeException {
+    private void requireNames(Struct struct, Argument<?> type) throws SerdeException {
+        Argument<?> keyType = DistinctKeys.keyType(type);
         if (Number.class.isAssignableFrom(keyType.getType())) {
             throw new SerdeException("Cannot read keys of the type " + keyType.getType().getSimpleName() + " from the names in " + place());
         }
-        requireDistinct(keyType, () -> Arrays.stream(struct.columns).map(ColumnNode::name).toArray(String[]::new));
+        requireDistinct(type, () -> Arrays.stream(struct.columns).map(ColumnNode::name).toArray(String[]::new));
     }
 
-    private void requireDistinct(Argument<?> keyType, KeyNames names) throws SerdeException {
-        DistinctKeys keys = DistinctKeys.of(required.registry().getConversionService(), keyType, place());
+    private void requireDistinct(Argument<?> type, KeyNames names) throws SerdeException {
+        DistinctKeys keys = DistinctKeys.of(required.registry().getConversionService(), type, place());
         if (keys != null) {
             for (String name : names.get()) {
                 keys.add(name);

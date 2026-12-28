@@ -21,6 +21,7 @@ import io.micronaut.core.type.Argument;
 import io.micronaut.serde.exceptions.SerdeException;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -31,25 +32,50 @@ import java.util.Map;
 @Internal
 final class DistinctKeys {
 
+    /**
+     * Whether a class is a map. A map of Scala is not one of Java, and its class may not be there.
+     */
+    private static final ClassValue<Boolean> MAPS = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+            return type == Map.class || type.getName().equals("scala.collection.Map")
+                || type.getSuperclass() != null && get(type.getSuperclass())
+                || Arrays.stream(type.getInterfaces()).anyMatch(this::get);
+        }
+    };
+
     private final ConversionService conversionService;
     private final Argument<?> type;
+    private final boolean scala;
     private final String place;
     private final Map<Object, String> converted = new HashMap<>();
 
-    private DistinctKeys(ConversionService conversionService, Argument<?> type, String place) {
+    private DistinctKeys(ConversionService conversionService, Argument<?> type, boolean scala, String place) {
         this.conversionService = conversionService;
         this.type = type;
+        this.scala = scala;
         this.place = place;
     }
 
     /**
+     * @param type The type of an object
+     * @return The type of its keys if it is a map, or else {@code Object}, because then its type parameters have
+     * another meaning
+     */
+    static Argument<?> keyType(Argument<?> type) {
+        Argument<?>[] parameters = type.getTypeParameters();
+        return parameters.length == 2 && MAPS.get(type.getType()) ? parameters[0] : Argument.OBJECT_ARGUMENT;
+    }
+
+    /**
      * @param conversionService Converts the keys
-     * @param type              The type of the keys
+     * @param type              The type of the object, which may be a map
      * @param place             Where the map is, for error messages
      * @return The check, or {@code null} if the keys stay text
      */
     static @Nullable DistinctKeys of(ConversionService conversionService, Argument<?> type, String place) {
-        return type.isInstance("") ? null : new DistinctKeys(conversionService, type, place);
+        Argument<?> keyType = keyType(type);
+        return keyType.isInstance("") ? null : new DistinctKeys(conversionService, keyType, !Map.class.isAssignableFrom(type.getType()), place);
     }
 
     /**
@@ -59,6 +85,10 @@ final class DistinctKeys {
     void add(String name) throws SerdeException {
         // The deserializer reports a key that cannot be converted
         Object key = conversionService.convert(name, type).orElse(null);
+        if (scala && (key instanceof Double || key instanceof Float) && ((Number) key).doubleValue() == 0) {
+            // Scala compares numbers by value, so that zero and negative zero are the same key
+            key = 0;
+        }
         String other = key == null ? null : converted.put(key, name);
         if (other != null && !other.equals(name)) {
             throw new SerdeException("The keys [" + other + "] and [" + name + "] in " + place + " are the same " + type.getType().getSimpleName());
