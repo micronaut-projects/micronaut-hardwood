@@ -56,21 +56,9 @@ class PersonSchemaTest extends Specification {
     void "writes rows with the generated schema"() {
         given:
         Path path = directory.resolve('people.parquet')
-        Person person = new Person(1, 'Ada', LocalDate.of(2026, 1, 5), ['555-0100', '555-0101'])
 
         when:
-        // tag::write[]
-        def schema = PersonParquetSchema.SCHEMA
-        try (def writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
-            def rows = writer.rowWriter()
-            rows.writeRow { row ->
-                row.setLong('id', person.id())
-                    .setString('name', person.name())
-                    .setDate('hired', person.hired())
-                    .setList('phones') { phones -> person.phones().each { phones.addString(it) } }
-            }
-        }
-        // end::write[]
+        write(path, new Person(1, 'Ada', LocalDate.of(2026, 1, 5), ['555-0100', '555-0101']))
 
         then:
         try (def reader = ParquetFileReader.open(InputFile.of(path)); def rows = reader.rowReader()) {
@@ -82,6 +70,38 @@ class PersonSchemaTest extends Specification {
             assert rows.getList('phones').strings() == ['555-0100', '555-0101']
             assert !rows.hasNext()
         }
+    }
+
+    void "writes no value for a property that is null"() {
+        given:
+        Path path = directory.resolve('people.parquet')
+
+        when:
+        write(path, new Person(1, 'Ada', null, null))
+
+        then:
+        try (def reader = ParquetFileReader.open(InputFile.of(path)); def rows = reader.rowReader()) {
+            rows.next()
+            assert rows.isNull('hired')
+            assert rows.isNull('phones')
+        }
+    }
+
+    private void write(Path path, Person person) {
+        // tag::write[]
+        def schema = PersonParquetSchema.SCHEMA
+        try (def writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
+            def rows = writer.rowWriter()
+            rows.writeRow { row ->
+                row.setLong('id', person.id())
+                    .setString('name', person.name())
+                    .setDate('hired', person.hired())
+                if (person.phones() != null) {
+                    row.setList('phones') { phones -> person.phones().each { phones.addString(it) } }
+                }
+            }
+        }
+        // end::write[]
     }
 
     void "writes rows with the shared context and configuration"() {
