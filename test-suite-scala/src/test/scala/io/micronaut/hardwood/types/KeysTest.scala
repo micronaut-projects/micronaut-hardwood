@@ -1,6 +1,9 @@
 package io.micronaut.hardwood.types
 
 import dev.hardwood.{InputFile, OutputFile}
+import dev.hardwood.metadata.{LogicalType, PhysicalType, RepetitionType}
+import dev.hardwood.schema.FileSchema
+import dev.hardwood.writer.ParquetFileWriter
 import io.micronaut.hardwood.serde.ParquetMapper
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import jakarta.inject.Inject
@@ -43,6 +46,19 @@ class KeysTest:
     assertRefused(classOf[RealKeys], "The keys [-0.0] and [0.0] in the column [value] are the same Double")
 
   @Test
+  def zeroHasNoSignAsAKeyOfAMap(): Unit =
+    writeMap(PhysicalType.DOUBLE, -0.0 -> "a", 1.0 -> "b")
+    assertEquals(RealKeys(Map(-0.0 -> "a", 1.0 -> "b")), read(classOf[RealKeys]))
+    writeMap(PhysicalType.DOUBLE, -0.0 -> "a", 0.0 -> "b")
+    assertRefused(classOf[RealKeys], "The keys [-0.0] and [0.0] in the column [value] are the same Double")
+
+    writeMap(PhysicalType.FLOAT, -0.0 -> "a", 1.0 -> "b")
+    assertEquals(FloatKeys(Map(-0f -> "a", 1f -> "b")), read(classOf[FloatKeys]))
+    writeMap(PhysicalType.FLOAT, -0.0 -> "a", 0.0 -> "b")
+    assertRefused(classOf[FloatKeys], "The keys [-0.0] and [0.0] in the column [value] are the same Float")
+    assertRefused(classOf[RealKeys], "The keys [-0.0] and [0.0] in the column [value] are the same Double")
+
+  @Test
   def keysOfAMapThatAreTheSameAreRefused(): Unit =
     val id = new UUID(1, 10).toString
     write(TextKeys(Map(id -> "a")))
@@ -60,6 +76,23 @@ class KeysTest:
 
   private def write[T](record: T): Unit =
     Using.resource(parquet.writer(OutputFile.of(path), record.getClass.asInstanceOf[Class[T]]))(_.write(record))
+
+  /** A schema for a type cannot have a map with such keys, but a file of another program can. */
+  private def writeMap(keyType: PhysicalType, entries: (Double, String)*): Unit =
+    val schema = FileSchema
+      .builder("keys")
+      .map("value", RepetitionType.REQUIRED, _.primitive(keyType), _.primitive(LogicalType.string(), RepetitionType.REQUIRED))
+      .build()
+    Using.resource(ParquetFileWriter.create(OutputFile.of(path), schema)) { writer =>
+      writer.rowWriter().writeRow { row =>
+        row.setMap("value", map =>
+          entries.foreach { (key, value) =>
+            val entry = if keyType == PhysicalType.FLOAT then map.addFloatKey(key.toFloat) else map.addDoubleKey(key)
+            entry.setStringValue(value)
+          }
+        )
+      }
+    }
 
   private def read[T](recordType: Class[T]): T =
     Using.resource(parquet.reader(InputFile.of(path), recordType))(_.asScala.toList.head)

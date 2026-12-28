@@ -22,4 +22,7 @@ case class NumberKeys(value: Map[Int, String])
 case class RealKeys(value: Map[Double, String])
 
 @Serdeable
+case class FloatKeys(value: Map[Float, String])
+
+@Serdeable
 case class IdKeys(value: Map[UUID, String])
