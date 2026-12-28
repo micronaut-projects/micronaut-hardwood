@@ -56,8 +56,36 @@ class PersonSchemaTest {
     @Test
     fun writesRowsWithTheGeneratedSchema(@TempDir directory: Path) {
         val path = directory.resolve("people.parquet")
-        val person = Person(1, "Ada", LocalDate.of(2026, 1, 5), listOf("555-0100", "555-0101"))
+        write(path, Person(1, "Ada", LocalDate.of(2026, 1, 5), listOf("555-0100", "555-0101")))
 
+        ParquetFileReader.open(InputFile.of(path)).use { reader ->
+            reader.rowReader().use { rows ->
+                assertTrue(rows.hasNext())
+                rows.next()
+                assertEquals(1, rows.getLong("id"))
+                assertEquals("Ada", rows.getString("name"))
+                assertEquals(LocalDate.of(2026, 1, 5), rows.getDate("hired"))
+                assertEquals(listOf("555-0100", "555-0101"), rows.getList("phones")?.strings())
+                assertFalse(rows.hasNext())
+            }
+        }
+    }
+
+    @Test
+    fun writesNoValueForAPropertyThatIsNull(@TempDir directory: Path) {
+        val path = directory.resolve("people.parquet")
+        write(path, Person(1, "Ada", null, null))
+
+        ParquetFileReader.open(InputFile.of(path)).use { reader ->
+            reader.rowReader().use { rows ->
+                rows.next()
+                assertTrue(rows.isNull("hired"))
+                assertTrue(rows.isNull("phones"))
+            }
+        }
+    }
+
+    private fun write(path: Path, person: Person) {
         // tag::write[]
         val schema = PersonParquetSchema.SCHEMA
         ParquetFileWriter.create(OutputFile.of(path), schema).use { writer ->
@@ -72,18 +100,6 @@ class PersonSchemaTest {
             }
         }
         // end::write[]
-
-        ParquetFileReader.open(InputFile.of(path)).use { reader ->
-            reader.rowReader().use { rows ->
-                assertTrue(rows.hasNext())
-                rows.next()
-                assertEquals(1, rows.getLong("id"))
-                assertEquals("Ada", rows.getString("name"))
-                assertEquals(LocalDate.of(2026, 1, 5), rows.getDate("hired"))
-                assertEquals(listOf("555-0100", "555-0101"), rows.getList("phones")?.strings())
-                assertFalse(rows.hasNext())
-            }
-        }
     }
 
     @Test
