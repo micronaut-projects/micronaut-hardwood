@@ -56,20 +56,7 @@ class PersonSchemaTest {
     @Test
     fun writesRowsWithTheGeneratedSchema(@TempDir directory: Path) {
         val path = directory.resolve("people.parquet")
-        val person = Person(1, "Ada", LocalDate.of(2026, 1, 5), listOf("555-0100", "555-0101"))
-
-        // tag::write[]
-        val schema = PersonParquetSchema.SCHEMA
-        ParquetFileWriter.create(OutputFile.of(path), schema).use { writer ->
-            val rows = writer.rowWriter()
-            rows.writeRow { row ->
-                row.setLong("id", person.id)
-                    .setString("name", person.name)
-                    .setDate("hired", person.hired)
-                    .setList("phones") { phones -> person.phones?.forEach { phones.addString(it) } }
-            }
-        }
-        // end::write[]
+        write(path, Person(1, "Ada", LocalDate.of(2026, 1, 5), listOf("555-0100", "555-0101")))
 
         ParquetFileReader.open(InputFile.of(path)).use { reader ->
             reader.rowReader().use { rows ->
@@ -82,6 +69,37 @@ class PersonSchemaTest {
                 assertFalse(rows.hasNext())
             }
         }
+    }
+
+    @Test
+    fun writesNoValueForAPropertyThatIsNull(@TempDir directory: Path) {
+        val path = directory.resolve("people.parquet")
+        write(path, Person(1, "Ada", null, null))
+
+        ParquetFileReader.open(InputFile.of(path)).use { reader ->
+            reader.rowReader().use { rows ->
+                rows.next()
+                assertTrue(rows.isNull("hired"))
+                assertTrue(rows.isNull("phones"))
+            }
+        }
+    }
+
+    private fun write(path: Path, person: Person) {
+        // tag::write[]
+        val schema = PersonParquetSchema.SCHEMA
+        ParquetFileWriter.create(OutputFile.of(path), schema).use { writer ->
+            val rows = writer.rowWriter()
+            rows.writeRow { row ->
+                row.setLong("id", person.id)
+                    .setString("name", person.name)
+                    .setDate("hired", person.hired)
+                person.phones?.let { numbers ->
+                    row.setList("phones") { phones -> numbers.forEach { phones.addString(it) } }
+                }
+            }
+        }
+        // end::write[]
     }
 
     @Test
