@@ -17,6 +17,8 @@
 
 [versions]
 micronaut = "5.2.30"
+# Micronaut compiles the sources that are generated for Groovy from this version
+micronaut-groovy = "5.3.3"
 micronaut-serde = "3.2.6"
 micronaut-sourcegen = "2.2.4"
 duckdb = "2.0.1.0"

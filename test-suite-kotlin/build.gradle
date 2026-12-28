@@ -1,0 +1,17 @@
+plugins {
+    id 'io.micronaut.build.internal.kotlin-ksp'
+    id 'io.micronaut.build.internal.hardwood-base'
+}
+
+dependencies {
+    kspTest mn.micronaut.inject.kotlin
+    kspTest projects.micronautHardwoodProcessor
+    kspTest mnSourcegen.micronaut.sourcegen.generator.kotlin
+
+    testImplementation projects.micronautHardwoodSerde
+    testImplementation mn.jackson.annotations
+    testImplementation mnTest.micronaut.test.junit5
+    testRuntimeOnly mnTest.junit.jupiter.engine
+    testRuntimeOnly mnTest.junit.platform.launcher
+    testRuntimeOnly mnLogging.logback.classic
+}

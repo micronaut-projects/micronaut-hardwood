@@ -1,6 +1,9 @@
 package io.micronaut.hardwood.docs;
 
+import dev.hardwood.writer.WriterConfig;
 import org.junit.jupiter.api.Test;
+
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -25,5 +28,10 @@ class InvoiceSchemaTest {
               }
             }
             """.strip(), InvoiceParquetSchema.SCHEMA.toString().strip());
+    }
+
+    @Test
+    void theBloomFilterIsInTheConfigurationOfTheWriter() {
+        assertEquals(Set.of("id"), new InvoiceParquetSchema().configure(WriterConfig.builder()).build().bloomFilters().keySet());
     }
 }

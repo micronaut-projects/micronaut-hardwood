@@ -24,8 +24,11 @@ import io.micronaut.inject.beans.visitor.IntrospectedTypeElementVisitor;
 import io.micronaut.inject.processing.ProcessingException;
 import io.micronaut.inject.visitor.TypeElementVisitor;
 import io.micronaut.inject.visitor.VisitorContext;
+import io.micronaut.inject.writer.GeneratedFile;
 import io.micronaut.sourcegen.generator.SourceGenerator;
 import io.micronaut.sourcegen.generator.SourceGenerators;
+import io.micronaut.sourcegen.model.ClassDef;
+import io.micronaut.sourcegen.model.ObjectDef;
 
 import java.util.HashSet;
 import java.util.Objects;
@@ -91,7 +94,16 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
         // generator cannot write a lambda whose expression body returns a value to a void method
         ParquetSchemaSourceGen sourceGen = new ParquetSchemaSourceGen(language == VisitorContext.Language.KOTLIN);
         try {
-            generator.write(sourceGen.generate(element, schemaName, new ColumnResolver(element).resolve()), context, element);
+            ClassDef definition = sourceGen.generate(element, schemaName, new ColumnResolver(element).resolve());
+            // The generator leaves the class out without an error if the compiler does not accept a source
+            if (language == VisitorContext.Language.GROOVY) {
+                ObjectDef marked = definition.markAsGenerated();
+                GeneratedFile generatedFile = context.visitGeneratedSourceFile(marked.getPackageName(), marked.getSimpleName(), element)
+                    .orElseThrow(() -> failure(element, "Groovy needs Micronaut 5.3 or later to compile generated classes"));
+                generatedFile.write(writer -> generator.write(marked, writer));
+            } else {
+                generator.write(definition, context, element);
+            }
         } catch (ProcessingException e) {
             throw e;
         } catch (Exception e) {
