@@ -343,6 +343,58 @@ class LogicalTypeTest {
         assertEquals(records, ParquetFixture.decode(context, AnyJson.class, ParquetFixture.encode(context, AnyJson.class, records)));
     }
 
+    @ParameterizedTest
+    @CsvSource({"42", "9007199254740993", "123456789012345678901234567890", "0.1", "1.50", "1E+2", "-0.0"})
+    void aDecimalInADocumentKeepsItsScale(BigDecimal value) throws IOException {
+        List<Amount> records = List.of(new Amount(new Amount.Value(value, null)), new Amount(new Amount.Value(value, value)));
+        assertEquals(records, ParquetFixture.decode(context, Amount.class, ParquetFixture.encode(context, Amount.class, records)));
+    }
+
+    @Test
+    void aDocumentDoesNotHaveAKeyTwice() {
+        Map<Object, Object> keys = new LinkedHashMap<>();
+        keys.put(1, "a");
+        keys.put("1", "b");
+        SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.encode(context, AnyJson.class, List.of(new AnyJson(Map.of("x", keys)))));
+        assertTrue(e.getMessage().contains("Cannot write the key [1] twice to the column [value]"), e.getMessage());
+    }
+
+    @Test
+    void whatIsWrittenToADocumentCanBeRead() throws IOException {
+        Object deep = 1;
+        for (int i = 0; i < 600; i++) {
+            deep = List.of(deep);
+        }
+        List<AnyJson> records = List.of(new AnyJson(Map.of("k".repeat(60_000), 1)), new AnyJson(Map.of("deep", deep)),
+            new AnyJson(Map.of("digits", BigInteger.TEN.pow(999).negate())), new AnyJson(Map.of("digits", new BigDecimal(BigInteger.TEN.pow(999), 5))));
+        assertEquals(records, ParquetFixture.decode(context, AnyJson.class, ParquetFixture.encode(context, AnyJson.class, records)));
+
+        for (Object number : List.of(BigInteger.TEN.pow(1000), new BigDecimal(BigInteger.TEN.pow(1000), 1), new BigDecimal(BigInteger.TEN.pow(999), -5))) {
+            SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.encode(context, AnyJson.class, List.of(new AnyJson(Map.of("x", number)))));
+            assertTrue(e.getMessage().contains("Cannot write a number with more than 1000 digits to the column [value]"), e.getMessage());
+        }
+    }
+
+    @Test
+    void aFloatingPointNumberOfAVariantIsExact(@TempDir Path directory) throws IOException, SQLException {
+        Path path = directory.resolve("variants.parquet");
+        try (Connection connection = DriverManager.getConnection("jdbc:duckdb:"); Statement statement = connection.createStatement()) {
+            statement.execute("""
+                COPY (SELECT {'number': 1152921504606846976::DOUBLE, 'huge': 1152921504606846976::FLOAT, 'amount': 1152921504606846976::DOUBLE}::VARIANT AS value)
+                TO '%s' (FORMAT parquet, COMPRESSION gzip)""".formatted(path));
+        }
+        BigInteger expected = BigInteger.TWO.pow(60);
+        assertEquals(List.of(new Exact(new Exact.Value(expected.longValue(), expected, new BigDecimal(expected)))),
+            ParquetFixture.decode(context, Argument.of(Exact.class), InputFile.of(path)));
+
+        Path infinite = directory.resolve("infinite.parquet");
+        try (Connection connection = DriverManager.getConnection("jdbc:duckdb:"); Statement statement = connection.createStatement()) {
+            statement.execute("COPY (SELECT {'value': 'Infinity'::DOUBLE}::VARIANT AS value) TO '%s' (FORMAT parquet, COMPRESSION gzip)".formatted(infinite));
+        }
+        SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, Argument.of(Amount.class), InputFile.of(infinite)));
+        assertTrue(e.getMessage().contains("Cannot read the number Infinity as a BigDecimal, in the column [value]"), e.getMessage());
+    }
+
     @Test
     void duckDbReadsThem(@TempDir Path directory) throws IOException, SQLException {
         Path path = directory.resolve("types.parquet");
@@ -486,6 +538,23 @@ class LogicalTypeTest {
 
         @Serdeable
         record Value(@Nullable Float real, @Nullable Double precise, @Nullable BigInteger huge) {
+        }
+    }
+
+    @Serdeable
+    @ParquetSchema
+    record Amount(@ParquetField(logicalType = ParquetLogicalType.JSON) Value value) {
+
+        @Serdeable
+        record Value(BigDecimal value, @Nullable BigDecimal optional) {
+        }
+    }
+
+    @Serdeable
+    record Exact(Value value) {
+
+        @Serdeable
+        record Value(long number, BigInteger huge, BigDecimal amount) {
         }
     }
 

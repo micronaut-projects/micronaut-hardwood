@@ -32,7 +32,7 @@ import java.util.Base64;
 /**
  * Reads values from the tree of a document. The decoder of Micronaut Serialization for a tree cuts off a number
  * that is too large for the type it is read as, which this one refuses, as {@link ParquetDecoder} does. A number
- * may be rounded, but not to zero or infinity.
+ * may be rounded to a floating-point number, but not to zero or infinity.
  */
 @Internal
 final class DocumentDecoder extends DelegatingDecoder {
@@ -42,14 +42,17 @@ final class DocumentDecoder extends DelegatingDecoder {
 
     private final Decoder tree;
     private final String path;
+    private final boolean variant;
 
     /**
-     * @param tree The decoder for the tree
-     * @param path The column, for error messages
+     * @param tree    The decoder for the tree
+     * @param path    The column, for error messages
+     * @param variant Whether it is the tree of a variant
      */
-    DocumentDecoder(Decoder tree, String path) {
+    DocumentDecoder(Decoder tree, String path, boolean variant) {
         this.tree = tree;
         this.path = path;
+        this.variant = variant;
     }
 
     @Override
@@ -59,7 +62,7 @@ final class DocumentDecoder extends DelegatingDecoder {
 
     @Override
     public Decoder decodeObject(Argument<?> type) throws IOException {
-        return new DocumentDecoder(tree.decodeObject(type), path);
+        return new DocumentDecoder(tree.decodeObject(type), path, variant);
     }
 
     @Override
@@ -69,7 +72,7 @@ final class DocumentDecoder extends DelegatingDecoder {
 
     @Override
     public Decoder decodeArray(Argument<?> type) throws IOException {
-        return new DocumentDecoder(tree.decodeArray(type), path);
+        return new DocumentDecoder(tree.decodeArray(type), path, variant);
     }
 
     @Override
@@ -79,7 +82,7 @@ final class DocumentDecoder extends DelegatingDecoder {
 
     @Override
     public Decoder decodeBuffer() throws IOException {
-        return new DocumentDecoder(tree.decodeBuffer(), path);
+        return new DocumentDecoder(tree.decodeBuffer(), path, variant);
     }
 
     @Override
@@ -196,7 +199,7 @@ final class DocumentDecoder extends DelegatingDecoder {
             return integer;
         }
         try {
-            BigDecimal value = new BigDecimal(number.toString());
+            BigDecimal value = exact(number);
             // A few characters are enough for a number with billions of digits
             if (value.scale() >= -MAX_ZEROS) {
                 return value.toBigIntegerExact();
@@ -210,6 +213,31 @@ final class DocumentDecoder extends DelegatingDecoder {
     @Override
     public @Nullable BigInteger decodeBigIntegerNullable() throws IOException {
         return decodeNull() ? null : decodeBigInteger();
+    }
+
+    @Override
+    public BigDecimal decodeBigDecimal() throws IOException {
+        Number number = decodeNumber();
+        try {
+            return exact(number);
+        } catch (NumberFormatException e) {
+            throw outOfRange(number, "a BigDecimal");
+        }
+    }
+
+    @Override
+    public @Nullable BigDecimal decodeBigDecimalNullable() throws IOException {
+        return decodeNull() ? null : decodeBigDecimal();
+    }
+
+    /**
+     * A floating-point number of a variant has a binary value, which its text can round. One of a JSON document has
+     * the digits of the document.
+     */
+    private BigDecimal exact(Number number) {
+        return variant && (number instanceof Double || number instanceof Float)
+            ? new BigDecimal(number.doubleValue())
+            : new BigDecimal(number.toString());
     }
 
     @Override
@@ -239,7 +267,7 @@ final class DocumentDecoder extends DelegatingDecoder {
             value = number.longValue();
         } else {
             try {
-                value = new BigDecimal(number.toString()).longValueExact();
+                value = exact(number).longValueExact();
             } catch (ArithmeticException | NumberFormatException e) {
                 // A fraction, too large, or not a number
                 throw outOfRange(number, target);

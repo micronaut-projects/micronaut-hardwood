@@ -433,7 +433,7 @@ abstract class ParquetDecoder implements Decoder {
             if (!document.isObject()) {
                 throw mismatch(AN_OBJECT);
             }
-            Decoder decoder = documents.decoder(document, path()).decodeObject(type);
+            Decoder decoder = documents.decoder(document, path(), isVariant()).decodeObject(type);
             next();
             return decoder;
         }
@@ -530,7 +530,7 @@ abstract class ParquetDecoder implements Decoder {
             if (!document.isArray()) {
                 throw mismatch(AN_ARRAY);
             }
-            Decoder decoder = documents.decoder(document, path()).decodeArray(type);
+            Decoder decoder = documents.decoder(document, path(), isVariant()).decodeArray(type);
             next();
             return decoder;
         }
@@ -565,9 +565,11 @@ abstract class ParquetDecoder implements Decoder {
      * @return The tree of the current value, which is a document
      */
     private JsonNode document() throws IOException {
-        return column() instanceof Leaf leaf && leaf.kind() == Kind.VARIANT
-            ? documents.tree((PqVariant) value())
-            : documents.parse(textValue(), path());
+        return isVariant() ? documents.tree((PqVariant) value()) : documents.parse(textValue(), path());
+    }
+
+    private boolean isVariant() {
+        return column() instanceof Leaf leaf && leaf.kind() == Kind.VARIANT;
     }
 
     @Override
@@ -612,7 +614,7 @@ abstract class ParquetDecoder implements Decoder {
             throw mismatch("a value");
         }
         if (leaf.kind() == Kind.VARIANT || json && leaf.kind() == Kind.JSON) {
-            Object value = documents.decoder(document(), path()).decodeArbitrary();
+            Object value = documents.decoder(document(), path(), isVariant()).decodeArbitrary();
             next();
             return value;
         }
