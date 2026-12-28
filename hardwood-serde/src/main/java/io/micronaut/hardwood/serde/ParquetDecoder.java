@@ -589,20 +589,7 @@ abstract class ParquetDecoder implements Decoder {
             return null;
         }
         if (column() instanceof Leaf leaf) {
-            if (leaf.kind() == Kind.UNSUPPORTED) {
-                throw mismatch("a value");
-            }
-            if (leaf.kind() == Kind.VARIANT || json && leaf.kind() == Kind.JSON) {
-                Object value = documents.decoder(document(), path()).decodeArbitrary();
-                next();
-                return value;
-            }
-            Object value = leafValue(leaf);
-            next();
-            if (!json || value instanceof Number || value instanceof Boolean) {
-                return value;
-            }
-            return value instanceof byte[] bytes ? Base64.getEncoder().encodeToString(bytes) : value.toString();
+            return decodeAnyLeaf(leaf, json);
         }
         if (column() instanceof ListOf) {
             ParquetDecoder elements = (ParquetDecoder) decodeArray();
@@ -618,6 +605,23 @@ abstract class ParquetDecoder implements Decoder {
             map.put(key, values.decodeAny(json, depth + 1));
         }
         return map;
+    }
+
+    private @Nullable Object decodeAnyLeaf(Leaf leaf, boolean json) throws IOException {
+        if (leaf.kind() == Kind.UNSUPPORTED) {
+            throw mismatch("a value");
+        }
+        if (leaf.kind() == Kind.VARIANT || json && leaf.kind() == Kind.JSON) {
+            Object value = documents.decoder(document(), path()).decodeArbitrary();
+            next();
+            return value;
+        }
+        Object value = leafValue(leaf);
+        next();
+        if (!json || value instanceof Number || value instanceof Boolean) {
+            return value;
+        }
+        return value instanceof byte[] bytes ? Base64.getEncoder().encodeToString(bytes) : value.toString();
     }
 
     private Object leafValue(Leaf leaf) {
