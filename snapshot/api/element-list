@@ -1,5 +1,6 @@
 io.micronaut.hardwood
 io.micronaut.hardwood.annotation
+io.micronaut.hardwood.graal
 io.micronaut.hardwood.info
 io.micronaut.hardwood.processor
 io.micronaut.hardwood.serde

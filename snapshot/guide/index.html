@@ -111,6 +111,8 @@
         
         <div class="toc-item" style="margin-left:10px" id="toc-item-filesHardwood"><a href="#filesHardwood"><strong>4.4</strong><span>Using the Hardwood API</span></a></div>
         
+        <div class="toc-item" style="margin-left:10px" id="toc-item-filesNative"><a href="#filesNative"><strong>4.5</strong><span>GraalVM Native Image</span></a></div>
+        
         <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>5</strong><span>Repository</span></a></div>
         
         <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>6</strong><span>Release History</span></a></div>
@@ -1371,6 +1373,32 @@ try (def writer = ParquetFileWriter.create(OutputFile.of(path), personSchema.sch
     writer.rowWriter().writeRow { row -&gt; row.setLong('id', 1).setString('name', 'Ada') }
 }</code></pre>
 </div>
+</div>
+
+<h2 id="filesNative"><a class="anchor" href="#filesNative"></a>4.5 GraalVM Native Image</h2>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/files/filesNative.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>Generated schemas and the <a href="../api/io/micronaut/hardwood/serde/ParquetMapper.html">ParquetMapper</a> work in a GraalVM native image without configuration. You do not have to register your types for reflection.</p>
+</div>
+<div class="paragraph">
+<p><code>micronaut-hardwood</code> includes a GraalVM native-image <code>Feature</code> (<code>io.micronaut.hardwood.graal.HardwoodFeature</code>) that is discovered automatically and registers Hardwood&#8217;s optional compression libraries whenever they are on the class path:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>UNCOMPRESSED</code> and <code>GZIP</code> work out of the box.</p>
+</li>
+<li>
+<p><code>ZSTD</code> (<code>com.github.luben:zstd-jni</code>), <code>SNAPPY</code> (<code>org.xerial.snappy:snappy-java</code>), <code>LZ4_RAW</code> (<code>at.yawk.lz4:lz4-java</code>), and <code>BROTLI</code> (<code>com.aayushatharva.brotli4j:brotli4j</code>) are automatically enabled for reading and writing when their dependency is present. Brotli4j also needs the artifact with the native library for the platform that the image is built for, such as <code>com.aayushatharva.brotli4j:native-linux-x86_64</code>.</p>
+</li>
+</ul>
 </div>
 
 <h1 id="repository"><a class="anchor" href="#repository"></a>5 Repository</h1>
