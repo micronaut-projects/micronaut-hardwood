@@ -181,6 +181,44 @@ class LogicalTypeTest {
             ParquetFixture.decode(context, Large.class, file));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"-0", "-0.0", "-0.00", "-0E+5", "-0E-400"})
+    void aNegativeZeroInADocumentKeepsItsSign(String zero) throws IOException {
+        ByteBuffer file = ParquetFixture.encode(context, Json.class, List.of(new Json("{\"real\":%1$s,\"precise\":%1$s,\"huge\":%1$s}".formatted(zero))));
+        assertEquals(List.of(new Large(new Large.Value(-0f, -0d, BigInteger.ZERO))), ParquetFixture.decode(context, Large.class, file));
+
+        ByteBuffer amounts = ParquetFixture.encode(context, Json.class, List.of(new Json("{\"value\":" + zero + "}")));
+        assertEquals(List.of(new Amount(new Amount.Value(new BigDecimal(zero), null))), ParquetFixture.decode(context, Amount.class, amounts));
+        assertEquals(List.of(new Number(new Number.Value(0))), ParquetFixture.decode(context, Number.class, amounts));
+
+        // The tree has the same number, also when it is written again
+        List<Tree> trees = ParquetFixture.decode(context, Tree.class, amounts);
+        assertEquals(-0d, trees.getFirst().value().get("value").getDoubleValue());
+        ByteBuffer again = ParquetFixture.encode(context, AnyTree.class, List.of(new AnyTree(trees.getFirst().value())));
+        assertEquals("{\"value\":" + zero + "}", ParquetFixture.decode(context, Json.class, again).getFirst().value());
+    }
+
+    @Test
+    void aCharInADocumentIsTextOrItsNumber() throws IOException {
+        List<Json> documents = List.of(new Json("{\"letter\":\"c\",\"optional\":99}"), new Json("{\"letter\":65535,\"optional\":null}"));
+        assertEquals(List.of(new Letter(new Letter.Value('c', 'c')), new Letter(new Letter.Value('\uffff', null))),
+            ParquetFixture.decode(context, Letter.class, ParquetFixture.encode(context, Json.class, documents)));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "{\"letter\":65601} | Cannot read the number 65601 as a char",
+        "{\"letter\":-1}    | Cannot read the number -1 as a char",
+        "{\"letter\":\"ab\"} | Cannot read a char from text of the length 2",
+        "{\"letter\":true}  | Not a number",
+    })
+    void aCharInADocumentThatIsNotOneIsRefused(String document, String message) throws IOException {
+        ByteBuffer file = ParquetFixture.encode(context, Json.class, List.of(new Json(document)));
+        SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, Letter.class, file));
+        assertTrue(e.getMessage().contains(message), e.getMessage());
+        assertTrue(e.getMessage().contains("in the column [value]"), e.getMessage());
+    }
+
     @Test
     void binaryDataInADocument() throws IOException {
         List<Json> documents = List.of(new Json("{\"data\":[1,-128,127],\"optional\":\"AQI=\"}"), new Json("{\"data\":\"\",\"optional\":null}"));
@@ -577,6 +615,14 @@ class LogicalTypeTest {
     }
 
     @Serdeable
+    record Letter(Value value) {
+
+        @Serdeable
+        record Value(char letter, @Nullable Character optional) {
+        }
+    }
+
+    @Serdeable
     record Exact(Value value) {
 
         @Serdeable
@@ -586,6 +632,11 @@ class LogicalTypeTest {
 
     @Serdeable
     record Tree(@Nullable JsonNode value) {
+    }
+
+    @Serdeable
+    @ParquetSchema
+    record AnyTree(JsonNode value) {
     }
 
     @Serdeable

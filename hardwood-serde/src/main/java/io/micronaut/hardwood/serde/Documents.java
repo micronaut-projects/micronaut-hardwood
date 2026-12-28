@@ -42,6 +42,7 @@ import tools.jackson.core.StreamWriteConstraints;
 import tools.jackson.core.json.JsonFactory;
 
 import java.io.IOException;
+import java.io.Serial;
 import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -136,11 +137,19 @@ final class Documents {
      */
     private static Number number(JsonParser parser) {
         if (parser.currentToken() == JsonToken.VALUE_NUMBER_INT) {
-            return parser.getNumberValue();
+            Number integer = parser.getNumberValue();
+            return integer.equals(0) && isNegative(parser) ? new NegativeZero(BigInteger.ZERO, 0) : integer;
         }
         double number = parser.getDoubleValue();
         BigDecimal exact = parser.getDecimalValue();
-        return Double.isFinite(number) && new BigDecimal(Double.toString(number)).equals(exact) ? (Number) number : exact;
+        if (Double.isFinite(number) && new BigDecimal(Double.toString(number)).equals(exact)) {
+            return number;
+        }
+        return exact.signum() == 0 && isNegative(parser) ? new NegativeZero(exact.unscaledValue(), exact.scale()) : exact;
+    }
+
+    private static boolean isNegative(JsonParser parser) {
+        return parser.getString().startsWith("-");
     }
 
     /**
@@ -254,5 +263,34 @@ final class Documents {
                 yield JsonNode.createArrayNode(elements);
             }
         };
+    }
+
+    /**
+     * A zero with a minus and digits, such as {@code -0.00}. A double does not keep the digits, and another decimal
+     * not the minus.
+     */
+    private static final class NegativeZero extends BigDecimal {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        NegativeZero(BigInteger zero, int scale) {
+            super(zero, scale);
+        }
+
+        @Override
+        public float floatValue() {
+            return -0f;
+        }
+
+        @Override
+        public double doubleValue() {
+            return -0d;
+        }
+
+        @Override
+        public String toString() {
+            return "-" + super.toString();
+        }
     }
 }

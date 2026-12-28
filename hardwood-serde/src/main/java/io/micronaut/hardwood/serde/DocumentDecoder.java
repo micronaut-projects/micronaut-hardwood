@@ -29,7 +29,6 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Base64;
-import java.util.Map;
 
 /**
  * Reads values from the tree of a document. The decoder of Micronaut Serialization for a tree cuts off a number
@@ -41,6 +40,7 @@ final class DocumentDecoder extends DelegatingDecoder {
 
     private static final int MAX_ZEROS = 10_000;
     private static final String A_BIG_INTEGER = "a BigInteger";
+    private static final String A_CHAR = "a char";
 
     private final Decoder tree;
     private final String path;
@@ -73,11 +73,7 @@ final class DocumentDecoder extends DelegatingDecoder {
 
     @Override
     public Decoder decodeObject(Argument<?> type) throws IOException {
-        Argument<?>[] arguments = type.getTypeParameters();
-        // The type parameters of an object that is not read as a map have another meaning
-        DistinctKeys distinctKeys = arguments.length == 2 && Map.class.isAssignableFrom(type.getType())
-            ? DistinctKeys.of(conversionService, arguments[0], "the column [" + path + "]")
-            : null;
+        DistinctKeys distinctKeys = DistinctKeys.of(conversionService, type, "the column [" + path + "]");
         return new DocumentDecoder(tree.decodeObject(type), path, variant, conversionService, distinctKeys);
     }
 
@@ -132,6 +128,24 @@ final class DocumentDecoder extends DelegatingDecoder {
     @Override
     public @Nullable Short decodeShortNullable() throws IOException {
         return decodeNull() ? null : decodeShort();
+    }
+
+    @Override
+    public char decodeChar() throws IOException {
+        JsonNode node = decodeValue(A_CHAR);
+        if (!node.isString()) {
+            return (char) toInteger(requireNumber(node), Character.MIN_VALUE, Character.MAX_VALUE, A_CHAR);
+        }
+        String text = node.getStringValue();
+        if (text.length() != 1) {
+            throw createDeserializationException("Cannot read a char from text of the length " + text.length(), null);
+        }
+        return text.charAt(0);
+    }
+
+    @Override
+    public @Nullable Character decodeCharNullable() throws IOException {
+        return decodeNull() ? null : decodeChar();
     }
 
     @Override
@@ -267,11 +281,15 @@ final class DocumentDecoder extends DelegatingDecoder {
 
     @Override
     public Number decodeNumber() throws IOException {
+        return requireNumber(decodeValue("a number"));
+    }
+
+    private JsonNode decodeValue(String target) throws IOException {
         JsonNode node = tree.decodeNode();
         if (node.isNull()) {
-            throw NullValueSerdeException.unexpectedToken("a number in the column [" + path + "]", "NULL");
+            throw NullValueSerdeException.unexpectedToken(target + " in the column [" + path + "]", "NULL");
         }
-        return requireNumber(node);
+        return node;
     }
 
     private Number requireNumber(JsonNode node) throws IOException {
