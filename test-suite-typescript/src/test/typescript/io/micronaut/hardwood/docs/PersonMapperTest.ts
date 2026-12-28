@@ -1,6 +1,8 @@
 import { InputFile, OutputFile } from "java:dev.hardwood";
+import { FilterPredicate } from "java:dev.hardwood.reader";
 import { RowWriteResult } from "java:dev.hardwood.writer";
-import { ParquetMapper } from "java:io.micronaut.hardwood.serde";
+import { PersonParquetSchema } from "java:io.micronaut.hardwood.docs";
+import { ParquetMapper, ParquetReadOptions } from "java:io.micronaut.hardwood.serde";
 import { MicronautTest } from "java:io.micronaut.test.extensions.junit5.annotation";
 import { Inject } from "java:jakarta.inject";
 import { Path } from "java:java.nio.file";
@@ -86,6 +88,38 @@ export class PersonMapperTest {
         }
         // end::stream[]
         return names;
+    }
+
+    @Test
+    readsSeveralFiles(): void {
+        const january = temporaryFile("january.parquet");
+        const february = temporaryFile("february.parquet");
+        this.writePeople(january, [new Person(1, "Ada", LocalDate.of(2026, 1, 5)), new Person(2, "Grace", LocalDate.of(2026, 1, 20))]);
+        this.writePeople(february, [new Person(3, "Alan", LocalDate.of(2026, 2, 2))]);
+
+        let names: string[];
+        // tag::files[]
+        const files = InputFile.ofPaths(january, february);
+        const options = ParquetReadOptions.builder()
+            .filter(FilterPredicate.gtEq(PersonParquetSchema.HIRED, LocalDate.of(2026, 1, 15)))
+            .build();
+        const people = this.parquet.reader(files, PersonName, options);
+        try {
+            names = Array.from(people, person => person.name);
+        } finally {
+            people.close();
+        }
+        // end::files[]
+        Assertions.assertEquals("Grace,Alan", names.join());
+    }
+
+    private writePeople(path: Path, records: Person[]): void {
+        const people = this.parquet.writer(OutputFile.of(path), Person);
+        try {
+            people.writeAll(records);
+        } finally {
+            people.close();
+        }
     }
 
     @Test

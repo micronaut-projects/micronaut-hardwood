@@ -55,7 +55,7 @@ NOTE: The processor only checks that the ids of the properties of one type diffe
 
 Some columns have a type that no Java type stands for. Set it with `logicalType`:
 
-snippet::io.micronaut.hardwood.docs.Place[source-scala="main"]
+snippet::io.micronaut.hardwood.docs.Place[source-scala="main", source-typescript="main"]
 
 |===
 |Logical type |Applies to |Description
@@ -84,3 +84,8 @@ A `JSON` column holds values that a group of columns cannot: a map with values o
 The settings of the application for JSON, such as `micronaut.serde.serialization.inclusion`, do not apply to these documents. `NaN` and infinite numbers are refused, because JSON does not have them.
 
 A `FLOAT16` column rounds each value to the nearest number that it can hold. A value of 65520 or more is refused, because it would become infinite. This fits embeddings, which seldom need more digits.
+
+[.multi-language-text.lang-typescript]
+--
+TypeScript has no type for a `float`, so import `Float` from `java:java.lang` for a `FLOAT16` column. A list of them is not possible, because its elements cannot be annotated.
+--
