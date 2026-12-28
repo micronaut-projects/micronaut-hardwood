@@ -12,7 +12,7 @@ Micronaut Hardwood reads and writes [Apache Parquet](https://parquet.apache.org)
 - `hardwood-bom/` is the BOM. It manages the `dev.hardwood` artifacts but not the compression libraries Hardwood uses, because other modules use those too.
 - `test-suite/`, `test-suite-kotlin/`, `test-suite-groovy/`, `test-suite-scala/` and `test-suite-python/` compile the guide's examples in a normal build. The guide includes their sources as snippets, one tab for each language, so an example needs all five. The Groovy, Scala and Python suites use Micronaut 5.3: older versions do not compile generated sources in a Groovy build, and the support for the other two needs it.
 - Python tests only run with `./gradlew :test-suite-python:check -Ppython-ci`. In Scala the example types are in `src/main/scala`, because Scala code cannot refer to a class that is generated from the same sources; their snippets need `source-scala="main"`.
-- `test-suite-graal/` writes and reads a file with columns of most kinds. `./gradlew :test-suite-graal:nativeTest` runs it in a native image and needs GraalVM.
+- `test-suite-graal/` writes and reads a file with columns of most kinds. `./gradlew :test-suite-graal:nativeTest` runs it in a native image and needs GraalVM. It also runs `ExactMetadataCheck` in a second image, which fails for everything that `HardwoodFeature` does not register.
 - `buildSrc/src/main/groovy/io.micronaut.build.internal.hardwood-*.gradle` holds the convention plugins.
 - `.agents/skills/` is shared agent guidance synced from micronaut-project-template.
 

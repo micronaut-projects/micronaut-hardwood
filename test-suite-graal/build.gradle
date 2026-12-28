@@ -9,8 +9,18 @@ configurations {
     unpacked
 }
 
+// A program for a second image, which is strict about what is not registered and does not have every codec
+sourceSets {
+    exactMetadata
+}
+
 // The plugin adds metadata for the codecs, which would hide what HardwoodFeature does not register
 graalvmNative {
+    binaries.create('exactMetadata') {
+        mainClass = 'io.micronaut.hardwood.graal.ExactMetadataCheck'
+        classpath.from(sourceSets.exactMetadata.runtimeClasspath)
+        buildArgs.add('--exact-reachability-metadata')
+    }
     metadataRepository {
         excludedModules.addAll(
             'com.github.luben:zstd-jni',
@@ -25,6 +35,10 @@ graalvmNative {
             detectionExclusionPatterns.add('.*zstd-jni.*')
         }
     }
+}
+
+tasks.named('nativeTest') {
+    dependsOn 'nativeExactMetadataRun'
 }
 
 // A class path can have directories in place of JARs, and one image tests both
@@ -49,8 +63,14 @@ dependencies {
     // Its native libraries are artifacts of their own
     ['linux-x86_64', 'linux-aarch64', 'osx-x86_64', 'osx-aarch64', 'windows-x86_64'].each {
         testRuntimeOnly "com.aayushatharva.brotli4j:native-$it:${libs.versions.brotli4j.get()}"
+        exactMetadataRuntimeOnly "com.aayushatharva.brotli4j:native-$it:${libs.versions.brotli4j.get()}"
     }
     testRuntimeOnly mnTest.junit.jupiter.engine
     testRuntimeOnly mnTest.junit.platform.launcher
     testRuntimeOnly mnLogging.logback.classic
+
+    exactMetadataImplementation projects.micronautHardwood
+    exactMetadataImplementation libs.lz4.java
+    exactMetadataRuntimeOnly libs.snappy.java
+    exactMetadataRuntimeOnly libs.brotli4j
 }
