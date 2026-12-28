@@ -20,6 +20,8 @@ graalvmNative {
         mainClass = 'io.micronaut.hardwood.graal.ExactMetadataCheck'
         classpath.from(sourceSets.exactMetadata.runtimeClasspath)
         buildArgs.add('--exact-reachability-metadata')
+        // Ends the program even if a codec catches the error
+        runtimeArgs.add('-XX:MissingRegistrationReportingMode=Exit')
     }
     metadataRepository {
         excludedModules.addAll(
