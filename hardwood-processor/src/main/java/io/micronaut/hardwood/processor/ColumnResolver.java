@@ -289,6 +289,13 @@ final class ColumnResolver {
         if (!isPlatformType(type) && !type.isPrimitive()) {
             requireSupported(SerdeShape.unsupported(type));
         }
+        return group(type, options);
+    }
+
+    /**
+     * The column of a collection, a map or a type with properties.
+     */
+    private ColumnType group(ClassElement type, FieldOptions options) {
         if (type.isAssignable(Collection.class)) {
             return nested(type, () -> list(slot(null, typeArgument(type, Collection.class.getName(), "E")), options));
         }
