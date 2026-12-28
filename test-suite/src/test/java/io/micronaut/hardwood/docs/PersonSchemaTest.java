@@ -1,13 +1,18 @@
 package io.micronaut.hardwood.docs;
 
+import dev.hardwood.HardwoodContext;
 import dev.hardwood.InputFile;
 import dev.hardwood.OutputFile;
+import dev.hardwood.metadata.SortingColumn;
+import dev.hardwood.metadata.SortingColumn.NullOrder;
 import dev.hardwood.reader.ParquetFileReader;
 import dev.hardwood.reader.RowReader;
 import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ParquetFileWriter;
 import dev.hardwood.writer.RowWriter;
+import dev.hardwood.writer.WriterConfig;
 import io.micronaut.core.type.Argument;
+import io.micronaut.hardwood.HardwoodWriterConfiguration;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
@@ -31,6 +36,12 @@ class PersonSchemaTest {
     @Inject
     ParquetSchemaDefinition<Person> personSchema;
     // end::inject[]
+
+    @Inject
+    HardwoodContext hardwoodContext;
+
+    @Inject
+    HardwoodWriterConfiguration writerConfiguration;
 
     @Test
     void injectsTheGeneratedSchema() {
@@ -75,6 +86,24 @@ class PersonSchemaTest {
             assertEquals(LocalDate.of(2026, 1, 5), rows.getDate("hired"));
             assertEquals(List.of("555-0100", "555-0101"), rows.getList("phones").strings());
             assertFalse(rows.hasNext());
+        }
+    }
+
+    @Test
+    void writesRowsWithTheSharedContextAndConfiguration(@TempDir Path directory) throws IOException {
+        Path path = directory.resolve("people.parquet");
+
+        // tag::configure[]
+        WriterConfig config = personSchema.configure(writerConfiguration.newBuilder())
+            .sortingColumns(SortingColumn.ascending("id", NullOrder.NULLS_LAST))
+            .build();
+        try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), personSchema.schema(), hardwoodContext, config)) {
+            writer.rowWriter().writeRow(row -> row.setLong("id", 1).setString("name", "Ada"));
+        }
+        // end::configure[]
+
+        try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(path), hardwoodContext)) {
+            assertEquals(1, reader.getFileMetaData().numRows());
         }
     }
 }

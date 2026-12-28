@@ -16,6 +16,7 @@
 package io.micronaut.hardwood.annotation;
 
 import dev.hardwood.metadata.LogicalType;
+import dev.hardwood.writer.ColumnEncoding;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
@@ -73,4 +74,22 @@ public @interface ParquetField {
      * @return The number of elements. The default is a list of any length
      */
     int dimensions() default 0;
+
+    /**
+     * How the values are encoded, for a column whose values have a structure that the default does not make
+     * use of. It takes effect for a writer that is configured with
+     * {@link io.micronaut.hardwood.ParquetSchemaDefinition#configure}.
+     *
+     * @return The encoding. The default lets the writer choose one that all readers know
+     */
+    ColumnEncoding encoding() default ColumnEncoding.AUTO;
+
+    /**
+     * Whether to store a Bloom filter, with which a reader that looks for a value can skip the parts of a
+     * file that do not have it. This helps for values that are different in most records, such as an id. It
+     * takes effect like {@link #encoding()}.
+     *
+     * @return True for a Bloom filter
+     */
+    boolean bloomFilter() default false;
 }

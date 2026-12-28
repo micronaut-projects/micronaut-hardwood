@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.util.List;
 
 @ParquetSchema
-public record Invoice(@ParquetField(fieldId = 1) long id,
+public record Invoice(@ParquetField(fieldId = 1, bloomFilter = true) long id,
                       @ParquetField(fieldId = 2, precision = 12, scale = 2) BigDecimal total,
                       List<@ParquetField(precision = 12, scale = 2) BigDecimal> payments,
                       @ParquetField(unit = TimeUnit.MILLIS) Instant issued,

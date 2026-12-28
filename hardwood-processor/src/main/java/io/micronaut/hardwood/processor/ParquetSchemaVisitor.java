@@ -67,6 +67,9 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
         if (isPrivateOrEnclosedInPrivate(element)) {
             throw failure(element, "the type or an enclosing type is private");
         }
+        if (!element.getDeclaredGenericPlaceholders().isEmpty()) {
+            throw failure(element, "the type is generic, so its columns depend on the type arguments. Declare a ParquetSchemaDefinition bean for each type that is written");
+        }
         if (SerdeShape.isEnum(element)) {
             throw failure(element, "an enum is written as a single value, so it has no columns");
         }

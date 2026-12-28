@@ -63,11 +63,11 @@ sealed interface ColumnType {
     /**
      * An array or collection that always has the same number of elements.
      *
-     * @param element    The type of the elements, which are always required
-     * @param elementId  The field id of the elements, or null if they have none
+     * @param element    The element, which is always required
+     * @param type       The type of the element
      * @param dimensions The number of elements
      */
-    record VectorOf(PhysicalType element, @Nullable Integer elementId, int dimensions) implements ColumnType {
+    record VectorOf(Slot element, PhysicalType type, int dimensions) implements ColumnType {
     }
 
     /**
@@ -94,7 +94,15 @@ sealed interface ColumnType {
      * @param type     The type of the value
      * @param optional Whether the value can be null
      * @param fieldId  The field id, or null if it has none
+     * @param storage  How a leaf is stored
      */
-    record Slot(ColumnType type, boolean optional, @Nullable Integer fieldId) {
+    record Slot(ColumnType type, boolean optional, @Nullable Integer fieldId, Storage storage) {
+
+        /**
+         * @return This place, where the value can also be null
+         */
+        Slot asOptional() {
+            return new Slot(type, true, fieldId, storage);
+        }
     }
 }

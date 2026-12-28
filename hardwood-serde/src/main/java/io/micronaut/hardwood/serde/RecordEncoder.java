@@ -16,6 +16,7 @@
 package io.micronaut.hardwood.serde;
 
 import dev.hardwood.schema.FileSchema;
+import dev.hardwood.writer.RowWriteResult;
 import dev.hardwood.writer.RowWriter;
 import dev.hardwood.writer.StructBuilder;
 import io.micronaut.core.annotation.Internal;
@@ -87,6 +88,25 @@ final class RecordEncoder<T> {
         next = instance;
         try {
             rows.writeRow(filler);
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        } finally {
+            next = null;
+        }
+    }
+
+    /**
+     * Write a record unless a column cannot hold one of its values, see {@link RowWriter#tryWriteRow(Consumer)}.
+     *
+     * @param rows     The rows of the file
+     * @param instance The record
+     * @return Whether the record is written
+     * @throws IOException if the record cannot be written for another reason, which fails the file
+     */
+    RowWriteResult tryWrite(RowWriter rows, T instance) throws IOException {
+        next = instance;
+        try {
+            return rows.tryWriteRow(filler);
         } catch (UncheckedIOException e) {
             throw e.getCause();
         } finally {

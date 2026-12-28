@@ -1,8 +1,8 @@
-Add the annotation processor and the module to your build:
+Add the annotation processor and the module that reads and writes files to your build:
 
 dependency:micronaut-hardwood-processor[groupId="io.micronaut.hardwood",scope="annotationProcessor"]
 
-dependency:micronaut-hardwood[groupId="io.micronaut.hardwood"]
+dependency:micronaut-hardwood-serde[groupId="io.micronaut.hardwood"]
 
 Kotlin needs a second processor that writes the Kotlin sources, and both belong in the `ksp` configuration:
 
@@ -12,7 +12,7 @@ ksp("io.micronaut.hardwood:micronaut-hardwood-processor")
 ksp("io.micronaut.sourcegen:micronaut-sourcegen-generator-kotlin")
 ----
 
-Annotate a type with ann:hardwood.annotation.ParquetSchema[]:
+Annotate a type with ann:hardwood.annotation.ParquetSchema[], and with ann:serde.annotation.Serdeable[] so that it can be read and written:
 
 snippet::io.micronaut.hardwood.docs.Person[]
 
@@ -28,6 +28,10 @@ public static final FileSchema SCHEMA = FileSchema.builder("person")
     .build();
 ----
 
-Use it with Hardwood's writer:
+Inject the api:hardwood.serde.ParquetMapper[] to write a file:
 
-snippet::io.micronaut.hardwood.docs.PersonSchemaTest[tags="write", indent=0]
+snippet::io.micronaut.hardwood.docs.PersonMapperTest[tags="inject,write", indent=0]
+
+and to read it:
+
+snippet::io.micronaut.hardwood.docs.PersonMapperTest[tags="read", indent=0]

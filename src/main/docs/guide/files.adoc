@@ -1,0 +1,7 @@
+The api:hardwood.serde.ParquetMapper[] bean reads and writes the records of a file with Micronaut Serialization. It is in the `micronaut-hardwood-serde` module:
+
+dependency:micronaut-hardwood-serde[groupId="io.micronaut.hardwood"]
+
+It is not an `ObjectMapper`, because a Parquet file holds any number of records and not a single value. A file is an `InputFile` or `OutputFile` of Hardwood: a local file, memory, or an object in S3 with the `hardwood-s3` library.
+
+The annotations of Micronaut Serialization apply to files as they do to JSON. The settings under `micronaut.serde` that change what is written, such as which values are left out, do not: a file has the columns of its schema, whatever an application chose for its JSON.

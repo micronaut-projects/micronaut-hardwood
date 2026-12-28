@@ -1,0 +1,9 @@
+To work with the rows or columns of a file directly, use Hardwood's own API with the generated schema. You do not need it for filters, which are among the api:hardwood.serde.ParquetReadOptions[], or to declare the columns that a file is sorted by, which the `writerConfig` of the api:hardwood.serde.ParquetWriteOptions[] can do. The `micronaut-hardwood` module is enough for Hardwood's API:
+
+dependency:micronaut-hardwood[groupId="io.micronaut.hardwood"]
+
+snippet::io.micronaut.hardwood.docs.PersonSchemaTest[tags="write", indent=0]
+
+To use the shared threads and the configured settings too, inject the `HardwoodContext` and the api:hardwood.HardwoodWriterConfiguration[]. The `configure` method of the schema definition adds the encodings and Bloom filters of the type:
+
+snippet::io.micronaut.hardwood.docs.PersonSchemaTest[tags="configure", indent=0]

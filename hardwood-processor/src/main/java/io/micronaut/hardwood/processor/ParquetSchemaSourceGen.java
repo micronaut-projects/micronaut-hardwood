@@ -19,6 +19,8 @@ import dev.hardwood.metadata.LogicalType;
 import dev.hardwood.metadata.PhysicalType;
 import dev.hardwood.metadata.RepetitionType;
 import dev.hardwood.schema.FileSchema;
+import dev.hardwood.writer.ColumnEncoding;
+import dev.hardwood.writer.WriterConfig;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
@@ -31,6 +33,7 @@ import io.micronaut.hardwood.processor.ColumnType.Slot;
 import io.micronaut.hardwood.processor.ColumnType.Struct;
 import io.micronaut.hardwood.processor.ColumnType.VectorOf;
 import io.micronaut.inject.ast.ClassElement;
+import io.micronaut.inject.processing.ProcessingException;
 import io.micronaut.sourcegen.model.ClassDef;
 import io.micronaut.sourcegen.model.ClassTypeDef;
 import io.micronaut.sourcegen.model.ExpressionDef;
@@ -44,8 +47,10 @@ import org.jspecify.annotations.Nullable;
 import javax.lang.model.element.Modifier;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -66,6 +71,7 @@ final class ParquetSchemaSourceGen {
     private static final ClassTypeDef PHYSICAL_TYPE = ClassTypeDef.of(PhysicalType.class);
     private static final ClassTypeDef LOGICAL_TYPE = ClassTypeDef.of(LogicalType.class);
     private static final ClassTypeDef TIME_UNIT = ClassTypeDef.of(LogicalType.TimeUnit.class);
+    private static final ClassTypeDef COLUMN_ENCODING = ClassTypeDef.of(ColumnEncoding.class);
     private static final ClassTypeDef REPETITION = ClassTypeDef.of(RepetitionType.class);
 
     private final boolean expressionLambdas;
@@ -118,7 +124,7 @@ final class ParquetSchemaSourceGen {
             .addModifiers(Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
             .initializer(ARGUMENT.invokeStatic(method(Argument.class, "of", Class.class), ExpressionDef.constant(elementType)))
             .build();
-        return ClassDef.builder(className)
+        ClassDef.ClassDefBuilder definition = ClassDef.builder(className)
             .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
             .addJavadoc("The Parquet schema of {@link " + element.getCanonicalName() + "}.")
             .addAnnotation(Singleton.class)
@@ -135,8 +141,78 @@ final class ParquetSchemaSourceGen {
                 .overrides()
                 .returns(FileSchema.class)
                 .build((self, parameters) -> type.getStaticField(schemaField).returning()))
-            .addMethod(createSchema)
-            .build();
+            .addMethod(createSchema);
+        Map<String, Storage> storage = storage(element, columns);
+        if (!storage.isEmpty()) {
+            definition.addMethod(MethodDef.builder("configure")
+                .addModifiers(Modifier.PUBLIC)
+                .overrides()
+                .addParameter("config", WriterConfig.Builder.class)
+                .returns(WriterConfig.Builder.class)
+                .build((self, parameters) -> configure(parameters.getFirst(), storage).returning()));
+        }
+        return definition.build();
+    }
+
+    /**
+     * Find the leaves that are not stored in the default way.
+     *
+     * @param element The type
+     * @param columns The columns
+     * @return How the leaves are stored, by the paths that Hardwood knows them by
+     */
+    private static Map<String, Storage> storage(ClassElement element, List<Column> columns) {
+        Map<String, Storage> storage = new LinkedHashMap<>();
+        columns.forEach(column -> collectStorage(column.name(), column.slot(), (path, setting) -> {
+            // A name can have a dot, which makes it look like the path of a nested column
+            Storage other = storage.putIfAbsent(path, setting);
+            if (other != null && !(other.isDefault() && setting.isDefault())) {
+                throw new ProcessingException(element, "Cannot generate the Parquet schema of [" + element.getName()
+                    + "]: there are two columns with the path [" + path + "], so neither can have an encoding or a Bloom filter");
+            }
+        }));
+        storage.values().removeIf(Storage::isDefault);
+        return storage;
+    }
+
+    private static void collectStorage(String path, Slot slot, BiConsumer<String, Storage> storage) {
+        storage.accept(path, slot.storage());
+        switch (slot.type()) {
+            case Struct struct -> struct.columns().forEach(column -> collectStorage(path + "." + column.name(), column.slot(), storage));
+            case ListOf list -> collectElementStorage(path, list.element(), storage);
+            case VectorOf vector -> collectElementStorage(path, vector.element(), storage);
+            case MapOf map -> {
+                String entries = path + ".key_value";
+                storage.accept(entries, Storage.DEFAULT);
+                collectStorage(entries + ".key", map.key(), storage);
+                collectStorage(entries + ".value", map.value(), storage);
+            }
+            default -> {
+                // a leaf has nothing below it
+            }
+        }
+    }
+
+    private static void collectElementStorage(String path, Slot element, BiConsumer<String, Storage> storage) {
+        String elements = path + ".list";
+        storage.accept(elements, Storage.DEFAULT);
+        collectStorage(elements + ".element", element, storage);
+    }
+
+    private static ExpressionDef configure(ExpressionDef config, Map<String, Storage> storage) {
+        ExpressionDef chain = config;
+        for (Map.Entry<String, Storage> column : storage.entrySet()) {
+            ExpressionDef path = ExpressionDef.constant(column.getKey());
+            ColumnEncoding encoding = column.getValue().encoding();
+            if (encoding != null && encoding != ColumnEncoding.AUTO) {
+                chain = chain.invoke(method(WriterConfig.Builder.class, "columnEncoding", String.class, ColumnEncoding.class),
+                    path, COLUMN_ENCODING.getStaticField(encoding.name(), COLUMN_ENCODING));
+            }
+            if (column.getValue().hasBloomFilter()) {
+                chain = chain.invoke(method(WriterConfig.Builder.class, "bloomFilter", String.class), path);
+            }
+        }
+        return chain;
     }
 
     private ExpressionDef schema(String schemaName, List<Column> columns) {
@@ -228,8 +304,8 @@ final class ParquetSchemaSourceGen {
 
     private ExpressionDef vectorElement(ExpressionDef builder, VectorOf vector, int depth) {
         Arguments arguments = new Arguments();
-        arguments.add(PhysicalType.class, PHYSICAL_TYPE.getStaticField(vector.element().name(), PHYSICAL_TYPE));
-        Integer elementId = vector.elementId();
+        arguments.add(PhysicalType.class, PHYSICAL_TYPE.getStaticField(vector.type().name(), PHYSICAL_TYPE));
+        Integer elementId = vector.element().fieldId();
         if (elementId != null) {
             arguments.add(Consumer.class, lambda(FileSchema.PrimitiveBuilder.class, "a" + (depth + 1),
                 attributes -> fieldId(attributes, FileSchema.PrimitiveBuilder.class, elementId)));
