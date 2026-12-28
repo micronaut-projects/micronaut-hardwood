@@ -16,6 +16,7 @@
 package io.micronaut.hardwood.serde;
 
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.convert.ConversionService;
 import io.micronaut.core.type.Argument;
 import io.micronaut.json.tree.JsonNode;
 import io.micronaut.serde.Decoder;
@@ -28,6 +29,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Base64;
+import java.util.Map;
 
 /**
  * Reads values from the tree of a document. The decoder of Micronaut Serialization for a tree cuts off a number
@@ -43,16 +45,25 @@ final class DocumentDecoder extends DelegatingDecoder {
     private final Decoder tree;
     private final String path;
     private final boolean variant;
+    private final ConversionService conversionService;
+    private final @Nullable DistinctKeys keys;
 
     /**
-     * @param tree    The decoder for the tree
-     * @param path    The column, for error messages
-     * @param variant Whether it is the tree of a variant
+     * @param tree              The decoder for the tree
+     * @param path              The column, for error messages
+     * @param variant           Whether it is the tree of a variant
+     * @param conversionService Converts the keys of maps
      */
-    DocumentDecoder(Decoder tree, String path, boolean variant) {
+    DocumentDecoder(Decoder tree, String path, boolean variant, ConversionService conversionService) {
+        this(tree, path, variant, conversionService, null);
+    }
+
+    private DocumentDecoder(Decoder tree, String path, boolean variant, ConversionService conversionService, @Nullable DistinctKeys keys) {
         this.tree = tree;
         this.path = path;
         this.variant = variant;
+        this.conversionService = conversionService;
+        this.keys = keys;
     }
 
     @Override
@@ -62,7 +73,21 @@ final class DocumentDecoder extends DelegatingDecoder {
 
     @Override
     public Decoder decodeObject(Argument<?> type) throws IOException {
-        return new DocumentDecoder(tree.decodeObject(type), path, variant);
+        Argument<?>[] arguments = type.getTypeParameters();
+        // The type parameters of an object that is not read as a map have another meaning
+        DistinctKeys distinctKeys = arguments.length == 2 && Map.class.isAssignableFrom(type.getType())
+            ? DistinctKeys.of(conversionService, arguments[0], "the column [" + path + "]")
+            : null;
+        return new DocumentDecoder(tree.decodeObject(type), path, variant, conversionService, distinctKeys);
+    }
+
+    @Override
+    public @Nullable String decodeKey() throws IOException {
+        String key = tree.decodeKey();
+        if (key != null && keys != null) {
+            keys.add(key);
+        }
+        return key;
     }
 
     @Override
@@ -72,7 +97,7 @@ final class DocumentDecoder extends DelegatingDecoder {
 
     @Override
     public Decoder decodeArray(Argument<?> type) throws IOException {
-        return new DocumentDecoder(tree.decodeArray(type), path, variant);
+        return new DocumentDecoder(tree.decodeArray(type), path, variant, conversionService);
     }
 
     @Override
@@ -82,7 +107,7 @@ final class DocumentDecoder extends DelegatingDecoder {
 
     @Override
     public Decoder decodeBuffer() throws IOException {
-        return new DocumentDecoder(tree.decodeBuffer(), path, variant);
+        return new DocumentDecoder(tree.decodeBuffer(), path, variant, conversionService);
     }
 
     @Override

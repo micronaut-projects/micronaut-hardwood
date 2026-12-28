@@ -19,6 +19,7 @@ import dev.hardwood.row.PqVariant;
 import dev.hardwood.row.PqVariantArray;
 import dev.hardwood.row.PqVariantObject;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.convert.ConversionService;
 import io.micronaut.core.util.CollectionUtils;
 import io.micronaut.jackson.core.tree.JsonNodeTreeCodec;
 import io.micronaut.json.tree.JsonNode;
@@ -71,10 +72,12 @@ final class Documents {
         .build();
     private static final int MAX_DIGITS = JSON.streamReadConstraints().getMaxNumberLength();
 
+    private final ConversionService conversionService;
     private final LimitingStream.RemainingLimits limits;
     private final int maxDepth;
 
-    Documents(SerdeConfiguration configuration) {
+    Documents(SerdeConfiguration configuration, ConversionService conversionService) {
+        this.conversionService = conversionService;
         this.limits = LimitingStream.limitsFromConfiguration(configuration);
         this.maxDepth = configuration.getMaximumNestingDepth();
     }
@@ -201,7 +204,7 @@ final class Documents {
      * @return A decoder for it
      */
     Decoder decoder(JsonNode tree, String path, boolean variant) {
-        return new DocumentDecoder(JsonNodeDecoder.create(tree, limits, CoercionPolicy.STRICT), path, variant);
+        return new DocumentDecoder(JsonNodeDecoder.create(tree, limits, CoercionPolicy.STRICT), path, variant, conversionService);
     }
 
     /**

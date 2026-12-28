@@ -53,7 +53,6 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -499,21 +498,11 @@ abstract class ParquetDecoder implements Decoder {
         requireDistinct(keyType, () -> Arrays.stream(struct.columns).map(ColumnNode::name).toArray(String[]::new));
     }
 
-    /**
-     * Micronaut Serialization converts the keys of a map from text, and keeps the last value of those that
-     * become the same key.
-     */
     private void requireDistinct(Argument<?> keyType, KeyNames names) throws SerdeException {
-        if (keyType.isInstance("")) {
-            return;
-        }
-        Map<Object, String> converted = new HashMap<>();
-        for (String name : names.get()) {
-            // The deserializer reports a key that cannot be converted
-            Object key = required.registry().getConversionService().convert(name, keyType).orElse(null);
-            String other = key == null ? null : converted.put(key, name);
-            if (other != null && !other.equals(name)) {
-                throw new SerdeException("The keys [" + other + "] and [" + name + "] in " + place() + " are the same " + keyType.getType().getSimpleName());
+        DistinctKeys keys = DistinctKeys.of(required.registry().getConversionService(), keyType, place());
+        if (keys != null) {
+            for (String name : names.get()) {
+                keys.add(name);
             }
         }
     }

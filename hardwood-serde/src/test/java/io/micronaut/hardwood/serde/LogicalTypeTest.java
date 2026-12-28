@@ -360,6 +360,20 @@ class LogicalTypeTest {
     }
 
     @Test
+    void keysOfADocumentAreNotReadAsTheSameKey() throws IOException {
+        ByteBuffer file = ParquetFixture.encode(context, Json.class, List.of(new Json("{\"keys\":{\"1\":\"a\",\"2\":\"b\"}}")));
+        assertEquals(List.of(new Keys(new Keys.Value(Map.of(1, "a", 2, "b")))), ParquetFixture.decode(context, Keys.class, file));
+
+        ByteBuffer same = ParquetFixture.encode(context, Json.class, List.of(new Json("{\"keys\":{\"1\":\"a\",\"01\":\"b\"}}")));
+        SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, Keys.class, same));
+        assertTrue(e.getMessage().contains("The keys [1] and [01] in the column [value] are the same Integer"), e.getMessage());
+
+        ByteBuffer map = ParquetFixture.encode(context, Json.class, List.of(new Json("{\"1\":\"a\",\"01\":\"b\"}")));
+        e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, KeysOnly.class, map));
+        assertTrue(e.getMessage().contains("The keys [1] and [01] in the column [value] are the same Integer"), e.getMessage());
+    }
+
+    @Test
     void whatIsWrittenToADocumentCanBeRead() throws IOException {
         Object deep = 1;
         for (int i = 0; i < 600; i++) {
@@ -548,6 +562,18 @@ class LogicalTypeTest {
         @Serdeable
         record Value(BigDecimal value, @Nullable BigDecimal optional) {
         }
+    }
+
+    @Serdeable
+    record Keys(Value value) {
+
+        @Serdeable
+        record Value(Map<Integer, String> keys) {
+        }
+    }
+
+    @Serdeable
+    record KeysOnly(Map<Integer, String> value) {
     }
 
     @Serdeable
