@@ -219,6 +219,18 @@ ksp("io.micronaut.sourcegen:micronaut-sourcegen-generator-kotlin")</code></pre>
 </div>
 </div>
 <div class="paragraph">
+<p>Groovy runs the processor from the class path that it compiles with, so it belongs in the <code>compileOnly</code> configuration, next to <code>micronaut-inject-groovy</code>. It needs Micronaut 5.3 or later, which compiles the generated class together with your own:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">compileOnly("io.micronaut:micronaut-inject-groovy")
+compileOnly("io.micronaut.hardwood:micronaut-hardwood-processor")</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Groovy code in the same module can read a static field of the generated class, as in <code>PersonParquetSchema.SCHEMA</code>, except from a static method or field. It cannot use the class as a type: inject a <code>ParquetSchemaDefinition&lt;Person&gt;</code> instead.</p>
+</div>
+<div class="paragraph">
 <p>Annotate a type with <a href="../api/io/micronaut/hardwood/annotation/ParquetSchema.html">@ParquetSchema</a>, and with <a href="../api/io/micronaut/serde/annotation/Serdeable.html">@Serdeable</a> so that it can be read and written:</p>
 </div>
 <div class="listingblock multi-language-sample">
@@ -238,6 +250,43 @@ public record Person(long id,
                      String name,
                      @Nullable LocalDate hired,
                      @Nullable List&lt;String&gt; phones) {
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">package io.micronaut.hardwood.docs
+
+import io.micronaut.hardwood.annotation.ParquetSchema
+import io.micronaut.serde.annotation.Serdeable
+import java.time.LocalDate
+
+@Serdeable
+@ParquetSchema("person")
+data class Person(
+    val id: Long,
+    val name: String,
+    val hired: LocalDate?,
+    val phones: List&lt;String&gt;?
+)</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">package io.micronaut.hardwood.docs
+
+import io.micronaut.hardwood.annotation.ParquetSchema
+import io.micronaut.serde.annotation.Serdeable
+import org.jspecify.annotations.Nullable
+
+import java.time.LocalDate
+
+@Serdeable
+@ParquetSchema("person")
+record Person(long id,
+              String name,
+              @Nullable LocalDate hired,
+              @Nullable List&lt;String&gt; phones) {
 }</code></pre>
 </div>
 </div>
@@ -269,6 +318,30 @@ try (ParquetRecordWriter&lt;Person&gt; people = parquet.writer(OutputFile.of(pat
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">@Inject
+lateinit var parquet: ParquetMapper
+
+
+parquet.writer(OutputFile.of(path), Person::class.java).use { people -&gt;
+    people.write(Person(1, "Ada", LocalDate.of(2026, 1, 5), listOf("555-0100", "555-0101")))
+    people.write(Person(2, "Grace", null, null))
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">@Inject
+ParquetMapper parquet
+
+
+try (def people = parquet.writer(OutputFile.of(path), Person)) {
+    people.write(new Person(1, 'Ada', LocalDate.of(2026, 1, 5), ['555-0100', '555-0101']))
+    people.write(new Person(2, 'Grace', null, null))
+}</code></pre>
+</div>
+</div>
 <div class="paragraph">
 <p>and to read it:</p>
 </div>
@@ -277,6 +350,24 @@ try (ParquetRecordWriter&lt;Person&gt; people = parquet.writer(OutputFile.of(pat
 <pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">try (ParquetRecordReader&lt;Person&gt; people = parquet.reader(InputFile.of(path), Person.class)) {
     for (Person person : people) {
         names.add(person.name());
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">parquet.reader(InputFile.of(path), Person::class.java).use { people -&gt;
+    for (person in people) {
+        names.add(person.name)
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">try (def people = parquet.reader(InputFile.of(path), Person)) {
+    for (person in people) {
+        names &lt;&lt; person.name()
     }
 }</code></pre>
 </div>
@@ -304,6 +395,18 @@ try (ParquetRecordWriter&lt;Person&gt; people = parquet.writer(OutputFile.of(pat
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">@Inject
 ParquetSchemaDefinition&lt;Person&gt; personSchema;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">@Inject
+lateinit var personSchema: ParquetSchemaDefinition&lt;Person&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">@Inject
+ParquetSchemaDefinition&lt;Person&gt; personSchema</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -465,6 +568,45 @@ public record Invoice(@ParquetField(fieldId = 1, bloomFilter = true) long id,
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">package io.micronaut.hardwood.docs
+
+import dev.hardwood.metadata.LogicalType.TimeUnit
+import io.micronaut.hardwood.annotation.ParquetField
+import io.micronaut.hardwood.annotation.ParquetSchema
+import java.math.BigDecimal
+import java.time.Instant
+
+@ParquetSchema
+class Invoice(
+    @ParquetField(fieldId = 1, bloomFilter = true) val id: Long,
+    @ParquetField(fieldId = 2, precision = 12, scale = 2) val total: BigDecimal,
+    val payments: List&lt;@ParquetField(precision = 12, scale = 2) BigDecimal&gt;,
+    @ParquetField(unit = TimeUnit.MILLIS) val issued: Instant,
+    @ParquetField(dimensions = 3) val embedding: FloatArray
+)</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">package io.micronaut.hardwood.docs
+
+import dev.hardwood.metadata.LogicalType.TimeUnit
+import io.micronaut.hardwood.annotation.ParquetField
+import io.micronaut.hardwood.annotation.ParquetSchema
+
+import java.time.Instant
+
+@ParquetSchema
+record Invoice(@ParquetField(fieldId = 1, bloomFilter = true) long id,
+               @ParquetField(fieldId = 2, precision = 12, scale = 2) BigDecimal total,
+               List&lt;@ParquetField(precision = 12, scale = 2) BigDecimal&gt; payments,
+               @ParquetField(unit = TimeUnit.MILLIS) Instant issued,
+               @ParquetField(dimensions = 3) float[] embedding) {
+}</code></pre>
+</div>
+</div>
 <table class="tableblock frame-all grid-all stretch">
 <colgroup>
 <col style="width: 33.3333%;">
@@ -573,6 +715,37 @@ import io.micronaut.hardwood.annotation.ParquetSchema;
 public record Employee(long id,
                        @JsonProperty("full_name") String fullName,
                        @JsonIgnore String password) {
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">package io.micronaut.hardwood.docs
+
+import com.fasterxml.jackson.annotation.JsonIgnore
+import com.fasterxml.jackson.annotation.JsonProperty
+import io.micronaut.hardwood.annotation.ParquetSchema
+
+@ParquetSchema
+data class Employee(
+    val id: Long,
+    @JsonProperty("full_name") val fullName: String,
+    @JsonIgnore val password: String
+)</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">package io.micronaut.hardwood.docs
+
+import com.fasterxml.jackson.annotation.JsonIgnore
+import com.fasterxml.jackson.annotation.JsonProperty
+import io.micronaut.hardwood.annotation.ParquetSchema
+
+@ParquetSchema
+record Employee(long id,
+                @JsonProperty("full_name") String fullName,
+                @JsonIgnore String password) {
 }</code></pre>
 </div>
 </div>
@@ -685,6 +858,20 @@ runtime = [
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">parquet.writer(OutputFile.of(path), Person::class.java).use { people -&gt;
+    people.writeAll(employees)
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">try (def people = parquet.writer(OutputFile.of(path), Person)) {
+    people.writeAll(employees)
+}</code></pre>
+</div>
+</div>
 <div class="paragraph">
 <p>Use <code>tryWrite</code> to leave out a record with a value that its column cannot hold, such as a null in a required column or a decimal with too many digits. The file can still be written:</p>
 </div>
@@ -694,6 +881,30 @@ runtime = [
     for (Person person : employees) {
         if (people.tryWrite(person) instanceof RowWriteResult.Rejected rejected) {
             problems.add(person.id() + ": " + rejected.fieldPath());
+        }
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">parquet.writer(OutputFile.of(path), Person::class.java).use { people -&gt;
+    for (person in employees) {
+        val result = people.tryWrite(person)
+        if (result is RowWriteResult.Rejected) {
+            problems.add("${person.id}: ${result.fieldPath()}")
+        }
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">try (def people = parquet.writer(OutputFile.of(path), Person)) {
+    for (person in employees) {
+        def result = people.tryWrite(person)
+        if (result instanceof RowWriteResult.Rejected) {
+            problems &lt;&lt; "${person.id()}: ${result.fieldPath()}".toString()
         }
     }
 }</code></pre>
@@ -734,6 +945,20 @@ Hardwood keeps the records of a row group in memory until the group is complete.
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">val names = parquet.reader(InputFile.of(path), PersonName::class.java).use { people -&gt;
+    people.stream().map { it.name }.sorted().toList()
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">try (def people = parquet.reader(InputFile.of(path), PersonName)) {
+    names = people.stream().map(person -&gt; person.name()).sorted().toList()
+}</code></pre>
+</div>
+</div>
 <div class="paragraph">
 <p>A file is read by its own schema and not by the one of the type. The type therefore does not need <a href="../api/io/micronaut/hardwood/annotation/ParquetSchema.html">@ParquetSchema</a>, and does not have to match the file exactly:</p>
 </div>
@@ -752,9 +977,30 @@ public record PersonName(String name) {
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">package io.micronaut.hardwood.docs
+
+import io.micronaut.serde.annotation.Serdeable
+
+@Serdeable
+data class PersonName(val name: String)</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">package io.micronaut.hardwood.docs
+
+import io.micronaut.serde.annotation.Serdeable
+
+@Serdeable
+record PersonName(String name) {
+}</code></pre>
+</div>
+</div>
 </li>
 <li>
-<p>A column that is missing in the file leaves its property null, or with its default value. If a constructor parameter is neither nullable nor has a default, the file is refused when it is opened.</p>
+<p>A column that is missing in the file leaves its property null, or with its default value. If a constructor parameter is neither nullable nor has a default, the file is refused when it is opened. In Kotlin, a <code>var</code> in the body of the class is the exception if the JVM stores it as a primitive, such as an <code>Int</code> or <code>Boolean</code> that is not nullable: it becomes zero or false, as with JSON.</p>
 </li>
 <li>
 <p>A number is read as any type that can hold all values of its column: an <code>INT32</code> column can be read as a <code>long</code> or <code>double</code>, but an <code>INT64</code> column not as an <code>int</code>. Text is not read as a number. The keys of a map follow the same rules, and different keys that would become the same one are refused.</p>
@@ -1050,11 +1296,46 @@ runtime = [
 <pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">FileSchema schema = PersonParquetSchema.SCHEMA;
 try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
     RowWriter rows = writer.rowWriter();
-    rows.writeRow(row -&gt; row
-        .setLong("id", person.id())
-        .setString("name", person.name())
-        .setDate("hired", person.hired())
-        .setList("phones", phones -&gt; person.phones().forEach(phones::addString)));
+    rows.writeRow(row -&gt; {
+        row.setLong("id", person.id())
+            .setString("name", person.name())
+            .setDate("hired", person.hired());
+        if (person.phones() != null) {
+            row.setList("phones", phones -&gt; person.phones().forEach(phones::addString));
+        }
+    });
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">val schema = PersonParquetSchema.SCHEMA
+ParquetFileWriter.create(OutputFile.of(path), schema).use { writer -&gt;
+    val rows = writer.rowWriter()
+    rows.writeRow { row -&gt;
+        row.setLong("id", person.id)
+            .setString("name", person.name)
+            .setDate("hired", person.hired)
+        person.phones?.let { numbers -&gt;
+            row.setList("phones") { phones -&gt; numbers.forEach { phones.addString(it) } }
+        }
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">def schema = PersonParquetSchema.SCHEMA
+try (def writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
+    def rows = writer.rowWriter()
+    rows.writeRow { row -&gt;
+        row.setLong('id', person.id())
+            .setString('name', person.name())
+            .setDate('hired', person.hired())
+        if (person.phones() != null) {
+            row.setList('phones') { phones -&gt; person.phones().each { phones.addString(it) } }
+        }
+    }
 }</code></pre>
 </div>
 </div>
@@ -1068,6 +1349,26 @@ try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), sc
     .build();
 try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), personSchema.schema(), hardwoodContext, config)) {
     writer.rowWriter().writeRow(row -&gt; row.setLong("id", 1).setString("name", "Ada"));
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">val config = personSchema.configure(writerConfiguration.newBuilder())
+    .sortingColumns(SortingColumn.ascending("id", NullOrder.NULLS_LAST))
+    .build()
+ParquetFileWriter.create(OutputFile.of(path), personSchema.schema(), hardwoodContext, config).use { writer -&gt;
+    writer.rowWriter().writeRow { row -&gt; row.setLong("id", 1).setString("name", "Ada") }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">def config = personSchema.configure(writerConfiguration.newBuilder())
+    .sortingColumns(SortingColumn.ascending('id', NullOrder.NULLS_LAST))
+    .build()
+try (def writer = ParquetFileWriter.create(OutputFile.of(path), personSchema.schema(), hardwoodContext, config)) {
+    writer.rowWriter().writeRow { row -&gt; row.setLong('id', 1).setString('name', 'Ada') }
 }</code></pre>
 </div>
 </div>
