@@ -479,8 +479,8 @@ abstract class ParquetDecoder implements Decoder {
             throw new SerdeException("Cannot read keys of the type " + type.getSimpleName() + " from the map in the column ["
                 + path() + "], which has keys of the type " + key.description());
         }
-        if (bits == null || key.kind() == Kind.FLOAT || key.kind() == Kind.DOUBLE) {
-            // A BigDecimal has no negative zero, for example, and for a map of Scala it is the same key as zero
+        // A BigDecimal has no negative zero, for example
+        if (bits == null || DistinctKeys.isZeroUnsigned(mapType)) {
             requireDistinct(mapType, entries::names);
         }
     }

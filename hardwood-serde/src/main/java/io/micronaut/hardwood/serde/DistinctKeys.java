@@ -46,14 +46,14 @@ final class DistinctKeys {
 
     private final ConversionService conversionService;
     private final Argument<?> type;
-    private final boolean scala;
+    private final boolean zeroUnsigned;
     private final String place;
     private final Map<Object, String> converted = new HashMap<>();
 
-    private DistinctKeys(ConversionService conversionService, Argument<?> type, boolean scala, String place) {
+    private DistinctKeys(ConversionService conversionService, Argument<?> type, boolean zeroUnsigned, String place) {
         this.conversionService = conversionService;
         this.type = type;
-        this.scala = scala;
+        this.zeroUnsigned = zeroUnsigned;
         this.place = place;
     }
 
@@ -68,6 +68,15 @@ final class DistinctKeys {
     }
 
     /**
+     * @param type The type of a map
+     * @return Whether zero and negative zero are the same key in it. Scala compares numbers by value, and Java does not
+     */
+    static boolean isZeroUnsigned(Argument<?> type) {
+        Class<?> keyType = keyType(type).getType();
+        return (keyType == Double.class || keyType == Float.class) && !Map.class.isAssignableFrom(type.getType());
+    }
+
+    /**
      * @param conversionService Converts the keys
      * @param type              The type of the object, which may be a map
      * @param place             Where the map is, for error messages
@@ -75,7 +84,7 @@ final class DistinctKeys {
      */
     static @Nullable DistinctKeys of(ConversionService conversionService, Argument<?> type, String place) {
         Argument<?> keyType = keyType(type);
-        return keyType.isInstance("") ? null : new DistinctKeys(conversionService, keyType, !Map.class.isAssignableFrom(type.getType()), place);
+        return keyType.isInstance("") ? null : new DistinctKeys(conversionService, keyType, isZeroUnsigned(type), place);
     }
 
     /**
@@ -85,8 +94,7 @@ final class DistinctKeys {
     void add(String name) throws SerdeException {
         // The deserializer reports a key that cannot be converted
         Object key = conversionService.convert(name, type).orElse(null);
-        if (scala && (key instanceof Double || key instanceof Float) && ((Number) key).doubleValue() == 0) {
-            // Scala compares numbers by value, so that zero and negative zero are the same key
+        if (zeroUnsigned && key instanceof Number number && number.doubleValue() == 0) {
             key = 0;
         }
         String other = key == null ? null : converted.put(key, name);
