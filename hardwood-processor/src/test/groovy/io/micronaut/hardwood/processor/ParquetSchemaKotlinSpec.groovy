@@ -175,6 +175,27 @@ object Columns {
         context?.close()
     }
 
+    void "the fields of the generated class do not hide a class called type"() {
+        when:
+        def context = buildContext('''
+package test
+
+import io.micronaut.hardwood.annotation.ParquetSchema
+
+@ParquetSchema
+data class type(val id: Long) {
+    @ParquetSchema
+    data class Inner(val type: String)
+}
+''')
+
+        then:
+        context.getBeansOfType(ParquetSchemaDefinition)*.type()*.type*.simpleName as Set == ['type', 'Inner'] as Set
+
+        cleanup:
+        context?.close()
+    }
+
     void "encodings and Bloom filters of a data class"() {
         when:
         def context = buildContext('''

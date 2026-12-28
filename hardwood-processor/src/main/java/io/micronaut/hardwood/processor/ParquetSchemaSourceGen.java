@@ -50,7 +50,6 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -125,7 +124,7 @@ final class ParquetSchemaSourceGen {
             .build();
         TypeDef elementType = TypeDef.erasure(element);
         TypeDef argumentType = TypeDef.parameterized(Argument.class, elementType);
-        FieldDef typeField = FieldDef.builder(TYPE_FIELD)
+        FieldDef typeField = FieldDef.builder(unique(TYPE_FIELD, typeNames(element)))
             .ofType(argumentType)
             .addModifiers(Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
             .initializer(ARGUMENT.invokeStatic(method(Argument.class, "of", Class.class), ExpressionDef.constant(elementType)))
@@ -170,26 +169,35 @@ final class ParquetSchemaSourceGen {
     }
 
     /**
+     * The simple names of the type and of the types that enclose it. The generated class refers to them, so
+     * no field can have such a name: Kotlin would take {@code URL} for the field.
+     */
+    private static Set<String> typeNames(ClassElement element) {
+        return new HashSet<>(List.of(element.getSimpleName().split("\\$")));
+    }
+
+    /**
      * Name the constants for the columns after the properties, because a column name can be any text. A
-     * name that is taken gets an underscore at the end. That includes the name of the type, which the
-     * generated class refers to: Kotlin would take {@code URL} for the constant.
+     * name that is taken gets an underscore at the end. That includes the names of the type.
      *
      * @param element The type
      * @param columns The columns of the type
      * @return The names of the constants, in the order of the columns
      */
     private static List<String> constants(ClassElement element, List<Column> columns) {
-        Set<String> taken = new HashSet<>(List.of(element.getSimpleName().split("\\$")));
+        Set<String> taken = typeNames(element);
         taken.add(SCHEMA_FIELD);
-        Set<String> constants = new LinkedHashSet<>();
-        for (Column column : columns) {
-            String constant = constantName(column.property());
-            while (taken.contains(constant) || constants.contains(constant)) {
-                constant += "_";
-            }
-            constants.add(constant);
+        List<String> constants = new ArrayList<>(columns.size());
+        columns.forEach(column -> constants.add(unique(constantName(column.property()), taken)));
+        return constants;
+    }
+
+    private static String unique(String name, Set<String> taken) {
+        String constant = name;
+        while (!taken.add(constant)) {
+            constant += "_";
         }
-        return List.copyOf(constants);
+        return constant;
     }
 
     private static String constantName(String property) {
