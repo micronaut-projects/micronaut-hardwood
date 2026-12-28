@@ -1,0 +1,20 @@
+{
+  "resources": [
+    {
+      "condition": { "typeReached": "org.xerial.snappy.SnappyLoader" },
+      "glob": "org-xerial-snappy.properties"
+    },
+    {
+      "condition": { "typeReached": "org.xerial.snappy.SnappyLoader" },
+      "glob": "META-INF/maven/org.xerial.snappy/snappy-java/pom.properties"
+    },
+    {
+      "condition": { "typeReached": "org.xerial.snappy.SnappyLoader" },
+      "glob": "org/xerial/snappy/VERSION"
+    },
+    {
+      "condition": { "typeReached": "com.aayushatharva.brotli4j.Brotli4jLoader" },
+      "glob": "META-INF/services/com.aayushatharva.brotli4j.service.BrotliNativeProvider"
+    }
+  ]
+}
