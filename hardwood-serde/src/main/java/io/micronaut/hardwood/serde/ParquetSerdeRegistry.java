@@ -58,7 +58,7 @@ final class ParquetSerdeRegistry extends DefaultSerdeRegistry {
         super(beanContext, introspections, conversionService, new ParquetConfiguration.Values(configuration),
             new ParquetConfiguration.Writing(serializationConfiguration), new ParquetConfiguration.Reading(deserializationConfiguration));
         this.introspections = introspections;
-        this.documents = new Documents(configuration);
+        this.documents = new Documents(configuration, conversionService);
         NativeSerializer.WRITERS.forEach((type, writer) -> nativeSerializers.put(type, nativeSerializer(type, writer)));
         NativeDeserializer.READERS.forEach((type, reader) -> nativeDeserializers.put(type, nativeDeserializer(type, reader)));
     }

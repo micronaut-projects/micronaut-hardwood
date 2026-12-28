@@ -76,6 +76,6 @@ The bytes and the text of these columns are not checked when they are written.
 
 A `JSON` column holds values that a group of columns cannot: a map with values of any type, a type that contains itself, or objects that differ from record to record. This has a cost. A reader has to load and parse the whole document even if it needs only one property, and a filter cannot look into it. Prefer a group if the properties are known.
 
-The settings of the application for JSON, such as `micronaut.serde.serialization.inclusion`, do not apply to these documents. `NaN` and infinite numbers are refused, because JSON does not have them.
+The settings of the application for JSON, such as `micronaut.serde.serialization.inclusion`, do not apply to these documents. `NaN` and infinite numbers are refused, because JSON does not have them. So are numbers with more than 1000 digits, which could not be read again, and a map with two keys that have the same text.
 
 A `FLOAT16` column rounds each value to the nearest number that it can hold. A value of 65520 or more is refused, because it would become infinite. This fits embeddings, which seldom need more digits.

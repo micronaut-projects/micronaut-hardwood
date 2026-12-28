@@ -53,7 +53,6 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -433,7 +432,7 @@ abstract class ParquetDecoder implements Decoder {
             if (!document.isObject()) {
                 throw mismatch(AN_OBJECT);
             }
-            Decoder decoder = documents.decoder(document, path()).decodeObject(type);
+            Decoder decoder = documents.decoder(document, path(), isVariant()).decodeObject(type);
             next();
             return decoder;
         }
@@ -499,21 +498,11 @@ abstract class ParquetDecoder implements Decoder {
         requireDistinct(keyType, () -> Arrays.stream(struct.columns).map(ColumnNode::name).toArray(String[]::new));
     }
 
-    /**
-     * Micronaut Serialization converts the keys of a map from text, and keeps the last value of those that
-     * become the same key.
-     */
     private void requireDistinct(Argument<?> keyType, KeyNames names) throws SerdeException {
-        if (keyType.isInstance("")) {
-            return;
-        }
-        Map<Object, String> converted = new HashMap<>();
-        for (String name : names.get()) {
-            // The deserializer reports a key that cannot be converted
-            Object key = required.registry().getConversionService().convert(name, keyType).orElse(null);
-            String other = key == null ? null : converted.put(key, name);
-            if (other != null && !other.equals(name)) {
-                throw new SerdeException("The keys [" + other + "] and [" + name + "] in " + place() + " are the same " + keyType.getType().getSimpleName());
+        DistinctKeys keys = DistinctKeys.of(required.registry().getConversionService(), keyType, place());
+        if (keys != null) {
+            for (String name : names.get()) {
+                keys.add(name);
             }
         }
     }
@@ -530,7 +519,7 @@ abstract class ParquetDecoder implements Decoder {
             if (!document.isArray()) {
                 throw mismatch(AN_ARRAY);
             }
-            Decoder decoder = documents.decoder(document, path()).decodeArray(type);
+            Decoder decoder = documents.decoder(document, path(), isVariant()).decodeArray(type);
             next();
             return decoder;
         }
@@ -565,9 +554,11 @@ abstract class ParquetDecoder implements Decoder {
      * @return The tree of the current value, which is a document
      */
     private JsonNode document() throws IOException {
-        return column() instanceof Leaf leaf && leaf.kind() == Kind.VARIANT
-            ? documents.tree((PqVariant) value())
-            : documents.parse(textValue(), path());
+        return isVariant() ? documents.tree((PqVariant) value()) : documents.parse(textValue(), path());
+    }
+
+    private boolean isVariant() {
+        return column() instanceof Leaf leaf && leaf.kind() == Kind.VARIANT;
     }
 
     @Override
@@ -589,20 +580,7 @@ abstract class ParquetDecoder implements Decoder {
             return null;
         }
         if (column() instanceof Leaf leaf) {
-            if (leaf.kind() == Kind.UNSUPPORTED) {
-                throw mismatch("a value");
-            }
-            if (leaf.kind() == Kind.VARIANT || json && leaf.kind() == Kind.JSON) {
-                Object value = documents.decoder(document(), path()).decodeArbitrary();
-                next();
-                return value;
-            }
-            Object value = leafValue(leaf);
-            next();
-            if (!json || value instanceof Number || value instanceof Boolean) {
-                return value;
-            }
-            return value instanceof byte[] bytes ? Base64.getEncoder().encodeToString(bytes) : value.toString();
+            return decodeAnyLeaf(leaf, json);
         }
         if (column() instanceof ListOf) {
             ParquetDecoder elements = (ParquetDecoder) decodeArray();
@@ -618,6 +596,23 @@ abstract class ParquetDecoder implements Decoder {
             map.put(key, values.decodeAny(json, depth + 1));
         }
         return map;
+    }
+
+    private @Nullable Object decodeAnyLeaf(Leaf leaf, boolean json) throws IOException {
+        if (leaf.kind() == Kind.UNSUPPORTED) {
+            throw mismatch("a value");
+        }
+        if (leaf.kind() == Kind.VARIANT || json && leaf.kind() == Kind.JSON) {
+            Object value = documents.decoder(document(), path(), isVariant()).decodeArbitrary();
+            next();
+            return value;
+        }
+        Object value = leafValue(leaf);
+        next();
+        if (!json || value instanceof Number || value instanceof Boolean) {
+            return value;
+        }
+        return value instanceof byte[] bytes ? Base64.getEncoder().encodeToString(bytes) : value.toString();
     }
 
     private Object leafValue(Leaf leaf) {

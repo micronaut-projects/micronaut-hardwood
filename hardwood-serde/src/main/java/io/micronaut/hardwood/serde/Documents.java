@@ -19,6 +19,7 @@ import dev.hardwood.row.PqVariant;
 import dev.hardwood.row.PqVariantArray;
 import dev.hardwood.row.PqVariantObject;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.convert.ConversionService;
 import io.micronaut.core.util.CollectionUtils;
 import io.micronaut.jackson.core.tree.JsonNodeTreeCodec;
 import io.micronaut.json.tree.JsonNode;
@@ -36,11 +37,14 @@ import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
 import tools.jackson.core.ObjectReadContext;
 import tools.jackson.core.ObjectWriteContext;
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.StreamWriteConstraints;
 import tools.jackson.core.json.JsonFactory;
 
 import java.io.IOException;
 import java.io.StringWriter;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -57,12 +61,23 @@ import java.util.Map;
 @Internal
 final class Documents {
 
-    private static final JsonFactory JSON = new JsonFactory();
+    /**
+     * The text is in memory as a whole, and its nesting has the limit of the configuration, so only the limit for
+     * the digits of a number is left.
+     */
+    private static final JsonFactory JSON = JsonFactory.builder()
+        .streamReadConstraints(StreamReadConstraints.builder()
+            .maxNestingDepth(Integer.MAX_VALUE).maxNameLength(Integer.MAX_VALUE).maxStringLength(Integer.MAX_VALUE).build())
+        .streamWriteConstraints(StreamWriteConstraints.builder().maxNestingDepth(Integer.MAX_VALUE).build())
+        .build();
+    private static final int MAX_DIGITS = JSON.streamReadConstraints().getMaxNumberLength();
 
+    private final ConversionService conversionService;
     private final LimitingStream.RemainingLimits limits;
     private final int maxDepth;
 
-    Documents(SerdeConfiguration configuration) {
+    Documents(SerdeConfiguration configuration, ConversionService conversionService) {
+        this.conversionService = conversionService;
         this.limits = LimitingStream.limitsFromConfiguration(configuration);
         this.maxDepth = configuration.getMaximumNestingDepth();
     }
@@ -148,13 +163,23 @@ final class Documents {
     private void requireValid(JsonNode tree, String path, int depth) throws SerdeException {
         requireDepth(depth);
         if (tree.isNumber()) {
-            // Jackson would write these numbers as text
-            if ((tree.getNumberValue() instanceof Double || tree.getNumberValue() instanceof Float) && !Double.isFinite(tree.getDoubleValue())) {
-                throw new SerdeException("Cannot write " + tree.getNumberValue() + " to the column [" + path + "], because JSON has no such number");
-            }
+            requireValid(tree.getNumberValue(), path);
         } else if (tree.isContainerNode()) {
             for (JsonNode value : tree.values()) {
                 requireValid(value, path, depth + 1);
+            }
+        }
+    }
+
+    private static void requireValid(Number number, String path) throws SerdeException {
+        // Jackson would write these numbers as text
+        if ((number instanceof Double || number instanceof Float) && !Double.isFinite(number.doubleValue())) {
+            throw new SerdeException("Cannot write " + number + " to the column [" + path + "], because JSON has no such number");
+        }
+        if (number instanceof BigInteger || number instanceof BigDecimal) {
+            String text = number.toString();
+            if (text.length() > MAX_DIGITS && text.chars().filter(Character::isDigit).count() > MAX_DIGITS) {
+                throw new SerdeException("Cannot write a number with more than " + MAX_DIGITS + " digits to the column [" + path + "], because it could not be read again");
             }
         }
     }
@@ -175,10 +200,11 @@ final class Documents {
     /**
      * @param tree A tree
      * @param path The column, for error messages
+     * @param variant Whether it is the tree of a variant
      * @return A decoder for it
      */
-    Decoder decoder(JsonNode tree, String path) {
-        return new DocumentDecoder(JsonNodeDecoder.create(tree, limits, CoercionPolicy.STRICT), path);
+    Decoder decoder(JsonNode tree, String path, boolean variant) {
+        return new DocumentDecoder(JsonNodeDecoder.create(tree, limits, CoercionPolicy.STRICT), path, variant, conversionService);
     }
 
     /**

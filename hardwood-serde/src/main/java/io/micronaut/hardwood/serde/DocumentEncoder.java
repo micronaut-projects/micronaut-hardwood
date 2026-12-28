@@ -18,12 +18,15 @@ package io.micronaut.hardwood.serde;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import io.micronaut.serde.Encoder;
+import io.micronaut.serde.exceptions.SerdeException;
 import io.micronaut.serde.support.util.JsonNodeEncoder;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Collects an object or array that is stored as one JSON document, and writes it to its column when it ends.
@@ -35,6 +38,7 @@ final class DocumentEncoder implements Encoder {
     private final Encoder tree;
     // Null inside the document
     private final @Nullable JsonNodeEncoder document;
+    private final Set<String> keys = new HashSet<>();
 
     private DocumentEncoder(ParquetEncoder column, Encoder tree, @Nullable JsonNodeEncoder document) {
         this.column = column;
@@ -84,6 +88,10 @@ final class DocumentEncoder implements Encoder {
 
     @Override
     public void encodeKey(String key) throws IOException {
+        // The tree would only keep the last value, such as of a map with the keys 1 and "1"
+        if (!keys.add(key)) {
+            throw new SerdeException("Cannot write the key [" + key + "] twice to the column [" + currentPath() + "]");
+        }
         tree.encodeKey(key);
     }
 

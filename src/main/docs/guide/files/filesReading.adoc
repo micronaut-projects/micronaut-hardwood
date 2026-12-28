@@ -22,6 +22,7 @@ A type with a custom deserializer, a naming strategy that the application implem
 A column of the type `JSON` or `VARIANT` holds a document of any shape. Both can be read as a type with the properties of the document, as a `Map`, or as a `JsonNode`. The documents in one column can differ, so a type for them needs to be able to leave out what some of them do not have.
 
 * In a type for the document, a number is only read as a type that can hold it. `3000000000` is refused for an `int`, and so is `1.5`.
+* If an object in a `JSON` document has the same key twice, the last value counts.
 * A `JSON` column can also be read as a `String`, which is the text in the file.
 * A `VARIANT` has types that JSON does not have. In a `Map` or a `JsonNode`, dates, times and UUIDs are text, and binary values are Base64.
 
