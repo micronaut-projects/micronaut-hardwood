@@ -58,6 +58,7 @@ loadScripts(document, 'script');</script>
 <ol class="toc-list">
 <li><a href="#type()" tabindex="0">type()</a></li>
 <li><a href="#schema()" tabindex="0">schema()</a></li>
+<li><a href="#configure(dev.hardwood.writer.WriterConfig.Builder)" tabindex="0">configure(WriterConfig.Builder)</a></li>
 </ol>
 </li>
 </ol>
@@ -94,20 +95,26 @@ supply the schema of a type that cannot be annotated.</p></div>
 <section class="method-summary" id="method-summary">
 <h2>Method Summary</h2>
 <div id="method-summary-table">
-<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="method-summary-table-tab0" role="tab" aria-selected="true" aria-controls="method-summary-table.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table', 3)" class="active-table-tab">All Methods</button><button id="method-summary-table-tab2" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab2', 3)" class="table-tab">Instance Methods</button><button id="method-summary-table-tab3" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab3', 3)" class="table-tab">Abstract Methods</button></div>
+<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="method-summary-table-tab0" role="tab" aria-selected="true" aria-controls="method-summary-table.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table', 3)" class="active-table-tab">All Methods</button><button id="method-summary-table-tab2" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab2', 3)" class="table-tab">Instance Methods</button><button id="method-summary-table-tab3" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab3', 3)" class="table-tab">Abstract Methods</button><button id="method-summary-table-tab5" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab5', 3)" class="table-tab">Default Methods</button></div>
 <div id="method-summary-table.tabpanel" role="tabpanel" aria-labelledby="method-summary-table-tab0">
 <div class="summary-table three-column-summary">
 <div class="table-header col-first">Modifier and Type</div>
 <div class="table-header col-second">Method</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>dev.hardwood.schema.FileSchema</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#schema()" class="member-name-link">schema</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code>default dev.hardwood.writer.WriterConfig.Builder</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code><a href="#configure(dev.hardwood.writer.WriterConfig.Builder)" class="member-name-link">configure</a><wbr>(dev.hardwood.writer.WriterConfig.Builder&nbsp;config)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5">
+<div class="block">Add what the type says about how its columns are stored, such as
+<a href="annotation/ParquetField.html#encoding()"><code>ParquetField.encoding()</code></a>, to the configuration of a file.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>dev.hardwood.schema.FileSchema</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#schema()" class="member-name-link">schema</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">The schema files of this type are written with.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>io.micronaut.core.type.Argument<wbr>&lt;<a href="#type-param-T" title="type parameter in ParquetSchemaDefinition">T</a>&gt;</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#type()" class="member-name-link">type</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>io.micronaut.core.type.Argument<wbr>&lt;<a href="#type-param-T" title="type parameter in ParquetSchemaDefinition">T</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#type()" class="member-name-link">type</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">The type the schema describes.</div>
 </div>
 </div>
@@ -146,6 +153,23 @@ supply the schema of a type that cannot be annotated.</p></div>
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>The Parquet schema</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="configure(dev.hardwood.writer.WriterConfig.Builder)">
+<h3>configure</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">default</span>&nbsp;<span class="return-type">dev.hardwood.writer.WriterConfig.Builder</span>&nbsp;<span class="element-name">configure</span><wbr><span class="parameters">(dev.hardwood.writer.WriterConfig.Builder&nbsp;config)</span></div>
+<div class="block">Add what the type says about how its columns are stored, such as
+<a href="annotation/ParquetField.html#encoding()"><code>ParquetField.encoding()</code></a>, to the configuration of a file.
+This is not part of the schema.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>config</code> - The configuration of the file</dd>
+<dt>Returns:</dt>
+<dd>The same configuration</dd>
 </dl>
 </div>
 </section>

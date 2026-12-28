@@ -54,7 +54,8 @@ loadScripts(document, 'script');</script>
 <li><a href="io/micronaut/hardwood/package-tree.html">io.micronaut.hardwood</a>, </li>
 <li><a href="io/micronaut/hardwood/annotation/package-tree.html">io.micronaut.hardwood.annotation</a>, </li>
 <li><a href="io/micronaut/hardwood/info/package-tree.html">io.micronaut.hardwood.info</a>, </li>
-<li><a href="io/micronaut/hardwood/processor/package-tree.html">io.micronaut.hardwood.processor</a></li>
+<li><a href="io/micronaut/hardwood/processor/package-tree.html">io.micronaut.hardwood.processor</a>, </li>
+<li><a href="io/micronaut/hardwood/serde/package-tree.html">io.micronaut.hardwood.serde</a></li>
 </ul>
 <section class="hierarchy">
 <h2 title="Class Hierarchy">Class Hierarchy</h2>
@@ -68,7 +69,13 @@ loadScripts(document, 'script');</script>
 <li class="circle">io.micronaut.hardwood.info.<a href="io/micronaut/hardwood/info/MicronautHardwoodSerdeModuleInfo.html" class="type-name-link" title="class in io.micronaut.hardwood.info">MicronautHardwoodSerdeModuleInfo</a></li>
 </ul>
 </li>
+<li class="circle">io.micronaut.hardwood.<a href="io/micronaut/hardwood/HardwoodConfiguration.html" class="type-name-link" title="class in io.micronaut.hardwood">HardwoodConfiguration</a></li>
+<li class="circle">io.micronaut.hardwood.<a href="io/micronaut/hardwood/HardwoodWriterConfiguration.html" class="type-name-link" title="class in io.micronaut.hardwood">HardwoodWriterConfiguration</a></li>
+<li class="circle">io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetReadOptions.html" class="type-name-link" title="class in io.micronaut.hardwood.serde">ParquetReadOptions</a></li>
+<li class="circle">io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetReadOptions.Builder.html" class="type-name-link" title="class in io.micronaut.hardwood.serde">ParquetReadOptions.Builder</a></li>
 <li class="circle">io.micronaut.hardwood.processor.<a href="io/micronaut/hardwood/processor/ParquetSchemaVisitor.html" class="type-name-link" title="class in io.micronaut.hardwood.processor">ParquetSchemaVisitor</a> (implements io.micronaut.inject.visitor.TypeElementVisitor&lt;C,<wbr>E&gt;)</li>
+<li class="circle">io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetWriteOptions.html" class="type-name-link" title="class in io.micronaut.hardwood.serde">ParquetWriteOptions</a></li>
+<li class="circle">io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetWriteOptions.Builder.html" class="type-name-link" title="class in io.micronaut.hardwood.serde">ParquetWriteOptions.Builder</a></li>
 </ul>
 </li>
 </ul>
@@ -76,6 +83,22 @@ loadScripts(document, 'script');</script>
 <section class="hierarchy">
 <h2 title="Interface Hierarchy">Interface Hierarchy</h2>
 <ul>
+<li class="circle">java.lang.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/AutoCloseable.html" class="type-name-link external-link" title="class or interface in java.lang">AutoCloseable</a>
+<ul>
+<li class="circle">java.io.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/Closeable.html" class="type-name-link external-link" title="class or interface in java.io">Closeable</a>
+<ul>
+<li class="circle">io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetRecordReader.html" class="type-name-link" title="interface in io.micronaut.hardwood.serde">ParquetRecordReader</a>&lt;T&gt; (also extends java.lang.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Iterable.html" title="class or interface in java.lang" class="external-link">Iterable</a>&lt;T&gt;)</li>
+<li class="circle">io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetRecordWriter.html" class="type-name-link" title="interface in io.micronaut.hardwood.serde">ParquetRecordWriter</a>&lt;T&gt;</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="circle">java.lang.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Iterable.html" class="type-name-link external-link" title="class or interface in java.lang">Iterable</a>&lt;T&gt;
+<ul>
+<li class="circle">io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetRecordReader.html" class="type-name-link" title="interface in io.micronaut.hardwood.serde">ParquetRecordReader</a>&lt;T&gt; (also extends java.io.<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/Closeable.html" title="class or interface in java.io" class="external-link">Closeable</a>)</li>
+</ul>
+</li>
+<li class="circle">io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetMapper.html" class="type-name-link" title="interface in io.micronaut.hardwood.serde">ParquetMapper</a></li>
 <li class="circle">io.micronaut.hardwood.<a href="io/micronaut/hardwood/ParquetSchemaDefinition.html" class="type-name-link" title="interface in io.micronaut.hardwood">ParquetSchemaDefinition</a>&lt;T&gt;</li>
 </ul>
 </section>

@@ -52,9 +52,11 @@
                                 
                                 <div class="toc-item" style="margin-left:0"><a href="#schemaGeneration"><strong>3</strong><span>Schema Generation</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#repository"><strong>4</strong><span>Repository</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#files"><strong>4</strong><span>Reading and Writing Files</span></a></div>
                                 
-                                <div class="toc-item" style="margin-left:0"><a href="#releaseHistory"><strong>5</strong><span>Release History</span></a></div>
+                                <div class="toc-item" style="margin-left:0"><a href="#repository"><strong>5</strong><span>Repository</span></a></div>
+                                
+                                <div class="toc-item" style="margin-left:0"><a href="#releaseHistory"><strong>6</strong><span>Release History</span></a></div>
                                 
                             </div>
                         </div>
@@ -99,9 +101,19 @@
         
         <div class="toc-item" style="margin-left:10px" id="toc-item-schemaUnsupported"><a href="#schemaUnsupported"><strong>3.4</strong><span>Unsupported Annotations</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>4</strong><span>Repository</span></a></div>
+        <div class="toc-item" style="margin-left:0px" id="toc-item-files"><a href="#files"><strong>4</strong><span>Reading and Writing Files</span></a></div>
         
-        <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>5</strong><span>Release History</span></a></div>
+        <div class="toc-item" style="margin-left:10px" id="toc-item-filesWriting"><a href="#filesWriting"><strong>4.1</strong><span>Writing</span></a></div>
+        
+        <div class="toc-item" style="margin-left:10px" id="toc-item-filesReading"><a href="#filesReading"><strong>4.2</strong><span>Reading</span></a></div>
+        
+        <div class="toc-item" style="margin-left:10px" id="toc-item-filesConfiguration"><a href="#filesConfiguration"><strong>4.3</strong><span>Configuration</span></a></div>
+        
+        <div class="toc-item" style="margin-left:10px" id="toc-item-filesHardwood"><a href="#filesHardwood"><strong>4.4</strong><span>Using the Hardwood API</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>5</strong><span>Repository</span></a></div>
+        
+        <div class="toc-item" style="margin-left:0px" id="toc-item-releaseHistory"><a href="#releaseHistory"><strong>6</strong><span>Release History</span></a></div>
         
         </div>
     </div>
@@ -127,7 +139,7 @@
 <p><a href="https://parquet.apache.org">Apache Parquet</a> is a columnar file format for analytical data. <a href="https://hardwood.dev">Hardwood</a> is a Java library without mandatory dependencies that reads and writes it.</p>
 </div>
 <div class="paragraph">
-<p>This module integrates Hardwood with the Micronaut framework. It generates the Parquet schema of a record or bean at compile time, so the schema cannot drift from the type it describes and no reflection is needed at runtime.</p>
+<p>This module integrates Hardwood with the Micronaut framework. It generates the Parquet schema of a record or bean at compile time, so the schema cannot drift from the type it describes and no reflection is needed at runtime. Micronaut Serialization then reads and writes the records of a file with that type.</p>
 </div>
 
 <h1 id="quickStart"><a class="anchor" href="#quickStart"></a>2 Quick Start</h1>
@@ -140,7 +152,7 @@
 
 
 <div class="paragraph">
-<p>Add the annotation processor and the module to your build:</p>
+<p>Add the annotation processor and the module that reads and writes files to your build:</p>
 </div>
 <div class="paragraph">
 <p>        <div class="listingblock multi-language-sample">
@@ -175,14 +187,14 @@ build = [
 <p>        <div class="listingblock multi-language-sample">
 <div class="title"></div>
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.hardwood:micronaut-hardwood")</span></code></pre>
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.hardwood:micronaut-hardwood-serde")</span></code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
     &lt;groupId&gt;io.micronaut.hardwood&lt;/groupId&gt;
-    &lt;artifactId&gt;micronaut-hardwood&lt;/artifactId&gt;
+    &lt;artifactId&gt;micronaut-hardwood-serde&lt;/artifactId&gt;
 &lt;/dependency&gt;</code></pre>
 </div>
 </div>
@@ -191,7 +203,7 @@ build = [
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
 runtime = [
-    <span class="hljs-string">"io.micronaut.hardwood:micronaut-hardwood"</span>,
+    <span class="hljs-string">"io.micronaut.hardwood:micronaut-hardwood-serde"</span>,
 ]</code></pre>
 </div>
 </div>
@@ -207,18 +219,20 @@ ksp("io.micronaut.sourcegen:micronaut-sourcegen-generator-kotlin")</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>Annotate a type with <a href="../api/io/micronaut/hardwood/annotation/ParquetSchema.html">@ParquetSchema</a>:</p>
+<p>Annotate a type with <a href="../api/io/micronaut/hardwood/annotation/ParquetSchema.html">@ParquetSchema</a>, and with <a href="../api/io/micronaut/serde/annotation/Serdeable.html">@Serdeable</a> so that it can be read and written:</p>
 </div>
 <div class="listingblock multi-language-sample">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">package io.micronaut.hardwood.docs;
 
 import io.micronaut.hardwood.annotation.ParquetSchema;
+import io.micronaut.serde.annotation.Serdeable;
 import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDate;
 import java.util.List;
 
+@Serdeable
 @ParquetSchema("person")
 public record Person(long id,
                      String name,
@@ -241,18 +255,29 @@ public record Person(long id,
 </div>
 </div>
 <div class="paragraph">
-<p>Use it with Hardwood&#8217;s writer:</p>
+<p>Inject the <a href="../api/io/micronaut/hardwood/serde/ParquetMapper.html">ParquetMapper</a> to write a file:</p>
 </div>
 <div class="listingblock multi-language-sample">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">FileSchema schema = PersonParquetSchema.SCHEMA;
-try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
-    RowWriter rows = writer.rowWriter();
-    rows.writeRow(row -&gt; row
-        .setLong("id", person.id())
-        .setString("name", person.name())
-        .setDate("hired", person.hired())
-        .setList("phones", phones -&gt; person.phones().forEach(phones::addString)));
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">@Inject
+ParquetMapper parquet;
+
+
+try (ParquetRecordWriter&lt;Person&gt; people = parquet.writer(OutputFile.of(path), Person.class)) {
+    people.write(new Person(1, "Ada", LocalDate.of(2026, 1, 5), List.of("555-0100", "555-0101")));
+    people.write(new Person(2, "Grace", null, null));
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>and to read it:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">try (ParquetRecordReader&lt;Person&gt; people = parquet.reader(InputFile.of(path), Person.class)) {
+    for (Person person : people) {
+        names.add(person.name());
+    }
 }</code></pre>
 </div>
 </div>
@@ -282,7 +307,7 @@ ParquetSchemaDefinition&lt;Person&gt; personSchema;</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>To supply the schema of a type you cannot annotate, declare a bean that implements <a href="../api/io/micronaut/hardwood/ParquetSchemaDefinition.html">ParquetSchemaDefinition</a> yourself.</p>
+<p>To supply the schema of a type you cannot annotate, declare a bean that implements <a href="../api/io/micronaut/hardwood/ParquetSchemaDefinition.html">ParquetSchemaDefinition</a> yourself. This is also the way for a generic type, whose columns depend on its type arguments: declare one bean for <code>Box&lt;String&gt;</code> and another for <code>Box&lt;Long&gt;</code>, or one for <code>Box&lt;?&gt;</code> if the columns are always the same.</p>
 </div>
 
 <h2 id="schemaTypes"><a class="anchor" href="#schemaTypes"></a>3.1 Column Types</h2>
@@ -432,7 +457,7 @@ import java.time.Instant;
 import java.util.List;
 
 @ParquetSchema
-public record Invoice(@ParquetField(fieldId = 1) long id,
+public record Invoice(@ParquetField(fieldId = 1, bloomFilter = true) long id,
                       @ParquetField(fieldId = 2, precision = 12, scale = 2) BigDecimal total,
                       List&lt;@ParquetField(precision = 12, scale = 2) BigDecimal&gt; payments,
                       @ParquetField(unit = TimeUnit.MILLIS) Instant issued,
@@ -470,6 +495,16 @@ public record Invoice(@ParquetField(fieldId = 1) long id,
 <td class="tableblock halign-left valign-top"><p class="tableblock">Declares a vector: a list that always has this number of elements, none of them null. The elements can be <code>float</code> or <code>Duration</code>, for example, but not <code>short</code> or <code>LocalDate</code>, which have a logical type.</p></td>
 </tr>
 <tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>encoding</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Columns with a single value, and the elements, keys and values of others</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">How the values are encoded. By default Hardwood chooses between a dictionary and the plain values.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>bloomFilter</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The same, except <code>boolean</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Stores a Bloom filter, with which a reader that looks for a value can skip the parts of a file that do not have it.</p></td>
+</tr>
+<tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>fieldId</code></p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">Everything</p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">The id that table formats such as Apache Iceberg use to identify a column. It has to be unique among the properties of a type, and Iceberg requires more; see below.</p></td>
@@ -477,10 +512,13 @@ public record Invoice(@ParquetField(fieldId = 1) long id,
 </tbody>
 </table>
 <div class="paragraph">
-<p>The annotation can also be placed on a type argument, where it describes the elements of a list or the keys and values of a map. On an array, <code>precision</code>, <code>scale</code> and <code>unit</code> describe the elements, and <code>fieldId</code> and <code>dimensions</code> the array.</p>
+<p>The annotation can also be placed on a type argument, where it describes the elements of a list or the keys and values of a map. On an array, <code>precision</code>, <code>scale</code>, <code>unit</code>, <code>encoding</code> and <code>bloomFilter</code> describe the elements, and <code>fieldId</code> and <code>dimensions</code> the array.</p>
 </div>
 <div class="paragraph">
-<p>Setting a member that the type of the property does not have fails the compilation.</p>
+<p>Setting a member that the type of the property does not have fails the compilation, and so does an encoding that Hardwood does not have for the type of the column.</p>
+</div>
+<div class="paragraph">
+<p><code>encoding</code> and <code>bloomFilter</code> are not part of the schema. The <a href="../api/io/micronaut/hardwood/serde/ParquetMapper.html">ParquetMapper</a> applies them. If you create Hardwood&#8217;s writer yourself, see <a href="#filesHardwood">Using the Hardwood API</a>.</p>
 </div>
 <div class="admonitionblock note">
 <table>
@@ -577,7 +615,464 @@ public record Employee(long id,
 </ul>
 </div>
 
-<h1 id="repository"><a class="anchor" href="#repository"></a>4 Repository</h1>
+<h1 id="files"><a class="anchor" href="#files"></a>4 Reading and Writing Files</h1>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/files.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>The <a href="../api/io/micronaut/hardwood/serde/ParquetMapper.html">ParquetMapper</a> bean reads and writes the records of a file with Micronaut Serialization. It is in the <code>micronaut-hardwood-serde</code> module:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.hardwood:micronaut-hardwood-serde")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.hardwood&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-hardwood-serde&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.hardwood:micronaut-hardwood-serde"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>It is not an <code>ObjectMapper</code>, because a Parquet file holds any number of records and not a single value. A file is an <code>InputFile</code> or <code>OutputFile</code> of Hardwood: a local file, memory, or an object in S3 with the <code>hardwood-s3</code> library.</p>
+</div>
+<div class="paragraph">
+<p>The annotations of Micronaut Serialization apply to files as they do to JSON. The settings under <code>micronaut.serde</code> that change what is written, such as which values are left out, do not: a file has the columns of its schema, whatever an application chose for its JSON.</p>
+</div>
+
+<h2 id="filesWriting"><a class="anchor" href="#filesWriting"></a>4.1 Writing</h2>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/files/filesWriting.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>A type needs a schema to be written, so annotate it with <a href="../api/io/micronaut/hardwood/annotation/ParquetSchema.html">@ParquetSchema</a> or declare a <a href="../api/io/micronaut/hardwood/ParquetSchemaDefinition.html">ParquetSchemaDefinition</a> bean for it.</p>
+</div>
+<div class="paragraph">
+<p>The file appears when the writer is closed, and not before. If a record cannot be written, the writer fails and closing it discards the file. An earlier file with the same name then stays as it was.</p>
+</div>
+<div class="paragraph">
+<p>The writer cannot see a failure of the code that produces the records. Closing it after such a failure completes a file with only some of them. To avoid that, either pass all records to <code>writeAll</code>, which discards the file if the iteration fails, or call <code>abort</code>:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">try (ParquetRecordWriter&lt;Person&gt; people = parquet.writer(OutputFile.of(path), Person.class)) {
+    people.writeAll(employees);
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Use <code>tryWrite</code> to leave out a record with a value that its column cannot hold, such as a null in a required column or a decimal with too many digits. The file can still be written:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">try (ParquetRecordWriter&lt;Person&gt; people = parquet.writer(OutputFile.of(path), Person.class)) {
+    for (Person person : employees) {
+        if (people.tryWrite(person) instanceof RowWriteResult.Rejected rejected) {
+            problems.add(person.id() + ": " + rejected.fieldPath());
+        }
+    }
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Both <code>writer</code> and <code>reader</code> also accept a <code>java.nio.file.Path</code> directly. Pass <a href="../api/io/micronaut/hardwood/serde/ParquetWriteOptions.html">ParquetWriteOptions</a> to <code>writer</code> to override the schema, customize <code>WriterConfig</code>, attach footer key-value metadata, or pick a <code>@JsonView</code>. The options of <code>reader</code> are <a href="../api/io/micronaut/hardwood/serde/ParquetReadOptions.html">ParquetReadOptions</a>.</p>
+</div>
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+Hardwood keeps the records of a row group in memory until the group is complete. With the default settings, an open writer needs about 320MB of heap. If an application writes several files at the same time, or has a small heap, set <code>micronaut.hardwood.writer.row-group-buffer-target-bytes</code> to less than the default of 128MB.
+</td>
+</tr>
+</table>
+</div>
+
+<h2 id="filesReading"><a class="anchor" href="#filesReading"></a>4.2 Reading</h2>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/files/filesReading.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>A reader is an <code>Iterable</code>. It reads the records while you iterate, so a file does not have to fit into memory. An iteration throws an <code>UncheckedIOException</code> if a record cannot be read, and can go on with the next one.</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">try (ParquetRecordReader&lt;PersonName&gt; people = parquet.reader(InputFile.of(path), PersonName.class)) {
+    names = people.stream().map(PersonName::name).sorted().toList();
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>A file is read by its own schema and not by the one of the type. The type therefore does not need <a href="../api/io/micronaut/hardwood/annotation/ParquetSchema.html">@ParquetSchema</a>, and does not have to match the file exactly:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>Only the columns that the type has a property for are read. This makes it cheap to read a few columns of a wide file:</p>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">package io.micronaut.hardwood.docs;
+
+import io.micronaut.serde.annotation.Serdeable;
+
+@Serdeable
+public record PersonName(String name) {
+}</code></pre>
+</div>
+</div>
+</li>
+<li>
+<p>A column that is missing in the file leaves its property null, or with its default value. If a constructor parameter is neither nullable nor has a default, the file is refused when it is opened.</p>
+</li>
+<li>
+<p>A number is read as any type that can hold all values of its column: an <code>INT32</code> column can be read as a <code>long</code> or <code>double</code>, but an <code>INT64</code> column not as an <code>int</code>. Text is not read as a number. The keys of a map follow the same rules, and different keys that would become the same one are refused.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>A type with a custom deserializer, a naming strategy that the application implements, subtypes, unwrapped properties or <code>@JsonAnySetter</code> can ask for any column, so all of them are read.</p>
+</div>
+<div class="paragraph">
+<p>Pass <a href="../api/io/micronaut/hardwood/serde/ParquetReadOptions.html">ParquetReadOptions</a> to <code>reader</code> to push down a Hardwood <code>FilterPredicate</code> (taking advantage of statistics, page indexes, and Bloom filters) or <code>RowGroupPredicate</code>, skip/limit rows, or select a <code>@JsonView</code>.</p>
+</div>
+
+<h2 id="filesConfiguration"><a class="anchor" href="#filesConfiguration"></a>4.3 Configuration</h2>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/files/filesConfiguration.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>All files share the threads of one <code>HardwoodContext</code>, which is a bean and closes with the application:</p>
+</div>
+<a id="io.micronaut.hardwood.HardwoodConfiguration" href="#io.micronaut.hardwood.HardwoodConfiguration">&#128279;</a>
+<table class="tableblock frame-all grid-all stretch">
+<caption class="title">Table 1. Configuration Properties for <a href="../api/io/micronaut/hardwood/HardwoodConfiguration.html">HardwoodConfiguration</a></caption>
+<colgroup>
+<col style="width: 25%;">
+<col style="width: 25%;">
+<col style="width: 25%;">
+<col style="width: 25%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Property</th>
+<th class="tableblock halign-left valign-top">Type</th>
+<th class="tableblock halign-left valign-top">Description</th>
+<th class="tableblock halign-left valign-top">Default value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.hardwood.threads</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.lang.Integer</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The number of threads that encode the files that are written and decode those that are read.
+ With zero, the threads that call a reader or writer do this work. The default is the number of
+ available processors.</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>These settings apply to the files that the <a href="../api/io/micronaut/hardwood/serde/ParquetMapper.html">ParquetMapper</a> writes:</p>
+</div>
+<a id="io.micronaut.hardwood.HardwoodWriterConfiguration" href="#io.micronaut.hardwood.HardwoodWriterConfiguration">&#128279;</a>
+<table class="tableblock frame-all grid-all stretch">
+<caption class="title">Table 2. Configuration Properties for <a href="../api/io/micronaut/hardwood/HardwoodWriterConfiguration.html">HardwoodWriterConfiguration</a></caption>
+<colgroup>
+<col style="width: 25%;">
+<col style="width: 25%;">
+<col style="width: 25%;">
+<col style="width: 25%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Property</th>
+<th class="tableblock halign-left valign-top">Type</th>
+<th class="tableblock halign-left valign-top">Description</th>
+<th class="tableblock halign-left valign-top">Default value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.hardwood.writer.compression</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">dev.hardwood.metadata.CompressionCodec</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The codec that files are compressed with. All except UNCOMPRESSED and GZIP need a library on the
+ class path. The default is ZSTD if its library is there, otherwise UNCOMPRESSED.</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.hardwood.writer.compression-level</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.lang.Integer</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The level of the codec. It needs compression to be set too. A higher one makes files smaller
+ and writing them slower. The range and the default depend on the codec.</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.hardwood.writer.page-target-bytes</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.lang.Integer</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The size at which a page of a column ends. The default is 1MB.</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.hardwood.writer.page-target-rows</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.lang.Integer</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The number of records at which a page of a column ends, if it does not reach its size before.
+ The default is 20000.</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.hardwood.writer.row-group-buffer-target-bytes</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.lang.Long</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The size of the records in memory at which a row group ends. An open writer needs up to two
+ and a half times as much heap. The default is 128MB.</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.hardwood.writer.row-group-target-rows</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.lang.Long</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The number of records at which a row group ends, if it does not reach its size before. The
+ default is 1048576.</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.hardwood.writer.precision-loss-policy</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">dev.hardwood.writer.PrecisionLossPolicy</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">What happens to a decimal with more digits after the point than its column has. The default is
+ to REJECT it. Times are always truncated to the unit of their column.</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>For example:</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">micronaut.hardwood.writer.compression=ZSTD
+micronaut.hardwood.writer.compression-level=6
+micronaut.hardwood.writer.row-group-buffer-target-bytes=32MB</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">micronaut:
+  hardwood:
+    writer:
+      compression: ZSTD
+      compression-level: 6
+      row-group-buffer-target-bytes: 32MB</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[micronaut.hardwood.writer]
+compression = "ZSTD"
+compression-level = 6
+row-group-buffer-target-bytes = "32MB"</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">micronaut {
+  hardwood {
+    writer {
+      compression = "ZSTD"
+      compressionLevel = 6
+      rowGroupBufferTargetBytes = "32MB"
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  micronaut {
+    hardwood {
+      writer {
+        compression = "ZSTD"
+        compression-level = 6
+        row-group-buffer-target-bytes = "32MB"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "micronaut": {
+    "hardwood": {
+      "writer": {
+        "compression": "ZSTD",
+        "compression-level": 6,
+        "row-group-buffer-target-bytes": "32MB"
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>Hardwood needs a library for most codecs, both to write files with them and to read such files. It is not a dependency of this module, so add the one you use:</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 50%;">
+<col style="width: 50%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Codec</th>
+<th class="tableblock halign-left valign-top">Library</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>UNCOMPRESSED</code>, <code>GZIP</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">None</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>ZSTD</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>com.github.luben:zstd-jni</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>SNAPPY</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>org.xerial.snappy:snappy-java</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>LZ4_RAW</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>at.yawk.lz4:lz4-java</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>BROTLI</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>com.aayushatharva.brotli4j:brotli4j</code></p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>Without a setting, files are compressed with <code>ZSTD</code> if its library is there and are not compressed otherwise.</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+On JDK 24 and later, Hardwood calls <code>libdeflate</code> through the Foreign Function &amp; Memory API. Pass <code>--enable-native-access=ALL-UNNAMED</code> to the JVM to avoid native-access warnings or restrictions.
+</td>
+</tr>
+</table>
+</div>
+
+<h2 id="filesHardwood"><a class="anchor" href="#filesHardwood"></a>4.4 Using the Hardwood API</h2>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/files/filesHardwood.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>To work with the rows or columns of a file directly, use Hardwood&#8217;s own API with the generated schema. You do not need it for filters, which are among the <a href="../api/io/micronaut/hardwood/serde/ParquetReadOptions.html">ParquetReadOptions</a>, or to declare the columns that a file is sorted by, which the <code>writerConfig</code> of the <a href="../api/io/micronaut/hardwood/serde/ParquetWriteOptions.html">ParquetWriteOptions</a> can do. The <code>micronaut-hardwood</code> module is enough for Hardwood&#8217;s API:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">implementation(<span class="hljs-string">"io.micronaut.hardwood:micronaut-hardwood")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.hardwood&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-hardwood&lt;/artifactId&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+runtime = [
+    <span class="hljs-string">"io.micronaut.hardwood:micronaut-hardwood"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">FileSchema schema = PersonParquetSchema.SCHEMA;
+try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
+    RowWriter rows = writer.rowWriter();
+    rows.writeRow(row -&gt; row
+        .setLong("id", person.id())
+        .setString("name", person.name())
+        .setDate("hired", person.hired())
+        .setList("phones", phones -&gt; person.phones().forEach(phones::addString)));
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>To use the shared threads and the configured settings too, inject the <code>HardwoodContext</code> and the <a href="../api/io/micronaut/hardwood/HardwoodWriterConfiguration.html">HardwoodWriterConfiguration</a>. The <code>configure</code> method of the schema definition adds the encodings and Bloom filters of the type:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">WriterConfig config = personSchema.configure(writerConfiguration.newBuilder())
+    .sortingColumns(SortingColumn.ascending("id", NullOrder.NULLS_LAST))
+    .build();
+try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), personSchema.schema(), hardwoodContext, config)) {
+    writer.rowWriter().writeRow(row -&gt; row.setLong("id", 1).setString("name", "Ada"));
+}</code></pre>
+</div>
+</div>
+
+<h1 id="repository"><a class="anchor" href="#repository"></a>5 Repository</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/repository.adoc"'>
@@ -593,7 +1088,7 @@ public record Employee(long id,
 <p><a href="https://github.com/micronaut-projects/micronaut-hardwood">https://github.com/micronaut-projects/micronaut-hardwood</a></p>
 </div>
 
-<h1 id="releaseHistory"><a class="anchor" href="#releaseHistory"></a>5 Release History</h1>
+<h1 id="releaseHistory"><a class="anchor" href="#releaseHistory"></a>6 Release History</h1>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/releaseHistory.adoc"'>
