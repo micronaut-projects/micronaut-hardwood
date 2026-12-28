@@ -19,6 +19,7 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.naming.NameUtils;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.hardwood.annotation.ParquetSchema;
+import io.micronaut.hardwood.processor.ColumnType.Column;
 import io.micronaut.inject.ast.ClassElement;
 import io.micronaut.inject.beans.visitor.IntrospectedTypeElementVisitor;
 import io.micronaut.inject.processing.ProcessingException;
@@ -30,9 +31,13 @@ import io.micronaut.sourcegen.generator.SourceGenerators;
 import io.micronaut.sourcegen.model.ClassDef;
 import io.micronaut.sourcegen.model.ObjectDef;
 
+import java.io.IOException;
+import java.io.StringWriter;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 /**
  * Generates a {@link io.micronaut.hardwood.ParquetSchemaDefinition} for every type annotated with
@@ -94,15 +99,13 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
         // generator cannot write a lambda whose expression body returns a value to a void method
         ParquetSchemaSourceGen sourceGen = new ParquetSchemaSourceGen(language == VisitorContext.Language.KOTLIN);
         try {
-            ClassDef definition = sourceGen.generate(element, schemaName, new ColumnResolver(element).resolve());
-            // The generator leaves the class out without an error if the compiler does not accept a source
-            if (language == VisitorContext.Language.GROOVY) {
-                ObjectDef marked = definition.markAsGenerated();
-                GeneratedFile generatedFile = context.visitGeneratedSourceFile(marked.getPackageName(), marked.getSimpleName(), element)
-                    .orElseThrow(() -> failure(element, "Groovy needs Micronaut 5.3 or later to compile generated classes"));
-                generatedFile.write(writer -> generator.write(marked, writer));
-            } else {
-                generator.write(definition, context, element);
+            List<Column> columns = new ColumnResolver(element).resolve();
+            ClassDef definition = sourceGen.generate(element, schemaName, columns);
+            switch (language) {
+                case GROOVY -> writeSource(generator, definition.markAsGenerated(), element, context, UnaryOperator.identity());
+                case KOTLIN -> writeSource(generator, definition.markAsGenerated(), element, context,
+                    source -> KotlinConstants.declare(source, columns));
+                default -> generator.write(definition, context, element);
             }
         } catch (ProcessingException e) {
             throw e;
@@ -112,6 +115,24 @@ public final class ParquetSchemaVisitor implements TypeElementVisitor<ParquetSch
                 throw postponed;
             });
         }
+    }
+
+    /**
+     * Write a source that the generator does not write as needed. It leaves the class out without an error if
+     * the compiler does not accept a source, as Groovy does before Micronaut 5.3, and it has no way to declare
+     * a constant of Kotlin, without which the column names cannot be used in annotations.
+     */
+    private static void writeSource(SourceGenerator generator, ObjectDef definition, ClassElement element, VisitorContext context,
+                                    UnaryOperator<String> completion) throws IOException {
+        GeneratedFile generatedFile = context.visitGeneratedSourceFile(definition.getPackageName(), definition.getSimpleName(), element)
+            .orElseThrow(() -> failure(element, generator.getLanguage() == VisitorContext.Language.GROOVY
+                ? "Groovy needs Micronaut 5.3 or later to compile generated classes"
+                : "the compiler does not accept the " + generator.getLanguage() + " source of " + definition.getName()));
+        generatedFile.write(writer -> {
+            StringWriter source = new StringWriter();
+            generator.write(definition, source);
+            writer.write(completion.apply(source.toString()));
+        });
     }
 
     private static boolean isPrivateOrEnclosedInPrivate(ClassElement element) {

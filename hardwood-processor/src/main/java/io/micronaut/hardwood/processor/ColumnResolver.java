@@ -155,7 +155,7 @@ final class ColumnResolver {
                 if (slot.fieldId() != null && !fieldIds.add(slot.fieldId())) {
                     throw failure("has the field id " + slot.fieldId() + ", which another property has too");
                 }
-                columns.add(new Column(name, slot));
+                columns.add(new Column(property.getName(), name, slot));
             }
             path.removeLast();
         }

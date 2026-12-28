@@ -22,6 +22,7 @@ import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ColumnEncoding;
 import dev.hardwood.writer.WriterConfig;
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.core.naming.NameUtils;
 import io.micronaut.core.type.Argument;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
 import io.micronaut.hardwood.processor.ColumnType.Column;
@@ -47,9 +48,11 @@ import org.jspecify.annotations.Nullable;
 import javax.lang.model.element.Modifier;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -61,7 +64,8 @@ import java.util.function.Function;
 final class ParquetSchemaSourceGen {
 
     static final String SCHEMA_FIELD = "SCHEMA";
-    private static final String TYPE_FIELD = "TYPE";
+    // In lower case, so that it is never the name of a constant
+    private static final String TYPE_FIELD = "type";
     private static final String CREATE_METHOD = "createSchema";
     private static final String PRIMITIVE_METHOD = "primitive";
     private static final String CLASS_SUFFIX = "ParquetSchema";
@@ -74,13 +78,14 @@ final class ParquetSchemaSourceGen {
     private static final ClassTypeDef COLUMN_ENCODING = ClassTypeDef.of(ColumnEncoding.class);
     private static final ClassTypeDef REPETITION = ClassTypeDef.of(RepetitionType.class);
 
-    private final boolean expressionLambdas;
+    private final boolean kotlin;
 
     /**
-     * @param expressionLambdas Whether lambdas are written with an expression body instead of a block
+     * @param kotlin Whether the class is written as Kotlin, which needs lambdas with an expression body, and
+     *               constants that {@link KotlinConstants} declares in the source
      */
-    ParquetSchemaSourceGen(boolean expressionLambdas) {
-        this.expressionLambdas = expressionLambdas;
+    ParquetSchemaSourceGen(boolean kotlin) {
+        this.kotlin = kotlin;
     }
 
     /**
@@ -119,7 +124,7 @@ final class ParquetSchemaSourceGen {
             .build();
         TypeDef elementType = TypeDef.erasure(element);
         TypeDef argumentType = TypeDef.parameterized(Argument.class, elementType);
-        FieldDef typeField = FieldDef.builder(TYPE_FIELD)
+        FieldDef typeField = FieldDef.builder(unique(TYPE_FIELD, typeNames(element)))
             .ofType(argumentType)
             .addModifiers(Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
             .initializer(ARGUMENT.invokeStatic(method(Argument.class, "of", Class.class), ExpressionDef.constant(elementType)))
@@ -142,6 +147,15 @@ final class ParquetSchemaSourceGen {
                 .returns(FileSchema.class)
                 .build((self, parameters) -> type.getStaticField(schemaField).returning()))
             .addMethod(createSchema);
+        List<String> constants = constants(element, columns);
+        for (int i = 0; i < constants.size(); i++) {
+            definition.addField(FieldDef.builder(constants.get(i))
+                .ofType(TypeDef.STRING)
+                .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
+                .addJavadoc("The name of a column.")
+                .initializer(ExpressionDef.constant(kotlin ? KotlinConstants.placeholder(i) : columns.get(i).name()))
+                .build());
+        }
         Map<String, Storage> storage = storage(element, columns);
         if (!storage.isEmpty()) {
             definition.addMethod(MethodDef.builder("configure")
@@ -152,6 +166,54 @@ final class ParquetSchemaSourceGen {
                 .build((self, parameters) -> configure(parameters.getFirst(), storage).returning()));
         }
         return definition.build();
+    }
+
+    /**
+     * The simple names of the type and of the types that enclose it. The generated class refers to them, so
+     * no field can have such a name: Kotlin would take {@code URL} for the field.
+     */
+    private static Set<String> typeNames(ClassElement element) {
+        return new HashSet<>(List.of(element.getSimpleName().split("\\$")));
+    }
+
+    /**
+     * Name the constants for the columns after the properties, because a column name can be any text. A
+     * name that is taken gets an underscore at the end. That includes the names of the type.
+     *
+     * @param element The type
+     * @param columns The columns of the type
+     * @return The names of the constants, in the order of the columns
+     */
+    private static List<String> constants(ClassElement element, List<Column> columns) {
+        Set<String> taken = typeNames(element);
+        taken.add(SCHEMA_FIELD);
+        List<String> constants = new ArrayList<>(columns.size());
+        columns.forEach(column -> constants.add(unique(constantName(column.property()), taken)));
+        return constants;
+    }
+
+    private static String unique(String name, Set<String> taken) {
+        String constant = name;
+        while (!taken.add(constant)) {
+            constant += "_";
+        }
+        return constant;
+    }
+
+    private static String constantName(String property) {
+        StringBuilder constant = new StringBuilder();
+        // The name of a Kotlin property can have characters that Java does not allow
+        NameUtils.environmentName(property).codePoints()
+            .map(character -> Character.isJavaIdentifierPart(character) ? character : '_')
+            .forEach(constant::appendCodePoint);
+        if (constant.codePoints().noneMatch(Character::isLetterOrDigit)) {
+            // Such as "__", of which nothing is left
+            return "COLUMN";
+        }
+        if (!Character.isJavaIdentifierStart(constant.codePointAt(0))) {
+            constant.insert(0, '_');
+        }
+        return constant.toString();
     }
 
     /**
@@ -322,7 +384,7 @@ final class ParquetSchemaSourceGen {
             .getLambda(Map.of("T", TypeDef.of(builderType)))
             .implement(List.of(parameter), (self, parameters) -> {
                 ExpressionDef declaration = body.apply(parameters.getFirst());
-                return expressionLambdas ? declaration.returning() : (StatementDef) declaration;
+                return kotlin ? declaration.returning() : (StatementDef) declaration;
             });
     }
 

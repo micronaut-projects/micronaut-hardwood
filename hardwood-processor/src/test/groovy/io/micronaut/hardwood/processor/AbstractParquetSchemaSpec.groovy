@@ -15,6 +15,17 @@ abstract class AbstractParquetSchemaSpec extends AbstractTypeElementSpec {
             .get(null) as FileSchema
     }
 
+    /**
+     * @return The column names by the names of their constants
+     */
+    protected Map<String, String> constantsOf(String type, String source) {
+        constantsOf(buildClassLoader("test.$type", this.source(source)).loadClass("test.${type}ParquetSchema"))
+    }
+
+    protected static Map<String, String> constantsOf(Class<?> schemaClass) {
+        schemaClass.fields.findAll { it.type == String }.collectEntries { [it.name, it.get(null)] }
+    }
+
     protected static String source(String types) {
         """
 package test;

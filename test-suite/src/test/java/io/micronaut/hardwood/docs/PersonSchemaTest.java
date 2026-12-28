@@ -95,11 +95,11 @@ class PersonSchemaTest {
         try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
             RowWriter rows = writer.rowWriter();
             rows.writeRow(row -> {
-                row.setLong("id", person.id())
-                    .setString("name", person.name())
-                    .setDate("hired", person.hired());
+                row.setLong(PersonParquetSchema.ID, person.id())
+                    .setString(PersonParquetSchema.NAME, person.name())
+                    .setDate(PersonParquetSchema.HIRED, person.hired());
                 if (person.phones() != null) {
-                    row.setList("phones", phones -> person.phones().forEach(phones::addString));
+                    row.setList(PersonParquetSchema.PHONES, phones -> person.phones().forEach(phones::addString));
                 }
             });
         }
@@ -112,10 +112,10 @@ class PersonSchemaTest {
 
         // tag::configure[]
         WriterConfig config = personSchema.configure(writerConfiguration.newBuilder())
-            .sortingColumns(SortingColumn.ascending("id", NullOrder.NULLS_LAST))
+            .sortingColumns(SortingColumn.ascending(PersonParquetSchema.ID, NullOrder.NULLS_LAST))
             .build();
         try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), personSchema.schema(), hardwoodContext, config)) {
-            writer.rowWriter().writeRow(row -> row.setLong("id", 1).setString("name", "Ada"));
+            writer.rowWriter().writeRow(row -> row.setLong(PersonParquetSchema.ID, 1).setString(PersonParquetSchema.NAME, "Ada"));
         }
         // end::configure[]
 
