@@ -47,7 +47,6 @@ final class RecordDecoder<T> {
     private final ColumnNode.Struct columns;
     private final ColumnProjection projection;
     private final ParquetDecoder.RootDecoder rootDecoder;
-    private Deserializer.DecoderContext decoderContext;
 
     /**
      * @param registry The deserializers
@@ -71,13 +70,14 @@ final class RecordDecoder<T> {
         this.type = type;
         this.registry = registry;
         this.view = view;
-        this.decoderContext = registry.newDecoderContext(view);
-        this.deserializer = decoderContext.findDeserializer(type).createSpecific(decoderContext, (Argument) type);
-        int maxDepth = decoderContext.getSerdeConfiguration()
-            .map(SerdeConfiguration::getMaximumNestingDepth)
-            .orElse(ColumnNode.DEFAULT_MAX_DEPTH);
-        decoderContext.close();
-        this.required = new RequiredColumns(registry.introspections());
+        int maxDepth;
+        try (Deserializer.DecoderContext context = registry.newDecoderContext(view)) {
+            this.deserializer = context.findDeserializer(type).createSpecific(context, (Argument) type);
+            maxDepth = context.getSerdeConfiguration()
+                .map(SerdeConfiguration::getMaximumNestingDepth)
+                .orElse(ColumnNode.DEFAULT_MAX_DEPTH);
+        }
+        this.required = new RequiredColumns(registry);
         SchemaNode.GroupNode file = schema.getRootNode();
         Set<String> names = PropertyNames.of(registry.introspections(), type, deserializer);
         if (names == null || file.children().isEmpty()) {
@@ -110,7 +110,7 @@ final class RecordDecoder<T> {
                 projection = ColumnProjection.columns(Arrays.stream(selected.columns).map(ColumnNode::name).distinct().toArray(String[]::new));
             }
         }
-        this.rootDecoder = ParquetDecoder.root(columns, required, maxDepth);
+        this.rootDecoder = ParquetDecoder.root(columns, required, registry.documents(), maxDepth);
     }
 
     private static boolean hasDottedColumn(ColumnNode.Struct struct) {
@@ -152,13 +152,9 @@ final class RecordDecoder<T> {
      * @throws IOException if the record cannot be read
      */
     T read(RowReader rows) throws IOException {
-        try {
-            T record = deserializer.deserialize(rootDecoder.reset(rows), decoderContext, type);
-            decoderContext.close();
-            return record;
-        } catch (IOException | RuntimeException e) {
-            decoderContext = registry.newDecoderContext(view);
-            throw e;
+        // Closing the context fails if the record refers to an object that it does not contain
+        try (Deserializer.DecoderContext context = registry.newDecoderContext(view)) {
+            return deserializer.deserialize(rootDecoder.reset(rows), context, type);
         }
     }
 }

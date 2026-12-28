@@ -26,6 +26,7 @@ import io.micronaut.core.naming.NameUtils;
 import io.micronaut.core.type.Argument;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
 import io.micronaut.hardwood.processor.ColumnType.Column;
+import io.micronaut.hardwood.processor.ColumnType.FileReference;
 import io.micronaut.hardwood.processor.ColumnType.ListOf;
 import io.micronaut.hardwood.processor.ColumnType.Logical;
 import io.micronaut.hardwood.processor.ColumnType.MapOf;
@@ -50,9 +51,9 @@ import org.jspecify.annotations.Nullable;
 import javax.lang.model.element.Modifier;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -78,6 +79,7 @@ final class ParquetSchemaSourceGen {
     private static final ClassTypeDef PHYSICAL_TYPE = ClassTypeDef.of(PhysicalType.class);
     private static final ClassTypeDef LOGICAL_TYPE = ClassTypeDef.of(LogicalType.class);
     private static final ClassTypeDef TIME_UNIT = ClassTypeDef.of(LogicalType.TimeUnit.class);
+    private static final ClassTypeDef EDGE_INTERPOLATION = ClassTypeDef.of(LogicalType.EdgeInterpolationAlgorithm.class);
     private static final ClassTypeDef COLUMN_ENCODING = ClassTypeDef.of(ColumnEncoding.class);
     private static final ClassTypeDef REPETITION = ClassTypeDef.of(RepetitionType.class);
 
@@ -153,15 +155,12 @@ final class ParquetSchemaSourceGen {
                 .returns(FileSchema.class)
                 .build((self, parameters) -> type.getStaticField(schemaField).returning()))
             .addMethod(createSchema);
-        List<String> constants = constants(element, columns);
-        for (int i = 0; i < constants.size(); i++) {
-            definition.addField(FieldDef.builder(constants.get(i))
-                .ofType(TypeDef.STRING)
-                .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
-                .addJavadoc("The name of a column.")
-                .initializer(ExpressionDef.constant(language == VisitorContext.Language.KOTLIN ? KotlinConstants.placeholder(i) : columns.get(i).name()))
-                .build());
-        }
+        constants(element, columns).forEach((constant, column) -> definition.addField(FieldDef.builder(constant)
+            .ofType(TypeDef.STRING)
+            .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
+            .addJavadoc("The name of a column.")
+            .initializer(ExpressionDef.constant(language == VisitorContext.Language.KOTLIN ? KotlinConstants.placeholder(column) : column))
+            .build()));
         Map<String, Storage> storage = storage(element, columns);
         if (!storage.isEmpty()) {
             definition.addMethod(MethodDef.builder("configure")
@@ -179,22 +178,52 @@ final class ParquetSchemaSourceGen {
      * name that is taken gets an underscore at the end. That includes the name of the type, which the
      * generated class refers to: Kotlin would take {@code URL} for the constant.
      *
+     * <p>A column of a struct has a constant with its path, as filters need it. The columns of the type itself
+     * choose their names first, so that a nested one cannot change them. A path that two nodes of the schema
+     * share, because a name can have a dot, does not lead to either of them, so it has no constant.</p>
+     *
      * @param element The type
      * @param columns The columns of the type
-     * @return The names of the constants, in the order of the columns
+     * @return The names or paths of the columns by the names of their constants
      */
-    private static List<String> constants(ClassElement element, List<Column> columns) {
+    private static Map<String, String> constants(ClassElement element, List<Column> columns) {
         Set<String> taken = new HashSet<>(List.of(element.getSimpleName().split("\\$")));
         taken.add(SCHEMA_FIELD);
-        Set<String> constants = new LinkedHashSet<>();
-        for (Column column : columns) {
-            String constant = constantName(column.property());
-            while (taken.contains(constant) || constants.contains(constant)) {
-                constant += "_";
+        Map<String, String> constants = new LinkedHashMap<>();
+        columns.forEach(column -> constants.put(unique(constantName(column.property()), taken), column.name()));
+        Map<String, String> nested = new LinkedHashMap<>();
+        columns.forEach(column -> nestedConstants(constantName(column.property()), column.name(), column.slot().type(),
+            (name, path) -> nested.put(unique(name, taken), path)));
+        Map<String, Integer> uses = new HashMap<>();
+        columns.forEach(column -> collectStorage(column.name(), column.slot(), (path, storage) -> uses.merge(path, 1, Integer::sum)));
+        nested.forEach((constant, path) -> {
+            if (uses.get(path) == 1) {
+                constants.put(constant, path);
             }
-            constants.add(constant);
+        });
+        return constants;
+    }
+
+    private static String unique(String name, Set<String> taken) {
+        String constant = name;
+        while (!taken.add(constant)) {
+            constant += "_";
         }
-        return List.copyOf(constants);
+        return constant;
+    }
+
+    /**
+     * Filters do not take a column inside a list or map, so only those of structs have a constant.
+     */
+    private static void nestedConstants(String constant, String path, ColumnType type, BiConsumer<String, String> add) {
+        if (type instanceof Struct struct) {
+            for (Column column : struct.columns()) {
+                String nested = constant + "_" + constantName(column.property());
+                String nestedPath = path + "." + column.name();
+                add.accept(nested, nestedPath);
+                nestedConstants(nested, nestedPath, column.slot().type(), add);
+            }
+        }
     }
 
     private static String constantName(String property) {
@@ -246,6 +275,7 @@ final class ParquetSchemaSourceGen {
                 collectStorage(entries + ".key", map.key(), storage);
                 collectStorage(entries + ".value", map.value(), storage);
             }
+            case FileReference ignored -> FileReference.CHILDREN.forEach(child -> storage.accept(path + "." + child, Storage.DEFAULT));
             default -> {
                 // a leaf has nothing below it
             }
@@ -312,6 +342,7 @@ final class ParquetSchemaSourceGen {
                 arguments.add(LogicalType.class, logicalType(logical.type()));
                 yield PRIMITIVE_METHOD;
             }
+            case FileReference ignored -> "file";
             case Struct ignored -> "struct";
             case ListOf ignored -> "list";
             case VectorOf ignored -> "finiteVector";
@@ -363,11 +394,18 @@ final class ParquetSchemaSourceGen {
 
     private ExpressionDef vectorElement(ExpressionDef builder, VectorOf vector, int depth) {
         Arguments arguments = new Arguments();
-        arguments.add(PhysicalType.class, PHYSICAL_TYPE.getStaticField(vector.type().name(), PHYSICAL_TYPE));
+        Class<?> attributesType;
+        if (vector.element().type() instanceof Physical physical) {
+            arguments.add(PhysicalType.class, PHYSICAL_TYPE.getStaticField(physical.type().name(), PHYSICAL_TYPE));
+            attributesType = FileSchema.PrimitiveBuilder.class;
+        } else {
+            arguments.add(LogicalType.class, logicalType(((Logical) vector.element().type()).type()));
+            attributesType = FileSchema.AnnotatedPrimitiveBuilder.class;
+        }
         Integer elementId = vector.element().fieldId();
         if (elementId != null) {
-            arguments.add(Consumer.class, lambda(FileSchema.PrimitiveBuilder.class, "a" + (depth + 1),
-                attributes -> fieldId(attributes, FileSchema.PrimitiveBuilder.class, elementId)));
+            arguments.add(Consumer.class, lambda(attributesType, "a" + (depth + 1),
+                attributes -> fieldId(attributes, attributesType, elementId)));
         }
         return builder.invoke(method(FileSchema.VectorElementBuilder.class, PRIMITIVE_METHOD, arguments.types()), arguments.values);
     }
@@ -405,6 +443,15 @@ final class ParquetSchemaSourceGen {
             case LogicalType.EnumType ignored -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "enumType"));
             case LogicalType.UuidType ignored -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "uuid"));
             case LogicalType.DateType ignored -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "date"));
+            case LogicalType.JsonType ignored -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "json"));
+            case LogicalType.BsonType ignored -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "bson"));
+            case LogicalType.Float16Type ignored -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "float16"));
+            case LogicalType.GeometryType geometry -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "geometry", String.class),
+                ExpressionDef.constant(geometry.crs()));
+            case LogicalType.GeographyType geography -> LOGICAL_TYPE.invokeStatic(
+                method(LogicalType.class, "geography", String.class, LogicalType.EdgeInterpolationAlgorithm.class),
+                ExpressionDef.constant(geography.crs()),
+                EDGE_INTERPOLATION.getStaticField(geography.edgeInterpolation().name(), EDGE_INTERPOLATION));
             case LogicalType.DecimalType decimal -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "decimal", int.class, int.class),
                 ExpressionDef.constant(decimal.precision()), ExpressionDef.constant(decimal.scale()));
             case LogicalType.IntType intType -> LOGICAL_TYPE.invokeStatic(method(LogicalType.class, "intType", int.class, boolean.class),

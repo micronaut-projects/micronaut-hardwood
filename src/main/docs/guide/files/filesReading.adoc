@@ -1,4 +1,4 @@
-A reader is an `Iterable`. It reads the records while you iterate, so a file does not have to fit into memory. An iteration throws an `UncheckedIOException` if a record cannot be read.
+A reader is an `Iterable`. It reads the records while you iterate, so a file does not have to fit into memory. An iteration throws an `UncheckedIOException` if a record cannot be read, and can go on with the next one.
 
 snippet::io.micronaut.hardwood.docs.PersonMapperTest[tags="stream", indent=0]
 
@@ -8,13 +8,43 @@ A file is read by its own schema and not by the one of the type. The type theref
 +
 snippet::io.micronaut.hardwood.docs.PersonName[source-scala="main", source-typescript="main"]
 * A column that is missing in the file leaves its property null, or with its default value. If a constructor parameter is neither nullable nor has a default, the file is refused when it is opened. In Kotlin, a `var` in the body of the class is the exception if the JVM stores it as a primitive, such as an `Int` or `Boolean` that is not nullable: it becomes zero or false, as with JSON.
-* A number is read as any type that can hold all values of its column: an `INT32` column can be read as a `long` or `double`, but an `INT64` column not as an `int`.
+* A number is read as any type that can hold all values of its column: an `INT32` column can be read as a `long` or `double`, but an `INT64` column not as an `int`. Text is not read as a number. The keys of a map follow the same rules, and different keys that would become the same one are refused.
 
 [.multi-language-text.lang-scala]
 --
 In Scala, an `Option` also needs a default value to read files without its column: `phones: Option[List[String]] = None`.
 --
 
-A type with a custom deserializer, subtypes, unwrapped properties or `@JsonAnySetter` can ask for any column, so all of them are read.
+A type with a custom deserializer, a naming strategy that the application implements, subtypes, unwrapped properties or `@JsonAnySetter` can ask for any column, so all of them are read.
 
-Pass api:hardwood.serde.ParquetReadOptions[] to `reader` to push down a Hardwood `FilterPredicate` (taking advantage of statistics, page indexes, and Bloom filters) or `RowGroupPredicate`, skip/limit rows, or select a `@JsonView`.
+=== Documents
+
+A column of the type `JSON` or `VARIANT` holds a document of any shape. Both can be read as a type with the properties of the document, as a `Map`, or as a `JsonNode`. The documents in one column can differ, so a type for them needs to be able to leave out what some of them do not have.
+
+* In a type for the document, a number is only read as a type that can hold it. `3000000000` is refused for an `int`, and so is `1.5`.
+* A `JSON` column can also be read as a `String`, which is the text in the file.
+* A `VARIANT` has types that JSON does not have. In a `Map` or a `JsonNode`, dates, times and UUIDs are text, and binary values are Base64.
+
+The module reads `VARIANT` columns that other tools have written, but does not write them.
+
+=== Selecting records
+
+api:hardwood.serde.ParquetReadOptions[] selects the records to read:
+
+* `filter` takes a `FilterPredicate` of Hardwood, which uses the statistics and Bloom filters of the file to skip the parts of it without a match. The generated constants name its columns. The type that is read does not need a property for them.
+* `rowGroupFilter` takes a `RowGroupPredicate`, to read a part of a single file.
+* `skip` and `limit` count the records that match the filter.
+* `tail` reads the last records of a file. It works for a single file and not together with the options above.
+* `view` selects a `@JsonView`.
+
+=== Reading several files
+
+Pass a list of files to read them as if they were one. Unlike in a loop over the files, Hardwood then loads the next file while the records of one are read:
+
+snippet::io.micronaut.hardwood.docs.PersonMapperTest[tags="files", indent=0]
+
+The schema of the first file applies to all of them. The columns that are read have to be in every file with the same type, in any order. A file that does not have them ends the iteration with a `SchemaIncompatibleException`.
+
+=== Reading the metadata
+
+The `metadata` method of api:hardwood.serde.ParquetRecordReader[] returns the footer of the file: the number of records, the entries that api:hardwood.serde.ParquetWriteOptions[] added, and the statistics of the columns. No record is read for this. If there are several files, `metadata(index)` returns the footer of any of them.

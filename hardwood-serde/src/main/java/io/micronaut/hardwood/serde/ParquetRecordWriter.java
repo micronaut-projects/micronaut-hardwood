@@ -74,24 +74,7 @@ public interface ParquetRecordWriter<T> extends Closeable {
      * @throws IllegalArgumentException if a column cannot hold a value of a record
      * @throws IllegalStateException    if the writer is closed, or has failed and there is a record to write
      */
-    default void writeAll(Stream<? extends T> records) throws IOException {
-        // A stream that cannot be used fails when it is iterated, which discards the file
-        Iterable<T> iterable = () -> {
-            java.util.Iterator<? extends T> iterator = records.iterator();
-            return new java.util.Iterator<>() {
-                @Override
-                public boolean hasNext() {
-                    return iterator.hasNext();
-                }
-
-                @Override
-                public T next() {
-                    return iterator.next();
-                }
-            };
-        };
-        writeAll(iterable);
-    }
+    void writeAll(Stream<? extends T> records) throws IOException;
 
     /**
      * Discard the file and close the writer. This does nothing once the writer is closed.

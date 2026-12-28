@@ -30,12 +30,15 @@ import dev.hardwood.metadata.RepetitionType;
 import dev.hardwood.metadata.RowGroup;
 import dev.hardwood.reader.FilterPredicate;
 import dev.hardwood.reader.ParquetFileReader;
+import dev.hardwood.reader.RowGroupPredicate;
+import dev.hardwood.reader.SchemaIncompatibleException;
 import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ColumnEncoding;
 import dev.hardwood.writer.Compression;
 import dev.hardwood.writer.RowWriteResult;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Factory;
+import io.micronaut.context.annotation.Primary;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.type.Argument;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
@@ -160,6 +163,20 @@ class ParquetMapperTest {
         try (ParquetRecordReader<Item> reader = parquet.reader(InputFile.of(path), Item.class)) {
             assertEquals(ITEMS, list(reader));
         }
+    }
+
+    @Test
+    void recordsThatCannotBeIteratedLeaveNoFile(@TempDir Path directory) throws IOException {
+        Iterable<Item> failing = () -> {
+            throw new IllegalStateException("No records");
+        };
+
+        try (ParquetRecordWriter<Item> writer = parquet.writer(OutputFile.of(directory.resolve("items.parquet")), Item.class)) {
+            writer.write(ITEMS.getFirst());
+            assertThrows(IllegalStateException.class, () -> writer.writeAll(failing));
+        }
+
+        assertEquals(List.of(), files(directory));
     }
 
     @Test
@@ -315,10 +332,14 @@ class ParquetMapperTest {
     }
 
     private <T> String writeOne(Path path, Argument<T> type, T value) throws IOException {
-        try (ParquetRecordWriter<T> writer = parquet.writer(OutputFile.of(path), type)) {
+        return writeOne(parquet, path, type, value);
+    }
+
+    private static <T> String writeOne(ParquetMapper mapper, Path path, Argument<T> type, T value) throws IOException {
+        try (ParquetRecordWriter<T> writer = mapper.writer(OutputFile.of(path), type)) {
             writer.write(value);
         }
-        try (ParquetRecordReader<T> reader = parquet.reader(InputFile.of(path), type)) {
+        try (ParquetRecordReader<T> reader = mapper.reader(InputFile.of(path), type)) {
             assertEquals(List.of(value), reader.stream().toList());
         }
         try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(path))) {
@@ -414,7 +435,7 @@ class ParquetMapperTest {
     @Test
     void aRecordThatCannotBeRead() throws IOException {
         FileSchema schema = FileSchema.builder("x").primitive("name", LogicalType.string(), RepetitionType.OPTIONAL).build();
-        ByteBuffer file = ParquetFixture.byHand(schema, List.of("a", ""), (row, name) -> {
+        ByteBuffer file = ParquetFixture.byHand(schema, List.of("a", "", "b"), (row, name) -> {
             if (!name.isEmpty()) {
                 row.setString("name", name);
             }
@@ -423,6 +444,8 @@ class ParquetMapperTest {
             Iterator<Plain> records = reader.iterator();
             assertEquals(new Plain("a"), records.next());
             assertInstanceOf(SerdeException.class, assertThrows(UncheckedIOException.class, records::next).getCause());
+            assertEquals(new Plain("b"), records.next());
+            assertFalse(records.hasNext());
         }
     }
 
@@ -437,13 +460,11 @@ class ParquetMapperTest {
             writer.writeAll(ITEMS.stream());
         }
 
-        try (ParquetFileReader raw = ParquetFileReader.open(InputFile.of(path))) {
-            assertEquals("micronaut", raw.getFileMetaData().keyValueMetadata().get("owner"));
-            assertEquals(CompressionCodec.GZIP, raw.getFileMetaData().rowGroups().getFirst().columns().getFirst().metaData().codec());
-        }
-
         try (ParquetRecordReader<Item> reader = parquet.reader(path, Item.class)) {
             assertEquals(ITEMS, reader.stream().toList());
+            assertEquals("micronaut", reader.metadata().keyValueMetadata().get("owner"));
+            assertEquals(CompressionCodec.GZIP, reader.metadata().rowGroups().getFirst().columns().getFirst().metaData().codec());
+            assertEquals(1, reader.fileCount());
         }
 
         ParquetReadOptions filtered = ParquetReadOptions.builder()
@@ -462,6 +483,226 @@ class ParquetMapperTest {
         try (ParquetRecordReader<Item> reader = parquet.reader(path, Item.class, paged)) {
             assertEquals(List.of(ITEMS.get(1)), reader.stream().toList());
         }
+    }
+
+    @Test
+    void theLastRecordsOfAFile() throws IOException {
+        ByteBuffer file = write(Item.class, ITEMS);
+        ParquetReadOptions lastTwo = ParquetReadOptions.builder().tail(2).build();
+        try (ParquetRecordReader<Item> reader = parquet.reader(InputFile.of(file), Item.class, lastTwo)) {
+            assertEquals(ITEMS.subList(1, 3), list(reader));
+        }
+        for (ParquetReadOptions.Builder options : List.of(
+            ParquetReadOptions.builder().filter(FilterPredicate.gt("id", 1)),
+            ParquetReadOptions.builder().rowGroupFilter(RowGroupPredicate.byteRange(0, 1)),
+            ParquetReadOptions.builder().skip(1),
+            ParquetReadOptions.builder().limit(1))) {
+            options.tail(1);
+            assertEquals("tail cannot be combined with a filter, skip or limit",
+                assertThrows(IllegalArgumentException.class, options::build).getMessage());
+        }
+        ParquetReadOptions.Builder none = ParquetReadOptions.builder();
+        assertThrows(IllegalArgumentException.class, () -> none.tail(0));
+    }
+
+    @Test
+    void severalFilesAreReadAsOne() throws IOException {
+        List<InputFile> files = List.of(
+            InputFile.of(write(Item.class, ITEMS.subList(0, 2))),
+            InputFile.of(write(Item.class, List.of())),
+            InputFile.of(write(Item.class, ITEMS.subList(2, 3))));
+        try (ParquetRecordReader<Item> reader = parquet.reader(files, Item.class)) {
+            assertEquals(ITEMS, list(reader));
+            assertEquals(ITEMS, reader.stream().toList());
+            assertEquals(3, reader.fileCount());
+            assertEquals(2, reader.metadata().numRows());
+            assertEquals(1, reader.metadata(2).numRows());
+            assertThrows(IndexOutOfBoundsException.class, () -> reader.metadata(3));
+        }
+
+        ParquetReadOptions paged = ParquetReadOptions.builder().filter(FilterPredicate.notEq("id", 2)).skip(1).limit(5).build();
+        try (ParquetRecordReader<Item> reader = parquet.reader(files, Item.class, paged)) {
+            assertEquals(ITEMS.subList(2, 3), list(reader));
+        }
+        try (ParquetRecordReader<Item> reader = parquet.reader(files, Argument.of(Item.class))) {
+            assertEquals(ITEMS, list(reader));
+        }
+        assertThrows(IllegalArgumentException.class, () -> parquet.reader(List.of(), Item.class));
+    }
+
+    @Test
+    void optionsForASingleFileAreRefusedForSeveral() throws IOException {
+        for (ParquetReadOptions options : List.of(
+            ParquetReadOptions.builder().tail(1).build(),
+            ParquetReadOptions.builder().rowGroupFilter(RowGroupPredicate.byteRange(0, 100)).build())) {
+            List<Closeable> files = List.of(
+                new Closeable(InputFile.of(write(Item.class, ITEMS))),
+                new Closeable(InputFile.of(write(Item.class, ITEMS))));
+            assertEquals("A row group filter and tail are for a single file, but there are 2",
+                assertThrows(IllegalArgumentException.class, () -> parquet.reader(files, Item.class, options)).getMessage());
+            assertTrue(files.stream().allMatch(file -> file.closed));
+            parquet.reader(files.subList(0, 1), Item.class, options).close();
+        }
+    }
+
+    @Test
+    void theFilesCanHaveTheirColumnsInAnotherOrder() throws IOException {
+        FileSchema first = FileSchema.builder("first")
+            .struct("place", RepetitionType.REQUIRED, place -> place
+                .primitive("city", LogicalType.string(), RepetitionType.REQUIRED)
+                .primitive("zip", LogicalType.string(), RepetitionType.REQUIRED))
+            .primitive("id", PhysicalType.INT32, RepetitionType.REQUIRED)
+            .build();
+        FileSchema second = FileSchema.builder("second")
+            .primitive("other", LogicalType.string(), RepetitionType.REQUIRED)
+            .primitive("id", PhysicalType.INT32, RepetitionType.REQUIRED)
+            .struct("place", RepetitionType.REQUIRED, place -> place
+                .primitive("zip", LogicalType.string(), RepetitionType.REQUIRED)
+                .primitive("city", LogicalType.string(), RepetitionType.REQUIRED))
+            .build();
+        List<InputFile> files = List.of(
+            InputFile.of(ParquetFixture.byHand(first, List.of(1), (row, id) -> row.setInt("id", id)
+                .setStruct("place", place -> place.setString("city", "Oslo").setString("zip", "0150")))),
+            InputFile.of(ParquetFixture.byHand(second, List.of(2), (row, id) -> row.setInt("id", id).setString("other", "x")
+                .setStruct("place", place -> place.setString("city", "Berlin").setString("zip", "10115")))));
+        try (ParquetRecordReader<Visit> reader = parquet.reader(files, Visit.class)) {
+            assertEquals(List.of(new Visit(1, new Place("Oslo", "0150")), new Visit(2, new Place("Berlin", "10115"))), list(reader));
+        }
+    }
+
+    @Test
+    void aFileWithoutAColumnOfTheFirstIsRefused() throws IOException {
+        List<Closeable> files = List.of(
+            new Closeable(InputFile.of(write(Item.class, ITEMS))),
+            new Closeable(InputFile.of(write(Price.class, List.of(new Price(BigDecimal.ONE))))));
+        ParquetRecordReader<Item> reader = parquet.reader(files, Item.class);
+        Iterator<Item> records = reader.iterator();
+        for (Item item : ITEMS) {
+            assertEquals(item, records.next());
+        }
+        assertThrows(SchemaIncompatibleException.class, records::next);
+        reader.close();
+        assertTrue(files.stream().allMatch(file -> file.closed));
+    }
+
+    @Test
+    void aLimitOfZeroReadsNoRecords() throws IOException {
+        InMemoryOutputFile file = OutputFile.inMemory();
+        try (ParquetRecordWriter<Item> writer = parquet.writer(file, Item.class)) {
+            writer.writeAll(ITEMS);
+        }
+        ParquetReadOptions none = ParquetReadOptions.builder().skip(1).limit(0).build();
+
+        ParquetRecordReader<Item> reader = parquet.reader(InputFile.of(file.buffer()), Item.class, none);
+        try (reader; Stream<Item> records = reader.stream()) {
+            assertEquals(List.of(), records.toList());
+            assertFalse(reader.iterator().hasNext());
+        }
+        assertThrows(IllegalStateException.class, reader::iterator);
+
+        ParquetReadOptions unknownColumn = ParquetReadOptions.builder().filter(FilterPredicate.eq("unknown", 1)).limit(0).build();
+        try (ParquetRecordReader<Item> filtered = parquet.reader(InputFile.of(file.buffer()), Item.class, unknownColumn)) {
+            assertThrows(IllegalArgumentException.class, filtered::iterator);
+        }
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void schemasThatAreRegisteredAreFoundByTheirTypeArguments(@TempDir Path directory) throws IOException {
+        FileSchema text = FileSchema.builder("text").primitive("value", LogicalType.string(), RepetitionType.REQUIRED).build();
+        FileSchema number = FileSchema.builder("number").primitive("value", PhysicalType.INT64, RepetitionType.REQUIRED).build();
+        try (ApplicationContext local = ApplicationContext.run()) {
+            local.registerSingleton(ParquetSchemaDefinition.class, definition(Argument.of(Unknown.class, String.class), text));
+            local.registerSingleton(ParquetSchemaDefinition.class, definition(Argument.of(Unknown.class, Long.class), number));
+            ParquetMapper mapper = local.getBean(ParquetMapper.class);
+
+            assertEquals("text", writeOne(mapper, directory.resolve("text.parquet"), (Argument) Argument.of(Unknown.class, String.class), new Unknown<>("a")));
+            assertEquals("number", writeOne(mapper, directory.resolve("number.parquet"), (Argument) Argument.of(Unknown.class, Long.class), new Unknown<>(1L)));
+            Argument<?> other = Argument.of(Unknown.class, Integer.class);
+            assertThrows(IllegalArgumentException.class, () -> mapper.writer(OutputFile.inMemory(), other));
+
+            local.registerSingleton(ParquetSchemaDefinition.class, definition(Argument.of(Unknown.class), FileSchema.builder("raw")
+                .primitive("value", LogicalType.string(), RepetitionType.REQUIRED).build()));
+            assertEquals("raw", writeOne(mapper, directory.resolve("raw.parquet"), (Argument) Argument.of(Unknown.class), new Unknown<>("a")));
+            assertThrows(IllegalArgumentException.class, () -> mapper.writer(OutputFile.inMemory(), other));
+        }
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void aSchemaForTheExactTypeComesFirst(@TempDir Path directory) throws IOException {
+        FileSchema registered = counter("registered");
+        try (ApplicationContext local = ApplicationContext.run(Map.of("spec.name", "ParquetMapperTest"))) {
+            local.registerSingleton(ParquetSchemaDefinition.class, definition(Argument.of(AnyCounter.class, Long.class), registered));
+            for (int i = 0; i < 2; i++) {
+                local.registerSingleton(ParquetSchemaDefinition.class, definition(Argument.of(AnyCounter.class, Short.class), registered));
+            }
+            ParquetMapper mapper = local.getBean(ParquetMapper.class);
+
+            assertEquals("registered", writeOne(mapper, directory.resolve("exact.parquet"), (Argument) Argument.of(AnyCounter.class, Long.class), new AnyCounter<>(1)));
+            assertEquals("any", writeOne(mapper, directory.resolve("any.parquet"), (Argument) Argument.of(AnyCounter.class, Integer.class), new AnyCounter<>(1)));
+            Argument<?> several = Argument.of(AnyCounter.class, Short.class);
+            assertEquals("There is more than one Parquet schema for [" + AnyCounter.class.getCanonicalName() + "<java.lang.Short>]",
+                assertThrows(IllegalArgumentException.class, () -> mapper.writer(OutputFile.inMemory(), several)).getMessage());
+        }
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void aSchemaThatIsRegisteredLaterIsUsedForTheNextFile(@TempDir Path directory) throws IOException {
+        Argument type = Argument.of(AnyCounter.class, Long.class);
+        try (ApplicationContext local = ApplicationContext.run(Map.of("spec.name", "ParquetMapperTest"))) {
+            ParquetMapper mapper = local.getBean(ParquetMapper.class);
+            assertEquals("any", writeOne(mapper, directory.resolve("before.parquet"), type, new AnyCounter<>(1)));
+
+            local.registerSingleton(ParquetSchemaDefinition.class, definition(type, counter("registered")));
+
+            assertEquals("registered", writeOne(mapper, directory.resolve("after.parquet"), type, new AnyCounter<>(1)));
+        }
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void aTypeWithoutTypeArgumentsUsesTheSchemaForAnyBeforeTheOneOfSome(@TempDir Path directory) throws IOException {
+        Argument type = Argument.of(OneCounter.class);
+        try (ApplicationContext local = ApplicationContext.run(Map.of("spec.name", "ParquetMapperTest"))) {
+            ParquetMapper mapper = local.getBean(ParquetMapper.class);
+            assertEquals("one", writeOne(mapper, directory.resolve("one.parquet"), type, new OneCounter<>(1)));
+
+            local.registerSingleton(ParquetSchemaDefinition.class, definition(Argument.of(OneCounter.class, Long.class), counter("other")));
+            assertEquals("There is more than one Parquet schema for [" + OneCounter.class.getCanonicalName() + "]",
+                assertThrows(IllegalArgumentException.class, () -> mapper.writer(OutputFile.inMemory(), type)).getMessage());
+
+            Argument<?> any = Argument.ofWildcard(Object.class, "T", null, null, new Argument<?>[] {Argument.OBJECT_ARGUMENT}, null);
+            local.registerSingleton(ParquetSchemaDefinition.class, definition(Argument.of(OneCounter.class, any), counter("any")));
+            assertEquals("any", writeOne(mapper, directory.resolve("any.parquet"), type, new OneCounter<>(1)));
+        }
+    }
+
+    @Test
+    void thePrimarySchemaIsUsedIfThereAreSeveral(@TempDir Path directory) throws IOException {
+        try (ApplicationContext local = ApplicationContext.run(Map.of("spec.name", "ParquetMapperTest.primary"))) {
+            ParquetMapper mapper = local.getBean(ParquetMapper.class);
+            assertEquals("primary", writeOne(mapper, directory.resolve("primary.parquet"), Argument.of(TwiceCounter.class), new TwiceCounter(1)));
+        }
+    }
+
+    private static FileSchema counter(String name) {
+        return FileSchema.builder(name).primitive("count", PhysicalType.INT32, RepetitionType.REQUIRED).build();
+    }
+
+    private static <T> ParquetSchemaDefinition<T> definition(Argument<T> type, FileSchema schema) {
+        return new ParquetSchemaDefinition<>() {
+            @Override
+            public Argument<T> type() {
+                return type;
+            }
+
+            @Override
+            public FileSchema schema() {
+                return schema;
+            }
+        };
     }
 
     @Test
@@ -525,6 +766,14 @@ class ParquetMapperTest {
         }
     }
 
+    private <T> ByteBuffer write(Class<T> type, List<T> records) throws IOException {
+        InMemoryOutputFile file = OutputFile.inMemory();
+        try (ParquetRecordWriter<T> writer = parquet.writer(file, type)) {
+            writer.writeAll(records);
+        }
+        return file.buffer();
+    }
+
     private <T> List<T> read(ByteBuffer file, Class<T> type) throws IOException {
         try (ParquetRecordReader<T> reader = parquet.reader(InputFile.of(file), type)) {
             return list(reader);
@@ -585,6 +834,14 @@ class ParquetMapperTest {
     record ObjectCounter<T>(int count) {
     }
 
+    @Serdeable
+    record OneCounter<T>(int count) {
+    }
+
+    @Serdeable
+    record TwiceCounter(int count) {
+    }
+
     @Singleton
     @Requires(property = "spec.name", value = "ParquetMapperTest")
     static class VariableSchema<T extends Number> implements ParquetSchemaDefinition<VariableCounter<T>> {
@@ -597,7 +854,7 @@ class ParquetMapperTest {
 
         @Override
         public FileSchema schema() {
-            return GenericSchemas.counter("variable");
+            return counter("variable");
         }
     }
 
@@ -613,7 +870,23 @@ class ParquetMapperTest {
 
         @Override
         public FileSchema schema() {
-            return GenericSchemas.counter("pair");
+            return counter("pair");
+        }
+    }
+
+    @Factory
+    @Requires(property = "spec.name", value = "ParquetMapperTest.primary")
+    static class TwoSchemas {
+
+        @Singleton
+        ParquetSchemaDefinition<TwiceCounter> twice() {
+            return definition(Argument.of(TwiceCounter.class), counter("twice"));
+        }
+
+        @Singleton
+        @Primary
+        ParquetSchemaDefinition<TwiceCounter> twicePrimary() {
+            return definition(Argument.of(TwiceCounter.class), counter("primary"));
         }
     }
 
@@ -668,12 +941,13 @@ class ParquetMapperTest {
         }
 
         @Singleton
-        ParquetSchemaDefinition<ObjectCounter<Object>> objects() {
-            return definition(ObjectCounter.class, counter("objects"));
+        ParquetSchemaDefinition<OneCounter<String>> one() {
+            return definition(OneCounter.class, counter("one"));
         }
 
-        private static FileSchema counter(String name) {
-            return FileSchema.builder(name).primitive("count", PhysicalType.INT32, RepetitionType.REQUIRED).build();
+        @Singleton
+        ParquetSchemaDefinition<ObjectCounter<Object>> objects() {
+            return definition(ObjectCounter.class, counter("objects"));
         }
 
         @SuppressWarnings("unchecked")
@@ -760,6 +1034,14 @@ class ParquetMapperTest {
 
     @Serdeable
     record Plain(String name) {
+    }
+
+    @Serdeable
+    record Visit(int id, Place place) {
+    }
+
+    @Serdeable
+    record Place(String city, String zip) {
     }
 
     @Serdeable

@@ -53,11 +53,11 @@ sealed interface ColumnNode {
             throw new SerdeException("The Parquet schema exceeds the maximum nesting depth of " + maxDepth);
         }
         if (schema instanceof SchemaNode.PrimitiveNode primitive) {
-            return new Leaf(primitive.name(), Kind.of(primitive), primitive.type(), unit(primitive.logicalType()), bits(primitive), description(primitive));
+            return new Leaf(primitive.name(), Kind.of(primitive), primitive.type(), unit(primitive.logicalType()), bits(primitive), description(primitive), isText(primitive));
         }
         SchemaNode.GroupNode group = (SchemaNode.GroupNode) schema;
         if (group.isVariant()) {
-            return new Leaf(group.name(), Kind.UNSUPPORTED, PhysicalType.BYTE_ARRAY, null, 0, "VARIANT");
+            return new Leaf(group.name(), Kind.VARIANT, PhysicalType.BYTE_ARRAY, null, 0, "VARIANT", false);
         }
         SchemaNode element = group.getListElement();
         if (element != null) {
@@ -87,10 +87,21 @@ sealed interface ColumnNode {
             return "INT(" + type.bitWidth() + (type.isSigned() ? ")" : ", unsigned)");
         }
         Kind kind = Kind.of(node);
-        if (kind != Kind.UNSUPPORTED) {
+        if (kind != Kind.UNSUPPORTED && !(kind == Kind.BINARY && node.logicalType() != null)) {
             return kind.name();
         }
         return node.logicalType() == null ? node.type().name() : node.logicalType().toString();
+    }
+
+    /**
+     * Old writers do not mark text as such.
+     */
+    private static boolean isText(SchemaNode.PrimitiveNode node) {
+        return switch (Kind.of(node)) {
+            case TEXT, JSON -> true;
+            case BINARY -> node.type() == PhysicalType.BYTE_ARRAY && node.logicalType() == null;
+            default -> false;
+        };
     }
 
     private static LogicalType.@Nullable TimeUnit unit(@Nullable LogicalType type) {
@@ -120,13 +131,16 @@ sealed interface ColumnNode {
      * The values a leaf column takes.
      */
     enum Kind {
-        BOOLEAN, INT, LONG, FLOAT, DOUBLE, TEXT, BINARY, DATE, TIME, INSTANT, LOCAL_DATE_TIME, DECIMAL, UUID, UNSUPPORTED;
+        BOOLEAN, INT, LONG, FLOAT, DOUBLE, TEXT, JSON, BINARY, DATE, TIME, INSTANT, LOCAL_DATE_TIME, DECIMAL, UUID, VARIANT, UNSUPPORTED;
 
         private static Kind of(SchemaNode.PrimitiveNode node) {
             return switch (node.logicalType()) {
                 case LogicalType.StringType ignored -> TEXT;
                 case LogicalType.EnumType ignored -> TEXT;
-                case LogicalType.JsonType ignored -> TEXT;
+                case LogicalType.JsonType ignored -> JSON;
+                case LogicalType.BsonType ignored -> BINARY;
+                case LogicalType.GeometryType ignored -> BINARY;
+                case LogicalType.GeographyType ignored -> BINARY;
                 case LogicalType.DateType ignored -> DATE;
                 case LogicalType.TimeType time -> time.isAdjustedToUTC() ? UNSUPPORTED : TIME;
                 case LogicalType.TimestampType timestamp -> timestamp.isAdjustedToUTC() ? INSTANT : LOCAL_DATE_TIME;
@@ -163,17 +177,9 @@ sealed interface ColumnNode {
      * @param bits        The size of the smallest signed integer that holds every value of the column, or
      *                    0 if it does not hold integers
      * @param description A description of the type
+     * @param isText      Whether the values can be read as text
      */
-    record Leaf(String name, Kind kind, PhysicalType type, LogicalType.@Nullable TimeUnit unit, int bits, String description) implements ColumnNode {
-
-        /**
-         * Old writers do not mark text as such.
-         *
-         * @return Whether the values can be read as text
-         */
-        boolean isText() {
-            return kind == Kind.TEXT || kind == Kind.BINARY && type == PhysicalType.BYTE_ARRAY;
-        }
+    record Leaf(String name, Kind kind, PhysicalType type, LogicalType.@Nullable TimeUnit unit, int bits, String description, boolean isText) implements ColumnNode {
 
         @Override
         public int depth() {
@@ -230,6 +236,10 @@ sealed interface ColumnNode {
          * The names of the columns that were not selected.
          */
         final List<String> unread;
+        /**
+         * Whether the group is a reference to a file.
+         */
+        final boolean file;
         private final String name;
         private final Map<String, Integer> indexes;
         private @Nullable Keys keys;
@@ -254,6 +264,7 @@ sealed interface ColumnNode {
          */
         Struct(SchemaNode.GroupNode group, Predicate<String> selected, int depth, int maxDepth) throws SerdeException {
             this.name = group.name();
+            this.file = group.isFile();
             List<ColumnNode> included = new java.util.ArrayList<>();
             List<String> excluded = new java.util.ArrayList<>();
             for (SchemaNode child : group.children()) {
@@ -361,7 +372,7 @@ sealed interface ColumnNode {
 
         @Override
         public String description() {
-            return "group";
+            return file ? "FILE" : "group";
         }
 
         @Override

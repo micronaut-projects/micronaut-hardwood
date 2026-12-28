@@ -15,6 +15,7 @@
  */
 package io.micronaut.hardwood.serde;
 
+import dev.hardwood.metadata.FileMetaData;
 import dev.hardwood.reader.ParquetFileReader;
 import dev.hardwood.reader.RowReader;
 import io.micronaut.core.annotation.Internal;
@@ -80,6 +81,21 @@ final class DefaultRecordReader<T> implements ParquetRecordReader<T> {
         return Spliterators.spliteratorUnknownSize(records, Spliterator.ORDERED);
     }
 
+    @Override
+    public FileMetaData metadata() {
+        return file.getFileMetaData();
+    }
+
+    @Override
+    public FileMetaData metadata(int index) throws IOException {
+        return file.getFileMetaData(index);
+    }
+
+    @Override
+    public int fileCount() {
+        return file.getFileCount();
+    }
+
     private RecordIterator open() {
         requireOpen();
         try {
@@ -93,10 +109,19 @@ final class DefaultRecordReader<T> implements ParquetRecordReader<T> {
             if (options.skip() != null) {
                 builder.skip(options.skip());
             }
-            if (options.limit() != null) {
-                builder.head(options.limit());
+            Long limit = options.limit();
+            if (limit != null) {
+                // Hardwood takes no limit of zero. With one it still checks the filters, but does not read much
+                builder.head(Math.max(limit, 1));
             }
-            return new RecordIterator(builder.build());
+            if (options.tail() != null) {
+                builder.tail(options.tail());
+            }
+            RecordIterator records = new RecordIterator(builder.build());
+            if (limit != null && limit == 0) {
+                records.finish();
+            }
+            return records;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

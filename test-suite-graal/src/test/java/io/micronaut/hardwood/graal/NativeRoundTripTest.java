@@ -5,6 +5,7 @@ import dev.hardwood.OutputFile;
 import dev.hardwood.metadata.CompressionCodec;
 import dev.hardwood.reader.FilterPredicate;
 import dev.hardwood.reader.ParquetFileReader;
+import dev.hardwood.row.PqFile;
 import dev.hardwood.writer.Compression;
 import dev.hardwood.writer.RowWriteResult;
 import io.micronaut.context.ApplicationContext;
@@ -64,13 +65,17 @@ class NativeRoundTripTest {
             new Order.Address("Main Street", "London"),
             List.of(new Order.Line("tea", 2), new Order.Line("milk", 1)),
             Map.of("tea", 10, "milk", 0), Map.of(1, "rush"),
-            List.of(0.5f, -1f, 2f), Optional.of("SAVE10"), OptionalInt.of(2), 4.5),
+            List.of(0.5f, -1f, 2f), Optional.of("SAVE10"), OptionalInt.of(2), 4.5,
+            1.5f, Map.of("channel", "web", "steps", List.of(1, 2)), new Order.Address("High Street", null),
+            JsonNode.createObjectNode(Map.of("total", JsonNode.createNumberNode(new BigDecimal("12.50")))),
+            PqFile.external("s3://receipts/1.pdf")),
         new Order(2, ORDER_2_REF, Order.Status.OPEN, new BigDecimal("0.00"), BigInteger.ZERO,
             Duration.ZERO, LocalDate.EPOCH, LocalTime.MIDNIGHT,
             LocalDateTime.of(1970, 1, 1, 0, 0), Instant.EPOCH,
             OffsetDateTime.of(1970, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC), false,
             null, List.of(), Map.of(), Map.of(),
-            List.of(0f, 0f, 0f), Optional.empty(), OptionalInt.empty(), null));
+            List.of(0f, 0f, 0f), Optional.empty(), OptionalInt.empty(), null,
+            0, Map.of(), new Order.Address("High Street", "Leeds"), JsonNode.nullNode(), null));
 
     @Inject
     ParquetMapper parquet;
@@ -128,7 +133,8 @@ class NativeRoundTripTest {
             LocalDateTime.of(1970, 1, 1, 0, 0), Instant.EPOCH,
             OffsetDateTime.of(1970, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC), false,
             null, List.of(), Map.of(), Map.of(),
-            List.of(0f, 0f, 0f), Optional.empty(), OptionalInt.empty(), null);
+            List.of(0f, 0f, 0f), Optional.empty(), OptionalInt.empty(), null,
+            0, Map.of(), new Order.Address("High Street", "Leeds"), JsonNode.nullNode(), null);
         try (ParquetRecordWriter<Order> writer = parquet.writer(path, Order.class)) {
             assertInstanceOf(RowWriteResult.Staged.class, writer.tryWrite(ORDERS.getFirst()));
             assertInstanceOf(RowWriteResult.Rejected.class, writer.tryWrite(invalid));
@@ -161,6 +167,18 @@ class NativeRoundTripTest {
                 assertEquals(ORDERS, reader.stream().toList());
             }
             assertTrue(Files.exists(path));
+        }
+    }
+
+    @Test
+    void theMapperWorksWithoutAnApplicationContext(@TempDir Path directory) throws IOException {
+        Path path = directory.resolve("standalone.parquet");
+        try (ParquetMapper.CloseableParquetMapper mapper = ParquetMapper.create(Map.of("micronaut.hardwood.threads", 1));
+             ParquetRecordWriter<Order> writer = mapper.writer(path, Order.class)) {
+            writer.writeAll(ORDERS);
+        }
+        try (ParquetRecordReader<Order> reader = ParquetMapper.getDefault().reader(path, Order.class)) {
+            assertEquals(ORDERS, reader.stream().toList());
         }
     }
 

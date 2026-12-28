@@ -1,8 +1,11 @@
 package io.micronaut.hardwood.graal;
 
+import dev.hardwood.row.PqFile;
 import dev.hardwood.writer.ColumnEncoding;
 import io.micronaut.hardwood.annotation.ParquetField;
+import io.micronaut.hardwood.annotation.ParquetLogicalType;
 import io.micronaut.hardwood.annotation.ParquetSchema;
+import io.micronaut.json.tree.JsonNode;
 import io.micronaut.serde.annotation.Serdeable;
 import org.jspecify.annotations.Nullable;
 
@@ -44,7 +47,12 @@ public record Order(@ParquetField(encoding = ColumnEncoding.DELTA_BINARY_PACKED)
                     @ParquetField(dimensions = 3) List<Float> embedding,
                     Optional<String> coupon,
                     OptionalInt priority,
-                    @Nullable Double rating) {
+                    @Nullable Double rating,
+                    @ParquetField(logicalType = ParquetLogicalType.FLOAT16) float weight,
+                    @ParquetField(logicalType = ParquetLogicalType.JSON) Map<String, Object> attributes,
+                    @ParquetField(logicalType = ParquetLogicalType.JSON) Address billing,
+                    JsonNode source,
+                    @Nullable PqFile receipt) {
 
     public enum Status {
         OPEN, PAID

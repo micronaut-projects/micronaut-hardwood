@@ -56,9 +56,38 @@ class PersonSchemaTest extends Specification {
     void "writes rows with the generated schema"() {
         given:
         Path path = directory.resolve('people.parquet')
-        Person person = new Person(1, 'Ada', LocalDate.of(2026, 1, 5), ['555-0100', '555-0101'])
 
         when:
+        write(path, new Person(1, 'Ada', LocalDate.of(2026, 1, 5), ['555-0100', '555-0101']))
+
+        then:
+        try (def reader = ParquetFileReader.open(InputFile.of(path)); def rows = reader.rowReader()) {
+            assert rows.hasNext()
+            rows.next()
+            assert rows.getLong('id') == 1
+            assert rows.getString('name') == 'Ada'
+            assert rows.getDate('hired') == LocalDate.of(2026, 1, 5)
+            assert rows.getList('phones').strings() == ['555-0100', '555-0101']
+            assert !rows.hasNext()
+        }
+    }
+
+    void "writes no value for a property that is null"() {
+        given:
+        Path path = directory.resolve('people.parquet')
+
+        when:
+        write(path, new Person(1, 'Ada', null, null))
+
+        then:
+        try (def reader = ParquetFileReader.open(InputFile.of(path)); def rows = reader.rowReader()) {
+            rows.next()
+            assert rows.isNull('hired')
+            assert rows.isNull('phones')
+        }
+    }
+
+    private void write(Path path, Person person) {
         // tag::write[]
         def schema = PersonParquetSchema.SCHEMA
         try (def writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
@@ -73,17 +102,6 @@ class PersonSchemaTest extends Specification {
             }
         }
         // end::write[]
-
-        then:
-        try (def reader = ParquetFileReader.open(InputFile.of(path)); def rows = reader.rowReader()) {
-            assert rows.hasNext()
-            rows.next()
-            assert rows.getLong('id') == 1
-            assert rows.getString('name') == 'Ada'
-            assert rows.getDate('hired') == LocalDate.of(2026, 1, 5)
-            assert rows.getList('phones').strings() == ['555-0100', '555-0101']
-            assert !rows.hasNext()
-        }
     }
 
     void "writes rows with the shared context and configuration"() {

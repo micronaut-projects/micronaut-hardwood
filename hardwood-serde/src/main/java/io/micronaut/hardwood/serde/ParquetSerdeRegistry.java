@@ -15,6 +15,7 @@
  */
 package io.micronaut.hardwood.serde;
 
+import dev.hardwood.row.PqFile;
 import io.micronaut.context.BeanContext;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.convert.ConversionService;
@@ -40,7 +41,11 @@ import java.util.Objects;
 @Internal
 final class ParquetSerdeRegistry extends DefaultSerdeRegistry {
 
+    private static final NativeSerializer<PqFile> FILE_SERIALIZER = new NativeSerializer<>(FileReferenceSerde.INSTANCE, ParquetEncoder::encodeFile);
+    private static final NativeDeserializer<PqFile> FILE_DESERIALIZER = new NativeDeserializer<>(FileReferenceSerde.INSTANCE, ParquetDecoder::decodeFile);
+
     private final SerdeIntrospections introspections;
+    private final Documents documents;
     private final Map<Class<?>, NativeSerializer<?>> nativeSerializers = new HashMap<>();
     private final Map<Class<?>, NativeDeserializer<?>> nativeDeserializers = new HashMap<>();
 
@@ -53,6 +58,7 @@ final class ParquetSerdeRegistry extends DefaultSerdeRegistry {
         super(beanContext, introspections, conversionService, new ParquetConfiguration.Values(configuration),
             new ParquetConfiguration.Writing(serializationConfiguration), new ParquetConfiguration.Reading(deserializationConfiguration));
         this.introspections = introspections;
+        this.documents = new Documents(configuration);
         NativeSerializer.WRITERS.forEach((type, writer) -> nativeSerializers.put(type, nativeSerializer(type, writer)));
         NativeDeserializer.READERS.forEach((type, reader) -> nativeDeserializers.put(type, nativeDeserializer(type, reader)));
     }
@@ -78,9 +84,19 @@ final class ParquetSerdeRegistry extends DefaultSerdeRegistry {
         return introspections;
     }
 
+    /**
+     * @return Converts the columns that hold documents
+     */
+    Documents documents() {
+        return documents;
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public <T> Serializer<? super T> findSerializer(Argument<? extends T> type) throws SerdeException {
+        if (type.getType() == PqFile.class) {
+            return (Serializer<? super T>) FILE_SERIALIZER;
+        }
         Serializer<? super T> serializer = super.findSerializer(type);
         NativeSerializer<?> nativeSerializer = nativeSerializers.get(type.getType());
         // A serializer that the application declares for the type still applies
@@ -93,6 +109,9 @@ final class ParquetSerdeRegistry extends DefaultSerdeRegistry {
     @SuppressWarnings("unchecked")
     @Override
     public <T> Deserializer<? extends T> findDeserializer(Argument<? extends T> type) throws SerdeException {
+        if (type.getType() == PqFile.class) {
+            return (Deserializer<? extends T>) FILE_DESERIALIZER;
+        }
         Deserializer<? extends T> deserializer = super.findDeserializer(type);
         NativeDeserializer<?> nativeDeserializer = nativeDeserializers.get(type.getType());
         if (nativeDeserializer != null && nativeDeserializer.builtIn() == deserializer) {
