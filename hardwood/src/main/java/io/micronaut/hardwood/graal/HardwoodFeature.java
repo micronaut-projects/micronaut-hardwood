@@ -21,6 +21,7 @@ import org.graalvm.nativeimage.hosted.RuntimeClassInitialization;
 import org.graalvm.nativeimage.hosted.RuntimeJNIAccess;
 import org.graalvm.nativeimage.hosted.RuntimeReflection;
 import org.graalvm.nativeimage.hosted.RuntimeResourceAccess;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Registers Hardwood's optional compression codec libraries for GraalVM native-image builds when they
@@ -65,11 +66,10 @@ public final class HardwoodFeature implements Feature {
     }
 
     private static void registerZstd(BeforeAnalysisAccess access) {
-        Class<?> zstd = access.findClassByName("com.github.luben.zstd.Zstd");
+        Class<?> zstd = findCodec(access, "com.github.luben.zstd.Zstd");
         if (zstd == null) {
             return;
         }
-        RuntimeReflection.register(zstd);
         initializeAtRunTime(access, "com.github.luben.zstd.util.Native", "com.github.luben.zstd.Zstd");
         registerLibrary(zstd, LIBRARIES.zstd(zstdVersion(access)));
         Class<?> exception = access.findClassByName("com.github.luben.zstd.ZstdException");
@@ -89,11 +89,10 @@ public final class HardwoodFeature implements Feature {
     }
 
     private static void registerSnappy(BeforeAnalysisAccess access) {
-        Class<?> snappy = access.findClassByName("org.xerial.snappy.Snappy");
+        Class<?> snappy = findCodec(access, "org.xerial.snappy.Snappy");
         if (snappy == null) {
             return;
         }
-        RuntimeReflection.register(snappy);
         initializeAtRunTime(access, "org.xerial.snappy.Snappy", "org.xerial.snappy.SnappyLoader", "org.xerial.snappy.OSInfo");
         registerLibrary(snappy, LIBRARIES.snappy());
         Class<?> snappyNative = access.findClassByName("org.xerial.snappy.SnappyNative");
@@ -110,11 +109,10 @@ public final class HardwoodFeature implements Feature {
     }
 
     private static void registerLz4(BeforeAnalysisAccess access) {
-        Class<?> lz4Factory = access.findClassByName("net.jpountz.lz4.LZ4Factory");
+        Class<?> lz4Factory = findCodec(access, "net.jpountz.lz4.LZ4Factory");
         if (lz4Factory == null) {
             return;
         }
-        RuntimeReflection.register(lz4Factory);
         for (String name : LZ4_IMPLEMENTATIONS) {
             Class<?> impl = access.findClassByName(name);
             if (impl != null) {
@@ -127,17 +125,29 @@ public final class HardwoodFeature implements Feature {
         if (lz4Native != null) {
             RuntimeClassInitialization.initializeAtRunTime(lz4Native);
             registerLibrary(lz4Factory, LIBRARIES.lz4());
+            // The library looks for them when it is loaded, and lz4-java uses its Java implementation if that fails
+            registerForJni(access, "java.lang.OutOfMemoryError");
+            registerForJni(access, "java.lang.IllegalArgumentException");
+            registerForJni(access, "java.lang.IllegalStateException");
         }
     }
 
     private static void registerBrotli(BeforeAnalysisAccess access) {
-        Class<?> brotli = access.findClassByName("com.aayushatharva.brotli4j.Brotli4jLoader");
+        Class<?> brotli = findCodec(access, "com.aayushatharva.brotli4j.Brotli4jLoader");
         if (brotli == null) {
             return;
         }
-        RuntimeReflection.register(brotli);
         initializeAtRunTime(access, "com.aayushatharva.brotli4j.Brotli4jLoader", "dev.hardwood.internal.compression.BrotliLoader");
         registerLibrary(brotli, LIBRARIES.brotli());
+    }
+
+    /**
+     * Hardwood looks for the class of every codec, and only expects that a class is not found. In an image with
+     * exact reachability metadata that is an error of another type, unless the name is registered.
+     */
+    private static @Nullable Class<?> findCodec(BeforeAnalysisAccess access, String className) {
+        RuntimeReflection.registerClassLookup(className);
+        return access.findClassByName(className);
     }
 
     private static void initializeAtRunTime(BeforeAnalysisAccess access, String... classNames) {
@@ -158,7 +168,8 @@ public final class HardwoodFeature implements Feature {
     }
 
     /**
-     * By its name on the class path, so that it does not matter whether the codec is in a JAR.
+     * By its name on the class path, so that it does not matter whether the codec is in a JAR. The other files that
+     * the codecs look for are in {@code reachability-metadata.json}, which can also register that a file is missing.
      */
     private static void registerLibrary(Class<?> codec, String name) {
         RuntimeResourceAccess.addResource(codec.getModule(), name);
