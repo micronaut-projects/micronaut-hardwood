@@ -14,5 +14,6 @@ files:
   filesReading: Reading
   filesConfiguration: Configuration
   filesHardwood: Using the Hardwood API
+  filesNative: GraalVM Native Image
 repository: Repository
 releaseHistory: Release History

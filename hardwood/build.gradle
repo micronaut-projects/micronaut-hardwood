@@ -7,9 +7,18 @@ dependencies {
     api libs.managed.hardwood.core
     // Generated schema definitions are annotated with @GeneratedSource
     api mnSourcegen.micronaut.sourcegen.annotations
+    compileOnly mn.graalvm.nativeimage
 
     testImplementation mnTest.junit.jupiter.api
     testImplementation mnTest.junit.jupiter.params
+    // Their JARs have the native libraries for all platforms
+    testRuntimeOnly libs.zstd.jni
+    testRuntimeOnly libs.snappy.java
+    testRuntimeOnly libs.lz4.java
+    // The native libraries of Brotli are artifacts of their own
+    ['linux-x86_64', 'linux-aarch64', 'osx-x86_64', 'osx-aarch64', 'windows-x86_64'].each {
+        testRuntimeOnly "com.aayushatharva.brotli4j:native-$it:${libs.versions.brotli4j.get()}"
+    }
     testRuntimeOnly mnTest.junit.jupiter.engine
     testRuntimeOnly mnTest.junit.platform.launcher
     testRuntimeOnly mnLogging.logback.classic

@@ -10,6 +10,7 @@ Micronaut Hardwood reads and writes [Apache Parquet](https://parquet.apache.org)
 - `benchmarks/` compares the encoder and decoder with rows written and read by hand: `./gradlew :micronaut-benchmarks:jmh`.
 - `hardwood-bom/` is the BOM. It manages the `dev.hardwood` artifacts but not the compression libraries Hardwood uses, because other modules use those too.
 - `test-suite/`, `test-suite-kotlin/` and `test-suite-groovy/` compile the guide's examples in a normal build. The guide includes their sources as snippets, one tab for each language, so an example needs all three. Only the Groovy suite uses Micronaut 5.3, because older versions do not compile generated sources in a Groovy build.
+- `test-suite-graal/` writes and reads a file with columns of most kinds. `./gradlew :test-suite-graal:nativeTest` runs it in a native image and needs GraalVM. It also runs `ExactMetadataCheck` in a second image, which fails for everything that `HardwoodFeature` does not register.
 - `buildSrc/src/main/groovy/io.micronaut.build.internal.hardwood-*.gradle` holds the convention plugins.
 - `.agents/skills/` is shared agent guidance synced from micronaut-project-template.
 

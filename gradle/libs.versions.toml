@@ -24,6 +24,11 @@ micronaut-sourcegen = "2.2.4"
 duckdb = "2.0.1.0"
 jmh = "1.37"
 jmh-plugin = "0.7.4"
+# Test-only codec libraries (intentionally NOT managed- prefixed so they stay out of hardwood-bom)
+zstd-jni = "1.5.7-17"
+snappy-java = "1.1.10.12"
+lz4-java = "1.14.0"
+brotli4j = "1.24.0"
 # Managed versions appear in the BOM
 managed-hardwood = "1.1.0.Final"
 
@@ -38,6 +43,12 @@ duckdb-jdbc = { module = "org.duckdb:duckdb_jdbc", version.ref = "duckdb" }
 
 jmh-core = { module = "org.openjdk.jmh:jmh-core", version.ref = "jmh" }
 jmh-generator-annprocess = { module = "org.openjdk.jmh:jmh-generator-annprocess", version.ref = "jmh" }
+
+# Optional compression codecs used by the tests of the native image support
+zstd-jni = { module = "com.github.luben:zstd-jni", version.ref = "zstd-jni" }
+snappy-java = { module = "org.xerial.snappy:snappy-java", version.ref = "snappy-java" }
+lz4-java = { module = "at.yawk.lz4:lz4-java", version.ref = "lz4-java" }
+brotli4j = { module = "com.aayushatharva.brotli4j:brotli4j", version.ref = "brotli4j" }
 
 #
 # Managed dependencies appear in the BOM

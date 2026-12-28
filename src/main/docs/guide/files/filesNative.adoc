@@ -1,0 +1,6 @@
+Generated schemas and the api:hardwood.serde.ParquetMapper[] work in a GraalVM native image without configuration. You do not have to register your types for reflection.
+
+`micronaut-hardwood` includes a GraalVM native-image `Feature` (`io.micronaut.hardwood.graal.HardwoodFeature`) that is discovered automatically and registers Hardwood's optional compression libraries whenever they are on the class path:
+
+* `UNCOMPRESSED` and `GZIP` work out of the box.
+* `ZSTD` (`com.github.luben:zstd-jni`), `SNAPPY` (`org.xerial.snappy:snappy-java`), `LZ4_RAW` (`at.yawk.lz4:lz4-java`), and `BROTLI` (`com.aayushatharva.brotli4j:brotli4j`) are automatically enabled for reading and writing when their dependency is present. Brotli4j also needs the artifact with the native library for the platform that the image is built for, such as `com.aayushatharva.brotli4j:native-linux-x86_64`.
