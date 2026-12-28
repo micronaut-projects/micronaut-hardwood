@@ -29,7 +29,6 @@ import io.micronaut.core.type.Argument;
 import io.micronaut.serde.Decoder;
 import io.micronaut.serde.Keys;
 import io.micronaut.serde.KeysAwareDecoder;
-import io.micronaut.serde.SerdeIntrospections;
 import io.micronaut.serde.exceptions.SerdeException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -50,6 +49,7 @@ import java.util.function.BiConsumer;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -257,7 +257,7 @@ class ParquetDecoderTest {
 
     @Test
     void aColumnThatWasNotReadButIsWantedIsNotLost() throws IOException {
-        RequiredColumns required = new RequiredColumns(context.getBean(SerdeIntrospections.class));
+        RequiredColumns required = new RequiredColumns(ParquetFixture.registry(context));
         ColumnNode.Struct columns = new ColumnNode.Struct(SCHEMA.getRootNode(), "int"::equals);
         try (ParquetFileReader reader = reader(1); RowReader rows = reader.rowReader()) {
             rows.next();
@@ -270,7 +270,7 @@ class ParquetDecoderTest {
 
     @Test
     void decodeArbitraryEnforcesMaximumNestingDepth() throws IOException {
-        RequiredColumns required = new RequiredColumns(context.getBean(SerdeIntrospections.class));
+        RequiredColumns required = new RequiredColumns(ParquetFixture.registry(context));
         ColumnNode.Struct columns = new ColumnNode.Struct(SCHEMA.getRootNode(), column -> true);
         try (ParquetFileReader reader = reader(1); RowReader rows = reader.rowReader()) {
             rows.next();
@@ -288,8 +288,11 @@ class ParquetDecoderTest {
 
     private Decoder open(RowReader rows, String column) throws IOException {
         Decoder object = decoder(rows).decodeObject();
-        while (!column.equals(object.decodeKey())) {
+        String key = object.decodeKey();
+        while (!column.equals(key)) {
+            assertNotNull(key, () -> "The column [" + column + "] was not read");
             object.skipValue();
+            key = object.decodeKey();
         }
         return column.equals("list") ? object.decodeArray() : object.decodeObject();
     }
@@ -299,7 +302,8 @@ class ParquetDecoderTest {
     }
 
     private ParquetDecoder decoder(RowReader rows, FileSchema schema) throws SerdeException {
-        return ParquetDecoder.of(rows, new ColumnNode.Struct(schema.getRootNode(), column -> true), new RequiredColumns(context.getBean(SerdeIntrospections.class)), ParquetFixture.registry(context).documents());
+        ParquetSerdeRegistry registry = ParquetFixture.registry(context);
+        return ParquetDecoder.of(rows, new ColumnNode.Struct(schema.getRootNode(), column -> true), new RequiredColumns(registry), registry.documents());
     }
 
     private static ParquetFileReader reader(Integer... records) throws IOException {

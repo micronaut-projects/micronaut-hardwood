@@ -15,6 +15,7 @@
  */
 package io.micronaut.hardwood.serde;
 
+import io.micronaut.context.BeanContext;
 import io.micronaut.context.Qualifier;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
@@ -22,7 +23,6 @@ import io.micronaut.core.type.WildcardArgument;
 import io.micronaut.hardwood.ParquetSchemaDefinition;
 import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.BeanType;
-import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.function.Predicate;
@@ -34,84 +34,67 @@ import java.util.stream.Stream;
  * of {@code Box<Long>} is not the one of {@code Box<String>}. A schema that is declared for {@code Box<?>} is
  * used if there is none for the type arguments that are asked for.
  *
- * @param type The type that is written
+ * @param type        The type that is written
+ * @param beanContext The context, to get the instances of beans that do not declare the type of their schema
  */
 @Internal
 @SuppressWarnings("rawtypes")
-record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchemaDefinition> {
+record SchemaOfTypeQualifier(Argument<?> type, BeanContext beanContext) implements Qualifier<ParquetSchemaDefinition> {
 
     @Override
     public <B extends BeanType<ParquetSchemaDefinition>> Stream<B> reduce(Class<ParquetSchemaDefinition> beanType, Stream<B> candidates) {
-        List<B> sameClass = matching(candidates.toList(), described -> described.getType() == type.getType());
-        List<B> sameType = matching(sameClass, described -> isSame(described, type));
-        if (!sameType.isEmpty()) {
-            return sameType.stream();
+        List<Candidate<B>> sameClass = candidates.map(this::describe)
+            .filter(candidate -> candidate.type().getType() == type.getType())
+            .toList();
+        List<Candidate<B>> selected = matching(sameClass, candidate -> isSame(candidate.type(), type, candidate.declared()));
+        if (selected.isEmpty()) {
+            selected = matching(sameClass, candidate -> isForAnyArguments(candidate.type()));
         }
-        List<B> forAnyArguments = matching(sameClass, SchemaOfTypeQualifier::isForAnyArguments);
-        // Without type arguments any schema of the class will do, if there is only one
-        return forAnyArguments.isEmpty() && type.getTypeParameters().length == 0 ? sameClass.stream() : forAnyArguments.stream();
+        if (selected.isEmpty() && type.getTypeParameters().length == 0) {
+            // Without type arguments any schema of the class will do, if there is only one
+            selected = sameClass;
+        }
+        return selected.stream().map(Candidate::bean);
     }
 
-    /**
-     * Match programmatically registered {@link ParquetSchemaDefinition} instances using {@link ParquetSchemaDefinition#type()}.
-     *
-     * @param candidates The candidate instances
-     * @param requested  The requested argument
-     * @return The unique matching definition, or null if none match
-     */
-    static @Nullable ParquetSchemaDefinition<?> matchInstance(List<ParquetSchemaDefinition> candidates, Argument<?> requested) {
-        List<ParquetSchemaDefinition> sameClass = candidates.stream()
-            .filter(candidate -> candidate.type().getType() == requested.getType())
-            .toList();
-        List<ParquetSchemaDefinition> sameType = sameClass.stream()
-            .filter(candidate -> isSame(candidate.type(), requested))
-            .toList();
-        if (sameType.size() == 1) {
-            return sameType.getFirst();
-        }
-        if (!sameType.isEmpty()) {
-            return null;
-        }
-        List<ParquetSchemaDefinition> forAnyArguments = sameClass.stream()
-            .filter(candidate -> isForAnyArguments(candidate.type()))
-            .toList();
-        if (forAnyArguments.size() == 1) {
-            return forAnyArguments.getFirst();
-        }
-        return forAnyArguments.isEmpty() && requested.getTypeParameters().length == 0 && sameClass.size() == 1
-            ? sameClass.getFirst()
-            : null;
+    private static <B> List<Candidate<B>> matching(List<Candidate<B>> candidates, Predicate<Candidate<B>> predicate) {
+        return candidates.stream().filter(predicate).toList();
     }
 
-    private static <B extends BeanType<ParquetSchemaDefinition>> List<B> matching(List<B> candidates, Predicate<Argument<?>> described) {
-        return candidates.stream().filter(candidate -> isDescribed(candidate, described)).toList();
-    }
-
-    private static boolean isDescribed(BeanType<ParquetSchemaDefinition> candidate, Predicate<Argument<?>> described) {
-        return candidate instanceof BeanDefinition<ParquetSchemaDefinition> definition
-            && definition.getTypeArguments(ParquetSchemaDefinition.class).stream().limit(1).anyMatch(described);
+    @SuppressWarnings("unchecked")
+    private <B extends BeanType<ParquetSchemaDefinition>> Candidate<B> describe(B bean) {
+        BeanDefinition<ParquetSchemaDefinition> definition = (BeanDefinition<ParquetSchemaDefinition>) bean;
+        List<Argument<?>> declared = definition.getTypeArguments(ParquetSchemaDefinition.class);
+        // The bean of an instance that was registered with the context has no type arguments
+        return declared.isEmpty()
+            ? new Candidate<>(bean, beanContext.getBean(definition).type(), false)
+            : new Candidate<>(bean, declared.getFirst(), true);
     }
 
     /**
      * {@link Argument#equalsType(Argument)} does not do, because it also compares the names of the type
      * parameters, which an argument that is created by hand does not have, and ignores wildcards.
+     *
+     * @param described The type of a schema
+     * @param requested The type that is asked for
+     * @param declared  Whether the type of the schema was read from the declaration of a bean, which can have
+     *                  open type variables. In {@code Argument.of(Box.class, String.class)} String is one too
      */
-    private static boolean isSame(Argument<?> described, Argument<?> requested) {
+    private static boolean isSame(Argument<?> described, Argument<?> requested, boolean declared) {
         if (described instanceof WildcardArgument<?> wildcard) {
             return requested instanceof WildcardArgument<?> other
-                && areSame(wildcard.getUpperBounds(), other.getUpperBounds())
-                && areSame(wildcard.getLowerBounds(), other.getLowerBounds());
+                && areSame(wildcard.getUpperBounds(), other.getUpperBounds(), declared)
+                && areSame(wildcard.getLowerBounds(), other.getLowerBounds(), declared);
         }
-        // Only a declaration has a type variable that is open. Argument.of(Box.class, String.class) calls String one too
-        return !described.isTypeVariable()
+        return !(declared && described.isTypeVariable())
             && !(requested instanceof WildcardArgument<?>)
             && described.getType() == requested.getType()
-            && areSame(List.of(described.getTypeParameters()), List.of(requested.getTypeParameters()));
+            && areSame(List.of(described.getTypeParameters()), List.of(requested.getTypeParameters()), declared);
     }
 
-    private static boolean areSame(List<Argument<?>> described, List<Argument<?>> requested) {
+    private static boolean areSame(List<Argument<?>> described, List<Argument<?>> requested, boolean declared) {
         return described.size() == requested.size()
-            && IntStream.range(0, described.size()).allMatch(i -> isSame(described.get(i), requested.get(i)));
+            && IntStream.range(0, described.size()).allMatch(i -> isSame(described.get(i), requested.get(i), declared));
     }
 
     /**
@@ -119,7 +102,18 @@ record SchemaOfTypeQualifier(Argument<?> type) implements Qualifier<ParquetSchem
      * the same here, and what is known of {@code T} does not tell which type arguments it allows.
      */
     private static boolean isForAnyArguments(Argument<?> described) {
-        return Stream.of(described.getTypeParameters()).allMatch(parameter -> parameter instanceof WildcardArgument<?> wildcard
+        return described.getTypeParameters().length > 0 && Stream.of(described.getTypeParameters()).allMatch(parameter -> parameter instanceof WildcardArgument<?> wildcard
             && !wildcard.hasLowerBound() && wildcard.getUpperBounds().stream().allMatch(bound -> bound.getType() == Object.class));
+    }
+
+    /**
+     * A bean and the type of its schema.
+     *
+     * @param bean     The bean
+     * @param type     The type of the schema
+     * @param declared Whether the type was read from the declaration of the bean, and not from its instance
+     * @param <B>      The type of the bean
+     */
+    private record Candidate<B>(B bean, Argument<?> type, boolean declared) {
     }
 }

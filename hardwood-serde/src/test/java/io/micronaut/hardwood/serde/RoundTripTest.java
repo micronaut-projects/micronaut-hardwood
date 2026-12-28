@@ -19,8 +19,10 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonValue;
+import com.fasterxml.jackson.annotation.JsonView;
 import dev.hardwood.metadata.LogicalType.TimeUnit;
 import dev.hardwood.InMemoryOutputFile;
+import dev.hardwood.InputFile;
 import dev.hardwood.OutputFile;
 import dev.hardwood.schema.FileSchema;
 import dev.hardwood.writer.ParquetFileWriter;
@@ -266,6 +268,39 @@ class RoundTripTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aFormatDoesNotChangeTheColumnOfADate(boolean runtimeSerializers) throws IOException {
+        Formats formats = new Formats(LocalDate.EPOCH, INSTANT, LocalTime.NOON);
+
+        assertSameAsByHand(runtimeSerializers, Formats.class, List.of(formats), (row, value) -> row
+            .setDate("object", LocalDate.EPOCH)
+            .setTimestamp("text", INSTANT)
+            .setTime("array", LocalTime.NOON));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aPropertyOfAnotherViewIsNull(boolean runtimeSerializers) throws IOException {
+        try (ApplicationContext context = ApplicationContext.run(Map.of("micronaut.serde.serialization.disable-generated-serializer", runtimeSerializers,
+            "micronaut.serde.deserialization.disable-generated-deserializer", runtimeSerializers))) {
+            FileSchema schema = ParquetFixture.schema(context, Account.class);
+            List<Account> accounts = List.of(new Account("a", "secret"));
+
+            assertEquals(
+                ParquetFixture.byHand(schema, accounts, (row, value) -> row.setString("name", "a").setString("notes", "secret")),
+                ParquetFixture.encode(context, Account.class, schema, Views.Internal.class, accounts));
+            assertEquals(
+                ParquetFixture.byHand(schema, accounts, (row, value) -> row.setString("name", "a").setNull("notes")),
+                ParquetFixture.encode(context, Account.class, schema, Views.Public.class, accounts));
+
+            Argument<Account> type = Argument.of(Account.class);
+            InputFile file = InputFile.of(ParquetFixture.encode(context, Account.class, accounts));
+            assertEquals(accounts, ParquetFixture.decode(context, type, Views.Internal.class, file));
+            assertEquals(List.of(new Account("a", null)), ParquetFixture.decode(context, type, Views.Public.class, file));
+        }
+    }
+
     private static <T> void assertSameAsByHand(boolean runtimeSerializers, Class<T> type, List<T> records, BiConsumer<StructBuilder, T> filler) throws IOException {
         try (ApplicationContext context = ApplicationContext.run(Map.of("micronaut.serde.serialization.disable-generated-serializer", runtimeSerializers,
             "micronaut.serde.deserialization.disable-generated-deserializer", runtimeSerializers))) {
@@ -375,6 +410,26 @@ class RoundTripTest {
                 Map<String, LocalTime> times, Map<String, LocalDateTime> dateTimes, Map<String, Instant> instants,
                 Map<String, @ParquetField(precision = 10, scale = 2) BigDecimal> decimals, Map<String, UUID> uuids,
                 Map<String, Address> structs, Map<String, List<Integer>> lists, Map<String, Map<String, Integer>> maps) {
+    }
+
+    interface Views {
+        interface Public {
+        }
+
+        interface Internal {
+        }
+    }
+
+    @Serdeable
+    @ParquetSchema
+    record Formats(@JsonFormat(shape = JsonFormat.Shape.OBJECT) LocalDate object,
+                   @JsonFormat(shape = JsonFormat.Shape.STRING) Instant text,
+                   @JsonFormat(shape = JsonFormat.Shape.ARRAY) LocalTime array) {
+    }
+
+    @Serdeable
+    @ParquetSchema
+    record Account(String name, @JsonView(Views.Internal.class) @Nullable String notes) {
     }
 
     @Serdeable
