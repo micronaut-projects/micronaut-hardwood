@@ -132,7 +132,7 @@ final class ParquetSchemaSourceGen {
             .build();
         TypeDef elementType = TypeDef.erasure(element);
         TypeDef argumentType = TypeDef.parameterized(Argument.class, elementType);
-        FieldDef typeField = FieldDef.builder(TYPE_FIELD)
+        FieldDef typeField = FieldDef.builder(unique(TYPE_FIELD, typeNames(element)))
             .ofType(argumentType)
             .addModifiers(Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
             .initializer(ARGUMENT.invokeStatic(method(Argument.class, "of", Class.class), ExpressionDef.constant(elementType)))
@@ -174,9 +174,16 @@ final class ParquetSchemaSourceGen {
     }
 
     /**
+     * The simple names of the type and of the types that enclose it. The generated class refers to them, so
+     * no field can have such a name: Kotlin would take {@code URL} for the field.
+     */
+    private static Set<String> typeNames(ClassElement element) {
+        return new HashSet<>(List.of(element.getSimpleName().split("\\$")));
+    }
+
+    /**
      * Name the constants for the columns after the properties, because a column name can be any text. A
-     * name that is taken gets an underscore at the end. That includes the name of the type, which the
-     * generated class refers to: Kotlin would take {@code URL} for the constant.
+     * name that is taken gets an underscore at the end. That includes the names of the type.
      *
      * <p>A column of a struct has a constant with its path, as filters need it. The columns of the type itself
      * choose their names first, so that a nested one cannot change them. A path that two nodes of the schema
@@ -187,7 +194,7 @@ final class ParquetSchemaSourceGen {
      * @return The names or paths of the columns by the names of their constants
      */
     private static Map<String, String> constants(ClassElement element, List<Column> columns) {
-        Set<String> taken = new HashSet<>(List.of(element.getSimpleName().split("\\$")));
+        Set<String> taken = typeNames(element);
         taken.add(SCHEMA_FIELD);
         Map<String, String> constants = new LinkedHashMap<>();
         columns.forEach(column -> constants.put(unique(constantName(column.property()), taken), column.name()));
