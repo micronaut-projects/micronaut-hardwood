@@ -78,7 +78,8 @@ loadScripts(document, 'script');</script>
 <p>For a type <code>Person</code> the <code>micronaut-hardwood-processor</code> module generates a
 <code>PersonParquetSchema</code> class in the same package. It is a bean implementing
 <a href="../ParquetSchemaDefinition.html" title="interface in io.micronaut.hardwood"><code>ParquetSchemaDefinition</code></a>, and its <code>SCHEMA</code> constant is available
-without a bean context.</p>
+without a bean context. The class also has a constant with the name of each column, called after the
+property: that of <code>fullName</code> is <code>FULL_NAME</code>.</p>
 
 <p>Every property that Micronaut Serialization writes becomes a column, named as Micronaut
 Serialization names it. Primitive properties and references are <code>REQUIRED</code>. Properties that are

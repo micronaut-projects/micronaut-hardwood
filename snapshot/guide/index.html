@@ -306,6 +306,9 @@ record Person(long id,
 </div>
 </div>
 <div class="paragraph">
+<p>It also has a constant with the name of each column, such as <code>PersonParquetSchema.ID</code>, for <a href="#filesHardwood">Hardwood&#8217;s own API</a>.</p>
+</div>
+<div class="paragraph">
 <p>Inject the <a href="../api/io/micronaut/hardwood/serde/ParquetMapper.html">ParquetMapper</a> to write a file:</p>
 </div>
 <div class="listingblock multi-language-sample">
@@ -750,6 +753,12 @@ record Employee(long id,
                 @JsonIgnore String password) {
 }</code></pre>
 </div>
+</div>
+<div class="paragraph">
+<p>The generated class has a constant for each of these names, called after the property: <code>EmployeeParquetSchema.ID</code>, and <code>EmployeeParquetSchema.FULL_NAME</code> with the value <code>full_name</code>. If a constant would have the same name as another one, as <code>SCHEMA</code> or as the type, it gets an underscore at the end: that of a property <code>schema</code> is <code>SCHEMA_</code>. The columns of a nested type have constants if you annotate that type with <a href="../api/io/micronaut/hardwood/annotation/ParquetSchema.html">@ParquetSchema</a> too.</p>
+</div>
+<div class="paragraph">
+<p>In Java and Kotlin the constants can also be the values of annotations, and in Java the labels of a <code>switch</code>. This needs a source generator, such as the one for Java that this module brings. SourceGen&#8217;s bytecode generator does not write their values as constants, so with it you can only use them in ordinary code, such as <code>row.setLong(EmployeeParquetSchema.ID, 1)</code>.</p>
 </div>
 <div class="paragraph">
 <p>The naming strategy has to be one of the strategies Micronaut Serialization provides, because the names are resolved at compile time. The global <code>micronaut.serde.property-naming-strategy</code> setting does not change the generated schema.</p>
@@ -1265,7 +1274,7 @@ On JDK 24 and later, Hardwood calls <code>libdeflate</code> through the Foreign 
 
 
 <div class="paragraph">
-<p>To work with the rows or columns of a file directly, use Hardwood&#8217;s own API with the generated schema. You do not need it for filters, which are among the <a href="../api/io/micronaut/hardwood/serde/ParquetReadOptions.html">ParquetReadOptions</a>, or to declare the columns that a file is sorted by, which the <code>writerConfig</code> of the <a href="../api/io/micronaut/hardwood/serde/ParquetWriteOptions.html">ParquetWriteOptions</a> can do. The <code>micronaut-hardwood</code> module is enough for Hardwood&#8217;s API:</p>
+<p>To work with the rows or columns of a file directly, use Hardwood&#8217;s own API with the generated schema and its constants for the column names. You do not need it for filters, which are among the <a href="../api/io/micronaut/hardwood/serde/ParquetReadOptions.html">ParquetReadOptions</a>, or to declare the columns that a file is sorted by, which the <code>writerConfig</code> of the <a href="../api/io/micronaut/hardwood/serde/ParquetWriteOptions.html">ParquetWriteOptions</a> can do. The <code>micronaut-hardwood</code> module is enough for Hardwood&#8217;s API:</p>
 </div>
 <div class="paragraph">
 <p>        <div class="listingblock multi-language-sample">
@@ -1299,11 +1308,11 @@ runtime = [
 try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
     RowWriter rows = writer.rowWriter();
     rows.writeRow(row -&gt; {
-        row.setLong("id", person.id())
-            .setString("name", person.name())
-            .setDate("hired", person.hired());
+        row.setLong(PersonParquetSchema.ID, person.id())
+            .setString(PersonParquetSchema.NAME, person.name())
+            .setDate(PersonParquetSchema.HIRED, person.hired());
         if (person.phones() != null) {
-            row.setList("phones", phones -&gt; person.phones().forEach(phones::addString));
+            row.setList(PersonParquetSchema.PHONES, phones -&gt; person.phones().forEach(phones::addString));
         }
     });
 }</code></pre>
@@ -1315,11 +1324,11 @@ try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), sc
 ParquetFileWriter.create(OutputFile.of(path), schema).use { writer -&gt;
     val rows = writer.rowWriter()
     rows.writeRow { row -&gt;
-        row.setLong("id", person.id)
-            .setString("name", person.name)
-            .setDate("hired", person.hired)
+        row.setLong(PersonParquetSchema.ID, person.id)
+            .setString(PersonParquetSchema.NAME, person.name)
+            .setDate(PersonParquetSchema.HIRED, person.hired)
         person.phones?.let { numbers -&gt;
-            row.setList("phones") { phones -&gt; numbers.forEach { phones.addString(it) } }
+            row.setList(PersonParquetSchema.PHONES) { phones -&gt; numbers.forEach { phones.addString(it) } }
         }
     }
 }</code></pre>
@@ -1331,11 +1340,11 @@ ParquetFileWriter.create(OutputFile.of(path), schema).use { writer -&gt;
 try (def writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
     def rows = writer.rowWriter()
     rows.writeRow { row -&gt;
-        row.setLong('id', person.id())
-            .setString('name', person.name())
-            .setDate('hired', person.hired())
+        row.setLong(PersonParquetSchema.ID, person.id())
+            .setString(PersonParquetSchema.NAME, person.name())
+            .setDate(PersonParquetSchema.HIRED, person.hired())
         if (person.phones() != null) {
-            row.setList('phones') { phones -&gt; person.phones().each { phones.addString(it) } }
+            row.setList(PersonParquetSchema.PHONES) { phones -&gt; person.phones().each { phones.addString(it) } }
         }
     }
 }</code></pre>
@@ -1347,30 +1356,30 @@ try (def writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
 <div class="listingblock multi-language-sample">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">WriterConfig config = personSchema.configure(writerConfiguration.newBuilder())
-    .sortingColumns(SortingColumn.ascending("id", NullOrder.NULLS_LAST))
+    .sortingColumns(SortingColumn.ascending(PersonParquetSchema.ID, NullOrder.NULLS_LAST))
     .build();
 try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), personSchema.schema(), hardwoodContext, config)) {
-    writer.rowWriter().writeRow(row -&gt; row.setLong("id", 1).setString("name", "Ada"));
+    writer.rowWriter().writeRow(row -&gt; row.setLong(PersonParquetSchema.ID, 1).setString(PersonParquetSchema.NAME, "Ada"));
 }</code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">val config = personSchema.configure(writerConfiguration.newBuilder())
-    .sortingColumns(SortingColumn.ascending("id", NullOrder.NULLS_LAST))
+    .sortingColumns(SortingColumn.ascending(PersonParquetSchema.ID, NullOrder.NULLS_LAST))
     .build()
 ParquetFileWriter.create(OutputFile.of(path), personSchema.schema(), hardwoodContext, config).use { writer -&gt;
-    writer.rowWriter().writeRow { row -&gt; row.setLong("id", 1).setString("name", "Ada") }
+    writer.rowWriter().writeRow { row -&gt; row.setLong(PersonParquetSchema.ID, 1).setString(PersonParquetSchema.NAME, "Ada") }
 }</code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">def config = personSchema.configure(writerConfiguration.newBuilder())
-    .sortingColumns(SortingColumn.ascending('id', NullOrder.NULLS_LAST))
+    .sortingColumns(SortingColumn.ascending(PersonParquetSchema.ID, NullOrder.NULLS_LAST))
     .build()
 try (def writer = ParquetFileWriter.create(OutputFile.of(path), personSchema.schema(), hardwoodContext, config)) {
-    writer.rowWriter().writeRow { row -&gt; row.setLong('id', 1).setString('name', 'Ada') }
+    writer.rowWriter().writeRow { row -&gt; row.setLong(PersonParquetSchema.ID, 1).setString(PersonParquetSchema.NAME, 'Ada') }
 }</code></pre>
 </div>
 </div>
