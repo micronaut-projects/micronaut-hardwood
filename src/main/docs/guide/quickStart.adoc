@@ -20,7 +20,7 @@ compileOnly("io.micronaut:micronaut-inject-groovy")
 compileOnly("io.micronaut.hardwood:micronaut-hardwood-processor")
 ----
 
-Groovy code in the same module can read a static field of the generated class, as in `PersonParquetSchema.SCHEMA`, but cannot use the class as a type. Inject a `ParquetSchemaDefinition<Person>` instead.
+Groovy code in the same module can read a static field of the generated class, as in `PersonParquetSchema.SCHEMA`, except from a static method or field. It cannot use the class as a type: inject a `ParquetSchemaDefinition<Person>` instead.
 
 Annotate a type with ann:hardwood.annotation.ParquetSchema[], and with ann:serde.annotation.Serdeable[] so that it can be read and written:
 

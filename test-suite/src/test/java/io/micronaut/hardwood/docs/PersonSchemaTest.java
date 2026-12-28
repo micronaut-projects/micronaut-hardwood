@@ -64,8 +64,32 @@ class PersonSchemaTest {
     @Test
     void writesRowsWithTheGeneratedSchema(@TempDir Path directory) throws IOException {
         Path path = directory.resolve("people.parquet");
-        Person person = new Person(1, "Ada", LocalDate.of(2026, 1, 5), List.of("555-0100", "555-0101"));
+        write(path, new Person(1, "Ada", LocalDate.of(2026, 1, 5), List.of("555-0100", "555-0101")));
 
+        try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(path)); RowReader rows = reader.rowReader()) {
+            assertTrue(rows.hasNext());
+            rows.next();
+            assertEquals(1, rows.getLong("id"));
+            assertEquals("Ada", rows.getString("name"));
+            assertEquals(LocalDate.of(2026, 1, 5), rows.getDate("hired"));
+            assertEquals(List.of("555-0100", "555-0101"), rows.getList("phones").strings());
+            assertFalse(rows.hasNext());
+        }
+    }
+
+    @Test
+    void writesNoValueForAPropertyThatIsNull(@TempDir Path directory) throws IOException {
+        Path path = directory.resolve("people.parquet");
+        write(path, new Person(1, "Ada", null, null));
+
+        try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(path)); RowReader rows = reader.rowReader()) {
+            rows.next();
+            assertTrue(rows.isNull("hired"));
+            assertTrue(rows.isNull("phones"));
+        }
+    }
+
+    private static void write(Path path, Person person) throws IOException {
         // tag::write[]
         FileSchema schema = PersonParquetSchema.SCHEMA;
         try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
@@ -80,16 +104,6 @@ class PersonSchemaTest {
             });
         }
         // end::write[]
-
-        try (ParquetFileReader reader = ParquetFileReader.open(InputFile.of(path)); RowReader rows = reader.rowReader()) {
-            assertTrue(rows.hasNext());
-            rows.next();
-            assertEquals(1, rows.getLong("id"));
-            assertEquals("Ada", rows.getString("name"));
-            assertEquals(LocalDate.of(2026, 1, 5), rows.getDate("hired"));
-            assertEquals(List.of("555-0100", "555-0101"), rows.getList("phones").strings());
-            assertFalse(rows.hasNext());
-        }
     }
 
     @Test
