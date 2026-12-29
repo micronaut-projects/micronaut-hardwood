@@ -58,6 +58,9 @@ loadScripts(document, 'script');</script>
 <ol class="toc-list">
 <li><a href="#iterator()" tabindex="0">iterator()</a></li>
 <li><a href="#stream()" tabindex="0">stream()</a></li>
+<li><a href="#metadata()" tabindex="0">metadata()</a></li>
+<li><a href="#metadata(int)" tabindex="0">metadata(int)</a></li>
+<li><a href="#fileCount()" tabindex="0">fileCount()</a></li>
 <li><a href="#close()" tabindex="0">close()</a></li>
 </ol>
 </li>
@@ -81,7 +84,7 @@ loadScripts(document, 'script');</script>
 <div class="horizontal-scroll">
 <div class="type-signature"><span class="modifiers">public interface </span><span class="element-name type-name-label">ParquetRecordReader&lt;T&gt;</span><span class="extends-implements">
 extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Iterable.html" title="class or interface in java.lang" class="external-link">Iterable</a>&lt;T&gt;, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/Closeable.html" title="class or interface in java.io" class="external-link">Closeable</a></span></div>
-<div class="block">Reads the records of a Parquet file one by one. It is not thread safe.
+<div class="block">Reads the records of one or more Parquet files one by one. It is not thread safe.
 
 <p>Every iteration starts with the first record. Closing the reader ends all of them. An iteration
 throws an <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/UncheckedIOException.html" title="class or interface in java.io" class="external-link"><code>UncheckedIOException</code></a> if a record cannot be read, and can go on with the next one.</p></div>
@@ -107,14 +110,28 @@ throws an <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>void</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#close()" class="member-name-link">close</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">&nbsp;</div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Iterator.html" title="class or interface in java.util" class="external-link">Iterator</a><wbr>&lt;<a href="#type-param-T" title="type parameter in ParquetRecordReader">T</a>&gt;</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#iterator()" class="member-name-link">iterator</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>int</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#fileCount()" class="member-name-link">fileCount</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">&nbsp;</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Iterator.html" title="class or interface in java.util" class="external-link">Iterator</a><wbr>&lt;<a href="#type-param-T" title="type parameter in ParquetRecordReader">T</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#iterator()" class="member-name-link">iterator</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">Iterate over the records.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/stream/Stream.html" title="class or interface in java.util.stream" class="external-link">Stream</a><wbr>&lt;<a href="#type-param-T" title="type parameter in ParquetRecordReader">T</a>&gt;</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#stream()" class="member-name-link">stream</a>()</code></div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>dev.hardwood.metadata.FileMetaData</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#metadata()" class="member-name-link">metadata</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">The footer of the file, with the number of its records, its key-value metadata and the statistics of its
+columns.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>dev.hardwood.metadata.FileMetaData</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#metadata(int)" class="member-name-link">metadata</a><wbr>(int&nbsp;index)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">The footer of one of the files.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/stream/Stream.html" title="class or interface in java.util.stream" class="external-link">Stream</a><wbr>&lt;<a href="#type-param-T" title="type parameter in ParquetRecordReader">T</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#stream()" class="member-name-link">stream</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
 <div class="block">Stream the records.</div>
 </div>
 </div>
@@ -163,6 +180,52 @@ reader. This is only needed to read many streams of one reader that do not get t
 <dd>The records in the order of the file</dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/IllegalStateException.html" title="class or interface in java.lang" class="external-link">IllegalStateException</a></code> - if the reader is closed</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="metadata()">
+<h3>metadata</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="return-type">dev.hardwood.metadata.FileMetaData</span>&nbsp;<span class="element-name">metadata</span>()</div>
+<div class="block">The footer of the file, with the number of its records, its key-value metadata and the statistics of its
+columns. If the reader has several files, this is the footer of the first.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>The metadata of the first file</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="metadata(int)">
+<h3>metadata</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="return-type">dev.hardwood.metadata.FileMetaData</span>&nbsp;<span class="element-name">metadata</span><wbr><span class="parameters">(int&nbsp;index)</span>
+                                     throws <span class="exceptions"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></span></div>
+<div class="block">The footer of one of the files. This may read it from the file.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>index</code> - The index of the file, less than <a href="#fileCount()"><code>fileCount()</code></a></dd>
+<dt>Returns:</dt>
+<dd>The metadata of the file</dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></code> - if the footer cannot be read</dd>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/IndexOutOfBoundsException.html" title="class or interface in java.lang" class="external-link">IndexOutOfBoundsException</a></code> - if there is no such file</dd>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/IllegalStateException.html" title="class or interface in java.lang" class="external-link">IllegalStateException</a></code> - if the reader is closed</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="fileCount()">
+<h3>fileCount</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="return-type">int</span>&nbsp;<span class="element-name">fileCount</span>()</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>The number of files that the records are read from</dd>
 </dl>
 </div>
 </section>

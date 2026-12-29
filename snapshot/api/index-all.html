@@ -49,7 +49,7 @@ loadScripts(document, 'script');</script>
 <div class="header">
 <h1>Index</h1>
 </div>
-<a href="#I:A">A</a>&nbsp;<a href="#I:B">B</a>&nbsp;<a href="#I:C">C</a>&nbsp;<a href="#I:D">D</a>&nbsp;<a href="#I:E">E</a>&nbsp;<a href="#I:F">F</a>&nbsp;<a href="#I:G">G</a>&nbsp;<a href="#I:H">H</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:L">L</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:N">N</a>&nbsp;<a href="#I:P">P</a>&nbsp;<a href="#I:R">R</a>&nbsp;<a href="#I:S">S</a>&nbsp;<a href="#I:T">T</a>&nbsp;<a href="#I:U">U</a>&nbsp;<a href="#I:V">V</a>&nbsp;<a href="#I:W">W</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a><span class="vertical-separator">|</span><a href="constant-values.html">Constant&nbsp;Field&nbsp;Values</a>
+<a href="#I:A">A</a>&nbsp;<a href="#I:B">B</a>&nbsp;<a href="#I:C">C</a>&nbsp;<a href="#I:D">D</a>&nbsp;<a href="#I:E">E</a>&nbsp;<a href="#I:F">F</a>&nbsp;<a href="#I:G">G</a>&nbsp;<a href="#I:H">H</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:J">J</a>&nbsp;<a href="#I:L">L</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:N">N</a>&nbsp;<a href="#I:P">P</a>&nbsp;<a href="#I:R">R</a>&nbsp;<a href="#I:S">S</a>&nbsp;<a href="#I:T">T</a>&nbsp;<a href="#I:U">U</a>&nbsp;<a href="#I:V">V</a>&nbsp;<a href="#I:W">W</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a><span class="vertical-separator">|</span><a href="constant-values.html">Constant&nbsp;Field&nbsp;Values</a>
 <h2 class="title" id="I:A">A</h2>
 <dl class="index">
 <dt><a href="io/micronaut/hardwood/serde/ParquetRecordWriter.html#abort()" class="member-name-link">abort()</a> - Method in interface io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetRecordWriter.html" title="interface in io.micronaut.hardwood.serde">ParquetRecordWriter</a></dt>
@@ -66,6 +66,10 @@ loadScripts(document, 'script');</script>
 <div class="block">Whether to store a Bloom filter, with which a reader that looks for a value can skip the parts of a
 file that do not have it.</div>
 </dd>
+<dt><a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html#BSON" class="member-name-link">BSON</a> - Enum constant in enum class io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html" title="enum class in io.micronaut.hardwood.annotation">ParquetLogicalType</a></dt>
+<dd>
+<div class="block">A BSON document, for a <code>byte[]</code>.</div>
+</dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetReadOptions.Builder.html#build()" class="member-name-link">build()</a> - Method in class io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetReadOptions.Builder.html" title="class in io.micronaut.hardwood.serde">ParquetReadOptions.Builder</a></dt>
 <dd>
 <div class="block">Build the immutable options instance.</div>
@@ -81,6 +85,8 @@ file that do not have it.</div>
 </dl>
 <h2 class="title" id="I:C">C</h2>
 <dl class="index">
+<dt><a href="io/micronaut/hardwood/serde/ParquetMapper.CloseableParquetMapper.html#close()" class="member-name-link">close()</a> - Method in interface io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetMapper.CloseableParquetMapper.html" title="interface in io.micronaut.hardwood.serde">ParquetMapper.CloseableParquetMapper</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetRecordReader.html#close()" class="member-name-link">close()</a> - Method in interface io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetRecordReader.html" title="interface in io.micronaut.hardwood.serde">ParquetRecordReader</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetRecordWriter.html#close()" class="member-name-link">close()</a> - Method in interface io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetRecordWriter.html" title="interface in io.micronaut.hardwood.serde">ParquetRecordWriter</a></dt>
@@ -92,9 +98,22 @@ file that do not have it.</div>
 <div class="block">Add what the type says about how its columns are stored, such as
 <a href="io/micronaut/hardwood/annotation/ParquetField.html#encoding()"><code>ParquetField.encoding()</code></a>, to the configuration of a file.</div>
 </dd>
+<dt><a href="io/micronaut/hardwood/serde/ParquetMapper.html#create(java.util.Map,java.lang.String...)" class="member-name-link">create(Map, String...)</a> - Static method in interface io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetMapper.html" title="interface in io.micronaut.hardwood.serde">ParquetMapper</a></dt>
+<dd>
+<div class="block">Create a mapper for code that has no application context, with a configuration and beans of its own.</div>
+</dd>
+<dt><a href="io/micronaut/hardwood/annotation/ParquetField.html#crs()" class="member-name-link">crs()</a> - Element in annotation interface io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetField.html" title="annotation interface in io.micronaut.hardwood.annotation">ParquetField</a></dt>
+<dd>
+<div class="block">The coordinate reference system of a <a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html#GEOMETRY"><code>ParquetLogicalType.GEOMETRY</code></a> or
+<a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html#GEOGRAPHY"><code>ParquetLogicalType.GEOGRAPHY</code></a>, such as <code>EPSG:3857</code>.</div>
+</dd>
 </dl>
 <h2 class="title" id="I:D">D</h2>
 <dl class="index">
+<dt><a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html#DEFAULT" class="member-name-link">DEFAULT</a> - Enum constant in enum class io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html" title="enum class in io.micronaut.hardwood.annotation">ParquetLogicalType</a></dt>
+<dd>
+<div class="block">The type that follows from the Java type.</div>
+</dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetReadOptions.html#defaults()" class="member-name-link">defaults()</a> - Static method in class io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetReadOptions.html" title="class in io.micronaut.hardwood.serde">ParquetReadOptions</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetWriteOptions.html#defaults()" class="member-name-link">defaults()</a> - Static method in class io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetWriteOptions.html" title="class in io.micronaut.hardwood.serde">ParquetWriteOptions</a></dt>
@@ -119,19 +138,37 @@ use of.</div>
 <dd>
 <div class="block">The id of the column, which table formats such as Apache Iceberg use to find a column after it is renamed.</div>
 </dd>
+<dt><a href="io/micronaut/hardwood/serde/ParquetRecordReader.html#fileCount()" class="member-name-link">fileCount()</a> - Method in interface io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetRecordReader.html" title="interface in io.micronaut.hardwood.serde">ParquetRecordReader</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetReadOptions.html#filter()" class="member-name-link">filter()</a> - Method in class io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetReadOptions.html" title="class in io.micronaut.hardwood.serde">ParquetReadOptions</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetReadOptions.Builder.html#filter(dev.hardwood.reader.FilterPredicate)" class="member-name-link">filter(FilterPredicate)</a> - Method in class io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetReadOptions.Builder.html" title="class in io.micronaut.hardwood.serde">ParquetReadOptions.Builder</a></dt>
 <dd>
 <div class="block">Push a filter predicate down to Hardwood (enabling statistics, page-index, and Bloom-filter pruning).</div>
 </dd>
+<dt><a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html#FLOAT16" class="member-name-link">FLOAT16</a> - Enum constant in enum class io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html" title="enum class in io.micronaut.hardwood.annotation">ParquetLogicalType</a></dt>
+<dd>
+<div class="block">A floating point number with half precision, for a <code>float</code>.</div>
+</dd>
 </dl>
 <h2 class="title" id="I:G">G</h2>
 <dl class="index">
+<dt><a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html#GEOGRAPHY" class="member-name-link">GEOGRAPHY</a> - Enum constant in enum class io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html" title="enum class in io.micronaut.hardwood.annotation">ParquetLogicalType</a></dt>
+<dd>
+<div class="block">A shape on a sphere as Well-Known Binary (WKB), for a <code>byte[]</code>.</div>
+</dd>
+<dt><a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html#GEOMETRY" class="member-name-link">GEOMETRY</a> - Enum constant in enum class io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html" title="enum class in io.micronaut.hardwood.annotation">ParquetLogicalType</a></dt>
+<dd>
+<div class="block">A shape on a plane as Well-Known Binary (WKB), for a <code>byte[]</code>.</div>
+</dd>
 <dt><a href="io/micronaut/hardwood/HardwoodWriterConfiguration.html#getCompression()" class="member-name-link">getCompression()</a> - Method in class io.micronaut.hardwood.<a href="io/micronaut/hardwood/HardwoodWriterConfiguration.html" title="class in io.micronaut.hardwood">HardwoodWriterConfiguration</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/hardwood/HardwoodWriterConfiguration.html#getCompressionLevel()" class="member-name-link">getCompressionLevel()</a> - Method in class io.micronaut.hardwood.<a href="io/micronaut/hardwood/HardwoodWriterConfiguration.html" title="class in io.micronaut.hardwood">HardwoodWriterConfiguration</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/hardwood/serde/ParquetMapper.html#getDefault()" class="member-name-link">getDefault()</a> - Static method in interface io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetMapper.html" title="interface in io.micronaut.hardwood.serde">ParquetMapper</a></dt>
+<dd>
+<div class="block">Get a mapper that is shared by all code that has no application context, such as a library or a script.</div>
+</dd>
 <dt><a href="io/micronaut/hardwood/graal/HardwoodFeature.html#getDescription()" class="member-name-link">getDescription()</a> - Method in class io.micronaut.hardwood.graal.<a href="io/micronaut/hardwood/graal/HardwoodFeature.html" title="class in io.micronaut.hardwood.graal">HardwoodFeature</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/hardwood/processor/ParquetSchemaVisitor.html#getOrder()" class="member-name-link">getOrder()</a> - Method in class io.micronaut.hardwood.processor.<a href="io/micronaut/hardwood/processor/ParquetSchemaVisitor.html" title="class in io.micronaut.hardwood.processor">ParquetSchemaVisitor</a></dt>
@@ -206,6 +243,13 @@ are present on the image classpath.</div>
 <div class="block">Iterate over the records.</div>
 </dd>
 </dl>
+<h2 class="title" id="I:J">J</h2>
+<dl class="index">
+<dt><a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html#JSON" class="member-name-link">JSON</a> - Enum constant in enum class io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html" title="enum class in io.micronaut.hardwood.annotation">ParquetLogicalType</a></dt>
+<dd>
+<div class="block">A JSON document.</div>
+</dd>
+</dl>
 <h2 class="title" id="I:L">L</h2>
 <dl class="index">
 <dt><a href="io/micronaut/hardwood/serde/ParquetReadOptions.html#limit()" class="member-name-link">limit()</a> - Method in class io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetReadOptions.html" title="class in io.micronaut.hardwood.serde">ParquetReadOptions</a></dt>
@@ -214,11 +258,24 @@ are present on the image classpath.</div>
 <dd>
 <div class="block">Read at most <code>limit</code> matching rows.</div>
 </dd>
+<dt><a href="io/micronaut/hardwood/annotation/ParquetField.html#logicalType()" class="member-name-link">logicalType()</a> - Element in annotation interface io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetField.html" title="annotation interface in io.micronaut.hardwood.annotation">ParquetField</a></dt>
+<dd>
+<div class="block">The type of the column, if it is not the one that follows from the Java type.</div>
+</dd>
 </dl>
 <h2 class="title" id="I:M">M</h2>
 <dl class="index">
+<dt><a href="io/micronaut/hardwood/serde/ParquetRecordReader.html#metadata()" class="member-name-link">metadata()</a> - Method in interface io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetRecordReader.html" title="interface in io.micronaut.hardwood.serde">ParquetRecordReader</a></dt>
+<dd>
+<div class="block">The footer of the file, with the number of its records, its key-value metadata and the statistics of its
+columns.</div>
+</dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetWriteOptions.html#metadata()" class="member-name-link">metadata()</a> - Method in class io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetWriteOptions.html" title="class in io.micronaut.hardwood.serde">ParquetWriteOptions</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="io/micronaut/hardwood/serde/ParquetRecordReader.html#metadata(int)" class="member-name-link">metadata(int)</a> - Method in interface io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetRecordReader.html" title="interface in io.micronaut.hardwood.serde">ParquetRecordReader</a></dt>
+<dd>
+<div class="block">The footer of one of the files.</div>
+</dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetWriteOptions.Builder.html#metadata(java.lang.String,java.lang.String)" class="member-name-link">metadata(String, String)</a> - Method in class io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetWriteOptions.Builder.html" title="class in io.micronaut.hardwood.serde">ParquetWriteOptions.Builder</a></dt>
 <dd>
 <div class="block">Add a key-value metadata entry to the Parquet file footer.</div>
@@ -253,9 +310,18 @@ are present on the image classpath.</div>
 <dd>
 <div class="block">Describes what the Java type of a property cannot say about its Parquet column.</div>
 </dd>
+<dt><a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html" class="type-name-link" title="enum class in io.micronaut.hardwood.annotation">ParquetLogicalType</a> - Enum Class in <a href="io/micronaut/hardwood/annotation/package-summary.html">io.micronaut.hardwood.annotation</a></dt>
+<dd>
+<div class="block">The Parquet types that a column can only have if a property asks for them, because its Java type has a
+column of another type.</div>
+</dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetMapper.html" class="type-name-link" title="interface in io.micronaut.hardwood.serde">ParquetMapper</a> - Interface in <a href="io/micronaut/hardwood/serde/package-summary.html">io.micronaut.hardwood.serde</a></dt>
 <dd>
 <div class="block">Reads and writes the records of Parquet files with Micronaut Serialization.</div>
+</dd>
+<dt><a href="io/micronaut/hardwood/serde/ParquetMapper.CloseableParquetMapper.html" class="type-name-link" title="interface in io.micronaut.hardwood.serde">ParquetMapper.CloseableParquetMapper</a> - Interface in <a href="io/micronaut/hardwood/serde/package-summary.html">io.micronaut.hardwood.serde</a></dt>
+<dd>
+<div class="block">A mapper that has to be closed, which stops its threads.</div>
 </dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetReadOptions.html" class="type-name-link" title="class in io.micronaut.hardwood.serde">ParquetReadOptions</a> - Class in <a href="io/micronaut/hardwood/serde/package-summary.html">io.micronaut.hardwood.serde</a></dt>
 <dd>
@@ -267,7 +333,7 @@ are present on the image classpath.</div>
 </dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetRecordReader.html" class="type-name-link" title="interface in io.micronaut.hardwood.serde">ParquetRecordReader&lt;T&gt;</a> - Interface in <a href="io/micronaut/hardwood/serde/package-summary.html">io.micronaut.hardwood.serde</a></dt>
 <dd>
-<div class="block">Reads the records of a Parquet file one by one.</div>
+<div class="block">Reads the records of one or more Parquet files one by one.</div>
 </dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetRecordWriter.html" class="type-name-link" title="interface in io.micronaut.hardwood.serde">ParquetRecordWriter&lt;T&gt;</a> - Interface in <a href="io/micronaut/hardwood/serde/package-summary.html">io.micronaut.hardwood.serde</a></dt>
 <dd>
@@ -344,6 +410,22 @@ these types require.</div>
 <dd>
 <div class="block">Open a file at the given path to read its records.</div>
 </dd>
+<dt><a href="io/micronaut/hardwood/serde/ParquetMapper.html#reader(java.util.List,io.micronaut.core.type.Argument)" class="member-name-link">reader(List, Argument)</a> - Method in interface io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetMapper.html" title="interface in io.micronaut.hardwood.serde">ParquetMapper</a></dt>
+<dd>
+<div class="block">Open several files to read their records as if they were in one.</div>
+</dd>
+<dt><a href="io/micronaut/hardwood/serde/ParquetMapper.html#reader(java.util.List,io.micronaut.core.type.Argument,io.micronaut.hardwood.serde.ParquetReadOptions)" class="member-name-link">reader(List, Argument, ParquetReadOptions)</a> - Method in interface io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetMapper.html" title="interface in io.micronaut.hardwood.serde">ParquetMapper</a></dt>
+<dd>
+<div class="block">Open several files to read their records as if they were in one.</div>
+</dd>
+<dt><a href="io/micronaut/hardwood/serde/ParquetMapper.html#reader(java.util.List,java.lang.Class)" class="member-name-link">reader(List, Class)</a> - Method in interface io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetMapper.html" title="interface in io.micronaut.hardwood.serde">ParquetMapper</a></dt>
+<dd>
+<div class="block">Open several files to read their records as if they were in one.</div>
+</dd>
+<dt><a href="io/micronaut/hardwood/serde/ParquetMapper.html#reader(java.util.List,java.lang.Class,io.micronaut.hardwood.serde.ParquetReadOptions)" class="member-name-link">reader(List, Class, ParquetReadOptions)</a> - Method in interface io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetMapper.html" title="interface in io.micronaut.hardwood.serde">ParquetMapper</a></dt>
+<dd>
+<div class="block">Open several files to read their records as if they were in one.</div>
+</dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetReadOptions.html#rowGroupFilter()" class="member-name-link">rowGroupFilter()</a> - Method in class io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetReadOptions.html" title="class in io.micronaut.hardwood.serde">ParquetReadOptions</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetReadOptions.Builder.html#rowGroupFilter(dev.hardwood.reader.RowGroupPredicate)" class="member-name-link">rowGroupFilter(RowGroupPredicate)</a> - Method in class io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetReadOptions.Builder.html" title="class in io.micronaut.hardwood.serde">ParquetReadOptions.Builder</a></dt>
@@ -396,6 +478,12 @@ these types require.</div>
 </dl>
 <h2 class="title" id="I:T">T</h2>
 <dl class="index">
+<dt><a href="io/micronaut/hardwood/serde/ParquetReadOptions.html#tail()" class="member-name-link">tail()</a> - Method in class io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetReadOptions.html" title="class in io.micronaut.hardwood.serde">ParquetReadOptions</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="io/micronaut/hardwood/serde/ParquetReadOptions.Builder.html#tail(long)" class="member-name-link">tail(long)</a> - Method in class io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetReadOptions.Builder.html" title="class in io.micronaut.hardwood.serde">ParquetReadOptions.Builder</a></dt>
+<dd>
+<div class="block">Read only the last rows of the file.</div>
+</dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetRecordWriter.html#tryWrite(T)" class="member-name-link">tryWrite(T)</a> - Method in interface io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetRecordWriter.html" title="interface in io.micronaut.hardwood.serde">ParquetRecordWriter</a></dt>
 <dd>
 <div class="block">Write a record unless a column cannot hold one of its values.</div>
@@ -417,6 +505,15 @@ these types require.</div>
 <dt><a href="io/micronaut/hardwood/annotation/ParquetSchema.html#value()" class="member-name-link">value()</a> - Element in annotation interface io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetSchema.html" title="annotation interface in io.micronaut.hardwood.annotation">ParquetSchema</a></dt>
 <dd>
 <div class="block">The schema (message) name.</div>
+</dd>
+<dt><a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html#valueOf(java.lang.String)" class="member-name-link">valueOf(String)</a> - Static method in enum class io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html" title="enum class in io.micronaut.hardwood.annotation">ParquetLogicalType</a></dt>
+<dd>
+<div class="block">Returns the enum constant of this class with the specified name.</div>
+</dd>
+<dt><a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html#values()" class="member-name-link">values()</a> - Static method in enum class io.micronaut.hardwood.annotation.<a href="io/micronaut/hardwood/annotation/ParquetLogicalType.html" title="enum class in io.micronaut.hardwood.annotation">ParquetLogicalType</a></dt>
+<dd>
+<div class="block">Returns an array containing the constants of this enum class, in
+the order they are declared.</div>
 </dd>
 <dt><a href="io/micronaut/hardwood/serde/ParquetReadOptions.html#view()" class="member-name-link">view()</a> - Method in class io.micronaut.hardwood.serde.<a href="io/micronaut/hardwood/serde/ParquetReadOptions.html" title="class in io.micronaut.hardwood.serde">ParquetReadOptions</a></dt>
 <dd>&nbsp;</dd>
@@ -486,7 +583,7 @@ these types require.</div>
 <div class="block">Customize the <code>WriterConfig.Builder</code> used for this file (after application defaults and schema configuration).</div>
 </dd>
 </dl>
-<a href="#I:A">A</a>&nbsp;<a href="#I:B">B</a>&nbsp;<a href="#I:C">C</a>&nbsp;<a href="#I:D">D</a>&nbsp;<a href="#I:E">E</a>&nbsp;<a href="#I:F">F</a>&nbsp;<a href="#I:G">G</a>&nbsp;<a href="#I:H">H</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:L">L</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:N">N</a>&nbsp;<a href="#I:P">P</a>&nbsp;<a href="#I:R">R</a>&nbsp;<a href="#I:S">S</a>&nbsp;<a href="#I:T">T</a>&nbsp;<a href="#I:U">U</a>&nbsp;<a href="#I:V">V</a>&nbsp;<a href="#I:W">W</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a><span class="vertical-separator">|</span><a href="constant-values.html">Constant&nbsp;Field&nbsp;Values</a></main>
+<a href="#I:A">A</a>&nbsp;<a href="#I:B">B</a>&nbsp;<a href="#I:C">C</a>&nbsp;<a href="#I:D">D</a>&nbsp;<a href="#I:E">E</a>&nbsp;<a href="#I:F">F</a>&nbsp;<a href="#I:G">G</a>&nbsp;<a href="#I:H">H</a>&nbsp;<a href="#I:I">I</a>&nbsp;<a href="#I:J">J</a>&nbsp;<a href="#I:L">L</a>&nbsp;<a href="#I:M">M</a>&nbsp;<a href="#I:N">N</a>&nbsp;<a href="#I:P">P</a>&nbsp;<a href="#I:R">R</a>&nbsp;<a href="#I:S">S</a>&nbsp;<a href="#I:T">T</a>&nbsp;<a href="#I:U">U</a>&nbsp;<a href="#I:V">V</a>&nbsp;<a href="#I:W">W</a>&nbsp;<br><a href="allclasses-index.html">All&nbsp;Classes&nbsp;and&nbsp;Interfaces</a><span class="vertical-separator">|</span><a href="allpackages-index.html">All&nbsp;Packages</a><span class="vertical-separator">|</span><a href="constant-values.html">Constant&nbsp;Field&nbsp;Values</a></main>
 </div>
 </body>
 </html>

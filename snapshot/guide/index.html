@@ -109,9 +109,11 @@
         
         <div class="toc-item" style="margin-left:10px" id="toc-item-filesConfiguration"><a href="#filesConfiguration"><strong>4.3</strong><span>Configuration</span></a></div>
         
-        <div class="toc-item" style="margin-left:10px" id="toc-item-filesHardwood"><a href="#filesHardwood"><strong>4.4</strong><span>Using the Hardwood API</span></a></div>
+        <div class="toc-item" style="margin-left:10px" id="toc-item-filesStandalone"><a href="#filesStandalone"><strong>4.4</strong><span>Without an Application Context</span></a></div>
         
-        <div class="toc-item" style="margin-left:10px" id="toc-item-filesNative"><a href="#filesNative"><strong>4.5</strong><span>GraalVM Native Image</span></a></div>
+        <div class="toc-item" style="margin-left:10px" id="toc-item-filesHardwood"><a href="#filesHardwood"><strong>4.5</strong><span>Using the Hardwood API</span></a></div>
+        
+        <div class="toc-item" style="margin-left:10px" id="toc-item-filesNative"><a href="#filesNative"><strong>4.6</strong><span>GraalVM Native Image</span></a></div>
         
         <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>5</strong><span>Repository</span></a></div>
         
@@ -211,6 +213,8 @@ runtime = [
 </div>
 </p>
 </div>
+<div class="openblock multi-language-text lang-kotlin">
+<div class="content">
 <div class="paragraph">
 <p>Kotlin needs a second processor that writes the Kotlin sources, and both belong in the <code>ksp</code> configuration:</p>
 </div>
@@ -220,6 +224,10 @@ runtime = [
 ksp("io.micronaut.sourcegen:micronaut-sourcegen-generator-kotlin")</code></pre>
 </div>
 </div>
+</div>
+</div>
+<div class="openblock multi-language-text lang-groovy">
+<div class="content">
 <div class="paragraph">
 <p>Groovy runs the processor from the class path that it compiles with, so it belongs in the <code>compileOnly</code> configuration, next to <code>micronaut-inject-groovy</code>. It needs Micronaut 5.3 or later, which compiles the generated class together with your own:</p>
 </div>
@@ -231,6 +239,33 @@ compileOnly("io.micronaut.hardwood:micronaut-hardwood-processor")</code></pre>
 </div>
 <div class="paragraph">
 <p>Groovy code in the same module can read a static field of the generated class, as in <code>PersonParquetSchema.SCHEMA</code>, except from a static method or field. It cannot use the class as a type: inject a <code>ParquetSchemaDefinition&lt;Person&gt;</code> instead.</p>
+</div>
+</div>
+</div>
+<div class="openblock multi-language-text lang-scala">
+<div class="content">
+<div class="paragraph">
+<p>Scala runs the processor from the class path that it compiles with, so it belongs in the <code>compileOnly</code> configuration. The compiler plugin of <a href="https://micronaut-projects.github.io/micronaut-scala/latest/guide/">Micronaut Scala</a> has to be set up too:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">compileOnly("io.micronaut.hardwood:micronaut-hardwood-processor")</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Scala code in the same module cannot refer to the generated class, because the compiler resolves all names before it runs the processor. Inject a <code>ParquetSchemaDefinition[Person]</code> instead, or use the class from another module or from the tests, as the examples of this guide do.</p>
+</div>
+</div>
+</div>
+<div class="openblock multi-language-text lang-python">
+<div class="content">
+<div class="paragraph">
+<p>Python needs Micronaut 5.3 or later. The processor has to be on the class path that the Python compiler runs with.</p>
+</div>
+<div class="paragraph">
+<p>Python code in the same module cannot import the generated class, because the compiler resolves the imports before it runs the processor. Load it with <code>java.type("example.PersonParquetSchema")</code>, or inject a <code>ParquetSchemaDefinition[Person]</code>.</p>
+</div>
+</div>
 </div>
 <div class="paragraph">
 <p>Annotate a type with <a href="../api/io/micronaut/hardwood/annotation/ParquetSchema.html">@ParquetSchema</a>, and with <a href="../api/io/micronaut/serde/annotation/Serdeable.html">@Serdeable</a> so that it can be read and written:</p>
@@ -253,6 +288,26 @@ public record Person(long id,
                      @Nullable LocalDate hired,
                      @Nullable List&lt;String&gt; phones) {
 }</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from dataclasses import dataclass
+from datetime import date
+
+from java.lang import Long
+from micronaut.hardwood.annotation import ParquetSchema
+from micronaut.serde.annotation import Serdeable
+
+
+@Serdeable
+@ParquetSchema("person")
+@dataclass
+class Person:
+    id: Long
+    name: str
+    hired: date | None = None
+    phones: list[str] | None = None</code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
@@ -292,6 +347,25 @@ record Person(long id,
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">package io.micronaut.hardwood.docs
+
+import io.micronaut.hardwood.annotation.ParquetSchema
+import io.micronaut.serde.annotation.Serdeable
+
+import java.time.LocalDate
+
+@Serdeable
+@ParquetSchema("person")
+case class Person(
+  id: Long,
+  name: String,
+  hired: Option[LocalDate],
+  phones: Option[List[String]]
+)</code></pre>
+</div>
+</div>
 <div class="paragraph">
 <p>The processor generates <code>PersonParquetSchema</code> in the same package, with the schema built as you would write it by hand:</p>
 </div>
@@ -325,6 +399,16 @@ try (ParquetRecordWriter&lt;Person&gt; people = parquet.writer(OutputFile.of(pat
 </div>
 <div class="listingblock multi-language-sample">
 <div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">parquet: Annotated[ParquetMapper, Inject]
+
+
+with closing(self.parquet.writer(OutputFile.of(path), Person)) as people:
+    people.write(Person(1, "Ada", date(2026, 1, 5), ["555-0100", "555-0101"]))
+    people.write(Person(2, "Grace"))</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
 <pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">@Inject
 lateinit var parquet: ParquetMapper
 
@@ -347,6 +431,18 @@ try (def people = parquet.writer(OutputFile.of(path), Person)) {
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">@Inject
+var parquet: ParquetMapper = scala.compiletime.uninitialized
+
+
+Using.resource(parquet.writer(OutputFile.of(path), classOf[Person])) { people =&gt;
+  people.write(Person(1, "Ada", Some(LocalDate.of(2026, 1, 5)), Some(List("555-0100", "555-0101"))))
+  people.write(Person(2, "Grace", None, None))
+}</code></pre>
+</div>
+</div>
 <div class="paragraph">
 <p>and to read it:</p>
 </div>
@@ -357,6 +453,13 @@ try (def people = parquet.writer(OutputFile.of(path), Person)) {
         names.add(person.name());
     }
 }</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">with closing(self.parquet.reader(InputFile.of(path), Person)) as people:
+    for person in people:
+        names.append(person.name)</code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
@@ -374,6 +477,14 @@ try (def people = parquet.writer(OutputFile.of(path), Person)) {
     for (person in people) {
         names &lt;&lt; person.name()
     }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">Using.resource(parquet.reader(InputFile.of(path), classOf[Person])) { people =&gt;
+  for person &lt;- people.asScala do
+    names += person.name
 }</code></pre>
 </div>
 </div>
@@ -404,6 +515,11 @@ ParquetSchemaDefinition&lt;Person&gt; personSchema;</code></pre>
 </div>
 <div class="listingblock multi-language-sample">
 <div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">person_schema: Annotated[ParquetSchemaDefinition[Person], Inject]</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
 <pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">@Inject
 lateinit var personSchema: ParquetSchemaDefinition&lt;Person&gt;</code></pre>
 </div>
@@ -412,6 +528,12 @@ lateinit var personSchema: ParquetSchemaDefinition&lt;Person&gt;</code></pre>
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">@Inject
 ParquetSchemaDefinition&lt;Person&gt; personSchema</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">@Inject
+var personSchema: ParquetSchemaDefinition[Person] = scala.compiletime.uninitialized</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -467,6 +589,14 @@ ParquetSchemaDefinition&lt;Person&gt; personSchema</code></pre>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>BYTE_ARRAY</code></p></td>
 </tr>
 <tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>JsonNode</code> of Micronaut</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>JSON</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>PqFile</code> of Hardwood</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>FILE</code>, a reference to a file or its content</p></td>
+</tr>
+<tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>LocalDate</code></p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>DATE</code></p></td>
 </tr>
@@ -508,11 +638,25 @@ ParquetSchemaDefinition&lt;Person&gt; personSchema</code></pre>
 </tr>
 </tbody>
 </table>
+<div class="openblock multi-language-text lang-scala">
+<div class="content">
+<div class="paragraph">
+<p>Scala&#8217;s own types map in the same way: a collection such as <code>List</code>, <code>Seq</code> or <code>Set</code> to a <code>LIST</code>, a <code>Map</code> to a <code>MAP</code>, an <code>enum</code> to an <code>ENUM</code>, and an <code>Option</code> to the <code>OPTIONAL</code> column of its value. An <code>enum</code> with cases that have parameters is not supported, and neither is <code>scala.math.BigDecimal</code>; use <code>java.math.BigDecimal</code>.</p>
+</div>
+</div>
+</div>
+<div class="openblock multi-language-text lang-python">
+<div class="content">
+<div class="paragraph">
+<p>A Python type maps as the Java type that Micronaut compiles it to. An <code>int</code> is an <code>INT32</code> and a <code>float</code> a <code>DOUBLE</code>; declare a property as <code>java.lang.Long</code> for an <code>INT64</code>. A <code>datetime</code> is a <code>TIMESTAMP</code> in local time, and <code>Annotated[datetime, Instant]</code> one in UTC. <code>Decimal</code>, <code>date</code>, <code>time</code>, <code>timedelta</code>, <code>UUID</code>, <code>list</code>, <code>dict</code>, an <code>Enum</code> and another dataclass are supported too.</p>
+</div>
+</div>
+</div>
 <div class="paragraph">
 <p>Times and timestamps are stored in microseconds, unless <a href="../api/io/micronaut/hardwood/annotation/ParquetField.html">@ParquetField</a> sets another unit.</p>
 </div>
 <div class="paragraph">
-<p>A column is <code>REQUIRED</code> unless the property is <code>@Nullable</code>, or is an <code>Optional</code>, <code>OptionalInt</code>, <code>OptionalLong</code> or <code>OptionalDouble</code>; then it is <code>OPTIONAL</code>. The same applies to the elements of a list and the values of a map: <code>List&lt;@Nullable String&gt;</code> has optional elements. A column is also <code>OPTIONAL</code> when serialization can leave out its value, because the property or its type has:</p>
+<p>A column is <code>REQUIRED</code> unless the property is <code>@Nullable</code>, or is an <code>Optional</code>, <code>OptionalInt</code>, <code>OptionalLong</code> or <code>OptionalDouble</code>; then it is <code>OPTIONAL</code>. The same applies to the elements of a list and the values of a map: <code>List&lt;@Nullable String&gt;</code> has optional elements. An optional of an optional, such as <code>Optional&lt;OptionalInt&gt;</code>, fails the compilation, because one column cannot tell which of the two is empty. A column is also <code>OPTIONAL</code> when serialization can leave out its value, because the property or its type has:</p>
 </div>
 <div class="ulist">
 <ul>
@@ -537,7 +681,10 @@ With Micronaut Core 5.2, a type-use annotation on an array of primitives, such a
 </table>
 </div>
 <div class="paragraph">
-<p>The compilation fails, naming the property, when a type has no Parquet representation: for example <code>Object</code>, a map with other keys, or a type that contains itself, because a Parquet schema has a fixed depth.</p>
+<p><a href="../api/io/micronaut/hardwood/annotation/ParquetField.html">@ParquetField</a> can also set another type for the column, such as <code>JSON</code> or <code>GEOMETRY</code>. See <a href="#schemaFields">Field Options</a>.</p>
+</div>
+<div class="paragraph">
+<p>The compilation fails, naming the property, when a type has no Parquet representation: for example <code>Object</code>, a map with other keys, or a type that contains itself, because a Parquet schema has a fixed depth. Such a map or type can be stored in a <code>JSON</code> column.</p>
 </div>
 
 <h2 id="schemaFields"><a class="anchor" href="#schemaFields"></a>3.2 Field Options</h2>
@@ -571,6 +718,29 @@ public record Invoice(@ParquetField(fieldId = 1, bloomFilter = true) long id,
                       @ParquetField(unit = TimeUnit.MILLIS) Instant issued,
                       @ParquetField(dimensions = 3) float[] embedding) {
 }</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated
+
+from dev.hardwood.metadata.LogicalType import TimeUnit
+from java.lang import Long
+from java.time import Instant
+from micronaut.hardwood.annotation import ParquetField, ParquetSchema
+
+
+@ParquetSchema
+@dataclass
+class Invoice:
+    id: Annotated[Long, ParquetField(fieldId=1, bloomFilter=True)]
+    total: Annotated[Decimal, ParquetField(fieldId=2, precision=12, scale=2)]
+    payments: list[Annotated[Decimal, ParquetField(precision=12, scale=2)]]
+    issued: Annotated[datetime, Instant, ParquetField(unit=TimeUnit.MILLIS)]
+    embedding: Annotated[list[float], ParquetField(dimensions=3)]</code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
@@ -612,6 +782,26 @@ record Invoice(@ParquetField(fieldId = 1, bloomFilter = true) long id,
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">package io.micronaut.hardwood.docs
+
+import dev.hardwood.metadata.LogicalType.TimeUnit
+import io.micronaut.hardwood.annotation.{ParquetField, ParquetSchema}
+
+import java.math.BigDecimal
+import java.time.Instant
+
+@ParquetSchema
+case class Invoice(
+  @ParquetField(fieldId = 1, bloomFilter = true) id: Long,
+  @ParquetField(fieldId = 2, precision = 12, scale = 2) total: BigDecimal,
+  payments: List[BigDecimal @ParquetField(precision = 12, scale = 2)],
+  @ParquetField(unit = TimeUnit.MILLIS) issued: Instant,
+  @ParquetField(dimensions = 3) embedding: Array[Float]
+)</code></pre>
+</div>
+</div>
 <table class="tableblock frame-all grid-all stretch">
 <colgroup>
 <col style="width: 33.3333%;">
@@ -638,8 +828,18 @@ record Invoice(@ParquetField(fieldId = 1, bloomFilter = true) long id,
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>dimensions</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Arrays and collections with elements that are stored as <code>BOOLEAN</code>, <code>INT32</code>, <code>INT64</code>, <code>FLOAT</code> or <code>DOUBLE</code> and have no logical type</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Arrays and collections with elements that are stored as <code>BOOLEAN</code>, <code>INT32</code>, <code>INT64</code>, <code>FLOAT</code> or <code>DOUBLE</code> and have no logical type, or that have the logical type <code>FLOAT16</code></p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">Declares a vector: a list that always has this number of elements, none of them null. The elements can be <code>float</code> or <code>Duration</code>, for example, but not <code>short</code> or <code>LocalDate</code>, which have a logical type.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>logicalType</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Depends on the type, see below</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The type of the column, if it is not the one that follows from the Java type.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>crs</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>byte[]</code> with the logical type <code>GEOMETRY</code> or <code>GEOGRAPHY</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The coordinate reference system, such as <code>EPSG:3857</code>. The default is longitude and latitude, <code>OGC:CRS84</code>.</p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>encoding</code></p></td>
@@ -659,7 +859,7 @@ record Invoice(@ParquetField(fieldId = 1, bloomFilter = true) long id,
 </tbody>
 </table>
 <div class="paragraph">
-<p>The annotation can also be placed on a type argument, where it describes the elements of a list or the keys and values of a map. On an array, <code>precision</code>, <code>scale</code>, <code>unit</code>, <code>encoding</code> and <code>bloomFilter</code> describe the elements, and <code>fieldId</code> and <code>dimensions</code> the array.</p>
+<p>The annotation can also be placed on a type argument, where it describes the elements of a list or the keys and values of a map. On an array, <code>precision</code>, <code>scale</code>, <code>unit</code>, <code>logicalType</code>, <code>crs</code>, <code>encoding</code> and <code>bloomFilter</code> describe the elements, and <code>fieldId</code> and <code>dimensions</code> the array.</p>
 </div>
 <div class="paragraph">
 <p>Setting a member that the type of the property does not have fails the compilation, and so does an encoding that Hardwood does not have for the type of the column.</p>
@@ -678,6 +878,164 @@ The processor only checks that the ids of the properties of one type differ. Apa
 </td>
 </tr>
 </table>
+</div>
+<div class="sect2">
+<h3 id="_logical_types">Logical types</h3>
+<div class="paragraph">
+<p>Some columns have a type that no Java type stands for. Set it with <code>logicalType</code>:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">package io.micronaut.hardwood.docs;
+
+import dev.hardwood.row.PqFile;
+import io.micronaut.hardwood.annotation.ParquetField;
+import io.micronaut.hardwood.annotation.ParquetLogicalType;
+import io.micronaut.hardwood.annotation.ParquetSchema;
+import io.micronaut.serde.annotation.Serdeable;
+
+import java.util.Map;
+
+@Serdeable
+@ParquetSchema
+public record Place(String name,
+                    @ParquetField(logicalType = ParquetLogicalType.GEOMETRY) byte[] location,
+                    @ParquetField(logicalType = ParquetLogicalType.JSON) Map&lt;String, Object&gt; details,
+                    @ParquetField(logicalType = ParquetLogicalType.FLOAT16, dimensions = 3) float[] embedding,
+                    PqFile photo) {
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from dataclasses import dataclass
+from typing import Annotated, Any
+
+from dev.hardwood.row import PqFile
+from java.lang import Float
+from micronaut.hardwood.annotation import ParquetField, ParquetLogicalType, ParquetSchema
+from micronaut.serde.annotation import Serdeable
+
+
+@Serdeable
+@ParquetSchema
+@dataclass
+class Place:
+    name: str
+    location: Annotated[bytes, ParquetField(logicalType=ParquetLogicalType.GEOMETRY)]
+    details: Annotated[dict[str, Any], ParquetField(logicalType=ParquetLogicalType.JSON)]
+    embedding: Annotated[list[Annotated[Float, ParquetField(logicalType=ParquetLogicalType.FLOAT16)]], ParquetField(dimensions=3)]
+    photo: PqFile</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">package io.micronaut.hardwood.docs
+
+import dev.hardwood.row.PqFile
+import io.micronaut.hardwood.annotation.ParquetField
+import io.micronaut.hardwood.annotation.ParquetLogicalType
+import io.micronaut.hardwood.annotation.ParquetSchema
+import io.micronaut.serde.annotation.Serdeable
+
+@Serdeable
+@ParquetSchema
+class Place(
+    val name: String,
+    @ParquetField(logicalType = ParquetLogicalType.GEOMETRY) val location: ByteArray,
+    @ParquetField(logicalType = ParquetLogicalType.JSON) val details: Map&lt;String, Any&gt;,
+    @ParquetField(logicalType = ParquetLogicalType.FLOAT16, dimensions = 3) val embedding: FloatArray,
+    val photo: PqFile
+)</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">package io.micronaut.hardwood.docs
+
+import dev.hardwood.row.PqFile
+import io.micronaut.hardwood.annotation.ParquetField
+import io.micronaut.hardwood.annotation.ParquetLogicalType
+import io.micronaut.hardwood.annotation.ParquetSchema
+import io.micronaut.serde.annotation.Serdeable
+
+@Serdeable
+@ParquetSchema
+record Place(String name,
+             @ParquetField(logicalType = ParquetLogicalType.GEOMETRY) byte[] location,
+             @ParquetField(logicalType = ParquetLogicalType.JSON) Map&lt;String, Object&gt; details,
+             @ParquetField(logicalType = ParquetLogicalType.FLOAT16, dimensions = 3) float[] embedding,
+             PqFile photo) {
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">package io.micronaut.hardwood.docs
+
+import dev.hardwood.row.PqFile
+import io.micronaut.hardwood.annotation.{ParquetField, ParquetLogicalType, ParquetSchema}
+import io.micronaut.serde.annotation.Serdeable
+
+@Serdeable
+@ParquetSchema
+case class Place(
+  name: String,
+  @ParquetField(logicalType = ParquetLogicalType.GEOMETRY) location: Array[Byte],
+  @ParquetField(logicalType = ParquetLogicalType.JSON) details: Map[String, Any],
+  @ParquetField(logicalType = ParquetLogicalType.FLOAT16, dimensions = 3) embedding: Array[Float],
+  photo: PqFile
+)</code></pre>
+</div>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 33.3333%;">
+<col style="width: 33.3334%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Logical type</th>
+<th class="tableblock halign-left valign-top">Applies to</th>
+<th class="tableblock halign-left valign-top">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>JSON</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Text, maps, and types with properties</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">A JSON document. Text is stored as it is, so it has to be valid JSON. Anything else is written as JSON.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>BSON</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>byte[]</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">A BSON document</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>GEOMETRY</code>, <code>GEOGRAPHY</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>byte[]</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">A shape on a plane or on a sphere, as Well-Known Binary (WKB)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>FLOAT16</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>float</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">A number with half precision, which takes 2 bytes instead of 4. It has about three digits and goes up to 65504.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>The bytes and the text of these columns are not checked when they are written.</p>
+</div>
+<div class="paragraph">
+<p>A <code>JSON</code> column holds values that a group of columns cannot: a map with values of any type, a type that contains itself, or objects that differ from record to record. This has a cost. A reader has to load and parse the whole document even if it needs only one property, and a filter cannot look into it. Prefer a group if the properties are known.</p>
+</div>
+<div class="paragraph">
+<p>The settings of the application for JSON, such as <code>micronaut.serde.serialization.inclusion</code>, do not apply to these documents. <code>NaN</code> and infinite numbers are refused, because JSON does not have them. So are numbers with more than 1000 digits, which could not be read again, and a map with two keys that have the same text.</p>
+</div>
+<div class="paragraph">
+<p>A <code>FLOAT16</code> column rounds each value to the nearest number that it can hold. A value of 65520 or more is refused, because it would become infinite. This fits embeddings, which seldom need more digits.</p>
+</div>
 </div>
 
 <h2 id="schemaNames"><a class="anchor" href="#schemaNames"></a>3.3 Column Names</h2>
@@ -725,6 +1083,24 @@ public record Employee(long id,
 </div>
 <div class="listingblock multi-language-sample">
 <div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from dataclasses import dataclass
+from typing import Annotated
+
+from com.fasterxml.jackson.annotation import JsonIgnore, JsonProperty
+from java.lang import Long
+from micronaut.hardwood.annotation import ParquetSchema
+
+
+@ParquetSchema
+@dataclass
+class Employee:
+    id: Long
+    fullName: Annotated[str, JsonProperty("full_name")]
+    password: Annotated[str, JsonIgnore]</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
 <pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">package io.micronaut.hardwood.docs
 
 import com.fasterxml.jackson.annotation.JsonIgnore
@@ -754,8 +1130,26 @@ record Employee(long id,
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">package io.micronaut.hardwood.docs
+
+import com.fasterxml.jackson.annotation.{JsonIgnore, JsonProperty}
+import io.micronaut.hardwood.annotation.ParquetSchema
+
+@ParquetSchema
+case class Employee(
+  id: Long,
+  @JsonProperty("full_name") fullName: String,
+  @JsonIgnore password: String
+)</code></pre>
+</div>
+</div>
 <div class="paragraph">
-<p>The generated class has a constant for each of these names, called after the property: <code>EmployeeParquetSchema.ID</code>, and <code>EmployeeParquetSchema.FULL_NAME</code> with the value <code>full_name</code>. If a constant would have the same name as another one, as <code>SCHEMA</code> or as the type, it gets an underscore at the end: that of a property <code>schema</code> is <code>SCHEMA_</code>. The columns of a nested type have constants if you annotate that type with <a href="../api/io/micronaut/hardwood/annotation/ParquetSchema.html">@ParquetSchema</a> too.</p>
+<p>The generated class has a constant for each of these names, called after the property: <code>EmployeeParquetSchema.ID</code>, and <code>EmployeeParquetSchema.FULL_NAME</code> with the value <code>full_name</code>. If a constant would have the same name as another one, as <code>SCHEMA</code> or as the type, it gets an underscore at the end: that of a property <code>schema</code> is <code>SCHEMA_</code>.</p>
+</div>
+<div class="paragraph">
+<p>The columns of a nested type have constants with their path, as filters need it: the <code>city</code> of a property <code>address</code> is <code>ADDRESS_CITY</code>, with the value <code>address.city</code>. There are none for the elements of a list or the entries of a map, which cannot be used in a filter. To get constants with the names alone, annotate the nested type with <a href="../api/io/micronaut/hardwood/annotation/ParquetSchema.html">@ParquetSchema</a> too.</p>
 </div>
 <div class="paragraph">
 <p>In Java and Kotlin the constants can also be the values of annotations, and in Java the labels of a <code>switch</code>. This needs a source generator, such as the one for Java that this module brings. SourceGen&#8217;s bytecode generator does not write their values as constants, so with it you can only use them in ordinary code, such as <code>row.setLong(EmployeeParquetSchema.ID, 1)</code>.</p>
@@ -871,6 +1265,12 @@ runtime = [
 </div>
 <div class="listingblock multi-language-sample">
 <div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">with closing(self.parquet.writer(OutputFile.of(path), Person)) as people:
+    people.writeAll(employees)</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
 <pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">parquet.writer(OutputFile.of(path), Person::class.java).use { people -&gt;
     people.writeAll(employees)
 }</code></pre>
@@ -880,6 +1280,13 @@ runtime = [
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">try (def people = parquet.writer(OutputFile.of(path), Person)) {
     people.writeAll(employees)
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">Using.resource(parquet.writer(OutputFile.of(path), classOf[Person])) { people =&gt;
+  people.writeAll(employees.asJava)
 }</code></pre>
 </div>
 </div>
@@ -895,6 +1302,15 @@ runtime = [
         }
     }
 }</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">with closing(self.parquet.writer(OutputFile.of(path), Person)) as people:
+    for person in employees:
+        result = people.tryWrite(person)
+        if isinstance(result, RowWriteResult.Rejected):
+            problems.append(f"{person.id}: {result.fieldPath()}")</code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
@@ -918,6 +1334,16 @@ runtime = [
             problems &lt;&lt; "${person.id()}: ${result.fieldPath()}".toString()
         }
     }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">Using.resource(parquet.writer(OutputFile.of(path), classOf[Person])) { people =&gt;
+  for person &lt;- employees do
+    people.tryWrite(person) match
+      case rejected: RowWriteResult.Rejected =&gt; problems += s"${person.id}: ${rejected.fieldPath()}"
+      case _ =&gt;
 }</code></pre>
 </div>
 </div>
@@ -958,6 +1384,12 @@ Hardwood keeps the records of a row group in memory until the group is complete.
 </div>
 <div class="listingblock multi-language-sample">
 <div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">with closing(self.parquet.reader(InputFile.of(path), PersonName)) as people:
+    names = sorted(person.name for person in people)</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
 <pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">val names = parquet.reader(InputFile.of(path), PersonName::class.java).use { people -&gt;
     people.stream().map { it.name }.sorted().toList()
 }</code></pre>
@@ -967,6 +1399,13 @@ Hardwood keeps the records of a row group in memory until the group is complete.
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">try (def people = parquet.reader(InputFile.of(path), PersonName)) {
     names = people.stream().map(person -&gt; person.name()).sorted().toList()
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">val names = Using.resource(parquet.reader(InputFile.of(path), classOf[PersonName])) { people =&gt;
+  people.asScala.map(_.name).toList.sorted
 }</code></pre>
 </div>
 </div>
@@ -990,6 +1429,19 @@ public record PersonName(String name) {
 </div>
 <div class="listingblock multi-language-sample">
 <div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">from dataclasses import dataclass
+
+from micronaut.serde.annotation import Serdeable
+
+
+@Serdeable
+@dataclass
+class PersonName:
+    name: str</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
 <pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">package io.micronaut.hardwood.docs
 
 import io.micronaut.serde.annotation.Serdeable
@@ -1009,6 +1461,16 @@ record PersonName(String name) {
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">package io.micronaut.hardwood.docs
+
+import io.micronaut.serde.annotation.Serdeable
+
+@Serdeable
+case class PersonName(name: String)</code></pre>
+</div>
+</div>
 </li>
 <li>
 <p>A column that is missing in the file leaves its property null, or with its default value. If a constructor parameter is neither nullable nor has a default, the file is refused when it is opened. In Kotlin, a <code>var</code> in the body of the class is the exception if the JVM stores it as a primitive, such as an <code>Int</code> or <code>Boolean</code> that is not nullable: it becomes zero or false, as with JSON.</p>
@@ -1018,11 +1480,137 @@ record PersonName(String name) {
 </li>
 </ul>
 </div>
+<div class="openblock multi-language-text lang-scala">
+<div class="content">
+<div class="paragraph">
+<p>In Scala, an <code>Option</code> also needs a default value to read files without its column: <code>phones: Option[List[String]] = None</code>.</p>
+</div>
+</div>
+</div>
 <div class="paragraph">
 <p>A type with a custom deserializer, a naming strategy that the application implements, subtypes, unwrapped properties or <code>@JsonAnySetter</code> can ask for any column, so all of them are read.</p>
 </div>
+<div class="sect2">
+<h3 id="_documents">Documents</h3>
 <div class="paragraph">
-<p>Pass <a href="../api/io/micronaut/hardwood/serde/ParquetReadOptions.html">ParquetReadOptions</a> to <code>reader</code> to push down a Hardwood <code>FilterPredicate</code> (taking advantage of statistics, page indexes, and Bloom filters) or <code>RowGroupPredicate</code>, skip/limit rows, or select a <code>@JsonView</code>.</p>
+<p>A column of the type <code>JSON</code> or <code>VARIANT</code> holds a document of any shape. Both can be read as a type with the properties of the document, as a <code>Map</code>, or as a <code>JsonNode</code>. The documents in one column can differ, so a type for them needs to be able to leave out what some of them do not have.</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>In a type for the document, a number is only read as a type that can hold it. <code>3000000000</code> is refused for an <code>int</code>, and so is <code>1.5</code>.</p>
+</li>
+<li>
+<p>If an object in a <code>JSON</code> document has the same key twice, the last value counts.</p>
+</li>
+<li>
+<p>A <code>JSON</code> column can also be read as a <code>String</code>, which is the text in the file.</p>
+</li>
+<li>
+<p>A <code>VARIANT</code> has types that JSON does not have. In a <code>Map</code> or a <code>JsonNode</code>, dates, times and UUIDs are text, and binary values are Base64.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>The module reads <code>VARIANT</code> columns that other tools have written, but does not write them.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_selecting_records">Selecting records</h3>
+<div class="paragraph">
+<p><a href="../api/io/micronaut/hardwood/serde/ParquetReadOptions.html">ParquetReadOptions</a> selects the records to read:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>filter</code> takes a <code>FilterPredicate</code> of Hardwood, which uses the statistics and Bloom filters of the file to skip the parts of it without a match. The generated constants name its columns. The type that is read does not need a property for them.</p>
+</li>
+<li>
+<p><code>rowGroupFilter</code> takes a <code>RowGroupPredicate</code>, to read a part of a single file.</p>
+</li>
+<li>
+<p><code>skip</code> and <code>limit</code> count the records that match the filter.</p>
+</li>
+<li>
+<p><code>tail</code> reads the last records of a file. It works for a single file and not together with the options above.</p>
+</li>
+<li>
+<p><code>view</code> selects a <code>@JsonView</code>.</p>
+</li>
+</ul>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_reading_several_files">Reading several files</h3>
+<div class="paragraph">
+<p>Pass a list of files to read them as if they were one. Unlike in a loop over the files, Hardwood then loads the next file while the records of one are read:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">List&lt;InputFile&gt; files = InputFile.ofPaths(january, february);
+ParquetReadOptions options = ParquetReadOptions.builder()
+    .filter(FilterPredicate.gtEq(PersonParquetSchema.HIRED, LocalDate.of(2026, 1, 15)))
+    .build();
+try (ParquetRecordReader&lt;PersonName&gt; people = parquet.reader(files, PersonName.class, options)) {
+    names = people.stream().map(PersonName::name).toList();
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">PersonParquetSchema = java.type("micronaut.hardwood.docs.PersonParquetSchema")
+files = InputFile.ofPaths(january, february)
+options = (
+    ParquetReadOptions.builder()
+    .filter(FilterPredicate.gtEq(PersonParquetSchema.HIRED, date(2026, 1, 15)))
+    .build()
+)
+with closing(self.parquet.reader(files, PersonName, options)) as people:
+    names = [person.name for person in people]</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">val files = InputFile.ofPaths(january, february)
+val options = ParquetReadOptions.builder()
+    .filter(FilterPredicate.gtEq(PersonParquetSchema.HIRED, LocalDate.of(2026, 1, 15)))
+    .build()
+val names = parquet.reader(files, PersonName::class.java, options).use { people -&gt;
+    people.map { it.name }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">def files = InputFile.ofPaths(january, february)
+def options = ParquetReadOptions.builder()
+    .filter(FilterPredicate.gtEq(PersonParquetSchema.HIRED, LocalDate.of(2026, 1, 15)))
+    .build()
+try (def people = parquet.reader(files, PersonName, options)) {
+    names = people.collect { it.name() }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">val files = InputFile.ofPaths(january, february)
+val options = ParquetReadOptions.builder()
+  .filter(FilterPredicate.gtEq(PersonParquetSchema.HIRED, LocalDate.of(2026, 1, 15)))
+  .build()
+val names = Using.resource(parquet.reader(files, classOf[PersonName], options)) { people =&gt;
+  people.asScala.map(_.name).toList
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The schema of the first file applies to all of them. The columns that are read have to be in every file with the same type, in any order. A file that does not have them ends the iteration with a <code>SchemaIncompatibleException</code>.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_reading_the_metadata">Reading the metadata</h3>
+<div class="paragraph">
+<p>The <code>metadata</code> method of <a href="../api/io/micronaut/hardwood/serde/ParquetRecordReader.html">ParquetRecordReader</a> returns the footer of the file: the number of records, the entries that <a href="../api/io/micronaut/hardwood/serde/ParquetWriteOptions.html">ParquetWriteOptions</a> added, and the statistics of the columns. No record is read for this. If there are several files, <code>metadata(index)</code> returns the footer of any of them.</p>
+</div>
 </div>
 
 <h2 id="filesConfiguration"><a class="anchor" href="#filesConfiguration"></a>4.3 Configuration</h2>
@@ -1065,6 +1653,9 @@ record PersonName(String name) {
 </tr>
 </tbody>
 </table>
+<div class="paragraph">
+<p>An application that opens the same files again and again can keep their footers. Declare a bean of Hardwood&#8217;s type <code>MetadataSource</code>, and all readers get the footers from it instead of the file. Hardwood&#8217;s guide <a href="https://hardwood.dev/1.1.0.Final/how-to/metadata/#reuse-a-parsed-footer-across-readers">explains how to cache them</a>.</p>
+</div>
 <div class="paragraph">
 <p>These settings apply to the files that the <a href="../api/io/micronaut/hardwood/serde/ParquetMapper.html">ParquetMapper</a> writes:</p>
 </div>
@@ -1264,7 +1855,128 @@ On JDK 24 and later, Hardwood calls <code>libdeflate</code> through the Foreign 
 </table>
 </div>
 
-<h2 id="filesHardwood"><a class="anchor" href="#filesHardwood"></a>4.4 Using the Hardwood API</h2>
+<h2 id="filesStandalone"><a class="anchor" href="#filesStandalone"></a>4.4 Without an Application Context</h2>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/files/filesStandalone.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>A library, a script or a test can read and write files without a Micronaut application. <code>ParquetMapper.getDefault()</code> returns a mapper that all of them share:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">ParquetMapper parquet = ParquetMapper.getDefault();
+try (ParquetRecordWriter&lt;Person&gt; people = parquet.writer(path, Person.class)) {
+    people.write(new Person(1, "Ada", null, null));
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">parquet = ParquetMapper.getDefault()
+with closing(parquet.writer(path, Person)) as people:
+    people.write(Person(1, "Ada"))</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">val parquet = ParquetMapper.getDefault()
+parquet.writer(path, Person::class.java).use { people -&gt;
+    people.write(Person(1, "Ada", null, null))
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">def parquet = ParquetMapper.getDefault()
+try (def people = parquet.writer(path, Person)) {
+    people.write(new Person(1, 'Ada', null, null))
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">val parquet = ParquetMapper.getDefault()
+Using.resource(parquet.writer(path, classOf[Person])) { people =&gt;
+  people.write(Person(1, "Ada", None, None))
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>It finds the schemas that the processor generates, and any other class that implements <a href="../api/io/micronaut/hardwood/ParquetSchemaDefinition.html">ParquetSchemaDefinition</a>. It has the default configuration, and it does not find other beans that you declare, such as a serializer or a factory.</p>
+</div>
+<div class="paragraph">
+<p>Use <code>ParquetMapper.create</code> to change the configuration, or to add the beans of a package and its subpackages:</p>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-java hljs" data-lang="java">Map&lt;String, Object&gt; configuration = Map.of("micronaut.hardwood.threads", 2);
+try (CloseableParquetMapper parquet = ParquetMapper.create(configuration, "com.example.parquet")) {
+    try (ParquetRecordWriter&lt;Person&gt; people = parquet.writer(path, Person.class)) {
+        people.writeAll(employees);
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">configuration = {"micronaut.hardwood.threads": 2}
+with closing(ParquetMapper.create(configuration, "com.example.parquet")) as parquet:
+    with closing(parquet.writer(path, Person)) as people:
+        people.writeAll(employees)</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">val configuration = mapOf("micronaut.hardwood.threads" to 2)
+ParquetMapper.create(configuration, "com.example.parquet").use { parquet -&gt;
+    parquet.writer(path, Person::class.java).use { people -&gt;
+        people.writeAll(employees)
+    }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy hljs" data-lang="groovy">def configuration = ['micronaut.hardwood.threads': 2]
+try (def parquet = ParquetMapper.create(configuration, 'com.example.parquet')
+     def people = parquet.writer(path, Person)) {
+    people.writeAll(employees)
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">val configuration = Map[String, Object]("micronaut.hardwood.threads" -&gt; Int.box(2)).asJava
+Using.resource(ParquetMapper.create(configuration, "com.example.parquet")) { parquet =&gt;
+  Using.resource(parquet.writer(path, classOf[Person])) { people =&gt;
+    people.writeAll(employees.asJava)
+  }
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The map takes the same settings as the configuration of an application. Nothing else is read: no configuration file, no system property and no environment variable. No environment is active either, so a bean that requires one is left out.</p>
+</div>
+<div class="paragraph">
+<p>Each mapper that you create has an application context and threads of its own, so create one for all files and not one for each. Close it after the files that it opened. The default mapper lives as long as the JVM and does not keep it from exiting.</p>
+</div>
+<div class="paragraph">
+<p>In a build without the Micronaut plugin for Gradle or Maven, add <code>micronaut-inject-java</code> to the annotation processors, next to <code>micronaut-hardwood-processor</code>. Inside of a Micronaut application, inject the <a href="../api/io/micronaut/hardwood/serde/ParquetMapper.html">ParquetMapper</a> instead, because it has the configuration and beans of the application.</p>
+</div>
+<div class="openblock multi-language-text lang-python">
+<div class="content">
+<div class="paragraph">
+<p>Python classes need the Python runtime that a Micronaut application starts. These mappers do not start it, so Python code can only use them while an application runs.</p>
+</div>
+</div>
+</div>
+
+<h2 id="filesHardwood"><a class="anchor" href="#filesHardwood"></a>4.5 Using the Hardwood API</h2>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/files/filesHardwood.adoc"'>
@@ -1320,6 +2032,21 @@ try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), sc
 </div>
 <div class="listingblock multi-language-sample">
 <div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">PersonParquetSchema = java.type("micronaut.hardwood.docs.PersonParquetSchema")
+
+def write_person(row):
+    row.setLong(PersonParquetSchema.ID, person.id)
+    row.setString(PersonParquetSchema.NAME, person.name)
+    row.setDate(PersonParquetSchema.HIRED, person.hired)
+    if person.phones is not None:
+        row.setList(PersonParquetSchema.PHONES, lambda phones: [phones.addString(phone) for phone in person.phones])
+
+with closing(ParquetFileWriter.create(OutputFile.of(path), PersonParquetSchema.SCHEMA)) as writer:
+    writer.rowWriter().writeRow(write_person)</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
 <pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="kotlin">val schema = PersonParquetSchema.SCHEMA
 ParquetFileWriter.create(OutputFile.of(path), schema).use { writer -&gt;
     val rows = writer.rowWriter()
@@ -1350,6 +2077,21 @@ try (def writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">val schema = PersonParquetSchema.SCHEMA
+Using.resource(ParquetFileWriter.create(OutputFile.of(path), schema)) { writer =&gt;
+  writer.rowWriter().writeRow { row =&gt;
+    row.setLong(PersonParquetSchema.ID, person.id)
+    row.setString(PersonParquetSchema.NAME, person.name)
+    person.hired.foreach(row.setDate(PersonParquetSchema.HIRED, _))
+    person.phones.foreach { numbers =&gt;
+      row.setList(PersonParquetSchema.PHONES, phones =&gt; numbers.foreach(phones.addString))
+    }
+  }
+}</code></pre>
+</div>
+</div>
 <div class="paragraph">
 <p>To use the shared threads and the configured settings too, inject the <code>HardwoodContext</code> and the <a href="../api/io/micronaut/hardwood/HardwoodWriterConfiguration.html">HardwoodWriterConfiguration</a>. The <code>configure</code> method of the schema definition adds the encodings and Bloom filters of the type:</p>
 </div>
@@ -1361,6 +2103,20 @@ try (def writer = ParquetFileWriter.create(OutputFile.of(path), schema)) {
 try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.of(path), personSchema.schema(), hardwoodContext, config)) {
     writer.rowWriter().writeRow(row -&gt; row.setLong(PersonParquetSchema.ID, 1).setString(PersonParquetSchema.NAME, "Ada"));
 }</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">config = (
+    self.person_schema.configure(self.writer_configuration.newBuilder())
+    .sortingColumns(SortingColumn.ascending(PersonParquetSchema.ID, SortingColumn.NullOrder.NULLS_LAST))
+    .build()
+)
+file = OutputFile.of(path)
+with closing(ParquetFileWriter.create(file, self.person_schema.schema(), self.hardwood_context, config)) as writer:
+    writer.rowWriter().writeRow(
+        lambda row: row.setLong(PersonParquetSchema.ID, 1).setString(PersonParquetSchema.NAME, "Ada")
+    )</code></pre>
 </div>
 </div>
 <div class="listingblock multi-language-sample">
@@ -1383,8 +2139,20 @@ try (def writer = ParquetFileWriter.create(OutputFile.of(path), personSchema.sch
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">val config = personSchema.configure(writerConfiguration.newBuilder())
+  .sortingColumns(SortingColumn.ascending(PersonParquetSchema.ID, NullOrder.NULLS_LAST))
+  .build()
+Using.resource(ParquetFileWriter.create(OutputFile.of(path), personSchema.schema(), hardwoodContext, config)) { writer =&gt;
+  writer.rowWriter().writeRow { row =&gt;
+    row.setLong(PersonParquetSchema.ID, 1).setString(PersonParquetSchema.NAME, "Ada")
+  }
+}</code></pre>
+</div>
+</div>
 
-<h2 id="filesNative"><a class="anchor" href="#filesNative"></a>4.5 GraalVM Native Image</h2>
+<h2 id="filesNative"><a class="anchor" href="#filesNative"></a>4.6 GraalVM Native Image</h2>
 
 <div class='contribute-btn'>
     <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-hardwood/edit/master/src/main/docs/guide/files/filesNative.adoc"'>

@@ -61,6 +61,7 @@ loadScripts(document, 'script');</script>
 <li><a href="#rowGroupFilter(dev.hardwood.reader.RowGroupPredicate)" tabindex="0">rowGroupFilter(RowGroupPredicate)</a></li>
 <li><a href="#skip(long)" tabindex="0">skip(long)</a></li>
 <li><a href="#limit(long)" tabindex="0">limit(long)</a></li>
+<li><a href="#tail(long)" tabindex="0">tail(long)</a></li>
 <li><a href="#view(java.lang.Class)" tabindex="0">view(Class)</a></li>
 <li><a href="#build()" tabindex="0">build()</a></li>
 </ol>
@@ -130,8 +131,13 @@ loadScripts(document, 'script');</script>
 <div class="block">Skip the first <code>skip</code> matching rows.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="ParquetReadOptions.Builder.html" title="class in io.micronaut.hardwood.serde">ParquetReadOptions.Builder</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#view(java.lang.Class)" class="member-name-link">view</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Class.html" title="class or interface in java.lang" class="external-link">Class</a>&lt;?&gt;&nbsp;view)</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#tail(long)" class="member-name-link">tail</a><wbr>(long&nbsp;tail)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Read only the last rows of the file.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="ParquetReadOptions.Builder.html" title="class in io.micronaut.hardwood.serde">ParquetReadOptions.Builder</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#view(java.lang.Class)" class="member-name-link">view</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Class.html" title="class or interface in java.lang" class="external-link">Class</a>&lt;?&gt;&nbsp;view)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Set the Micronaut Serialization view used when decoding records.</div>
 </div>
 </div>
@@ -171,7 +177,7 @@ loadScripts(document, 'script');</script>
 <h3>rowGroupFilter</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="ParquetReadOptions.Builder.html" title="class in io.micronaut.hardwood.serde">ParquetReadOptions.Builder</a></span>&nbsp;<span class="element-name">rowGroupFilter</span><wbr><span class="parameters">(dev.hardwood.reader.RowGroupPredicate&nbsp;rowGroupFilter)</span></div>
-<div class="block">Push a row-group predicate down to Hardwood.</div>
+<div class="block">Push a row-group predicate down to Hardwood. This works for a single file.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>rowGroupFilter</code> - The row-group predicate</dd>
@@ -212,6 +218,24 @@ loadScripts(document, 'script');</script>
 </section>
 </li>
 <li>
+<section class="detail" id="tail(long)">
+<h3>tail</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="ParquetReadOptions.Builder.html" title="class in io.micronaut.hardwood.serde">ParquetReadOptions.Builder</a></span>&nbsp;<span class="element-name">tail</span><wbr><span class="parameters">(long&nbsp;tail)</span></div>
+<div class="block">Read only the last rows of the file. Hardwood does not read the row groups before them.
+
+<p>This works for a single file and not together with a filter, <a href="#skip(long)"><code>skip(long)</code></a> or
+<a href="#limit(long)"><code>limit(long)</code></a>, which would leave open how many rows there are.</p></div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>tail</code> - Number of rows, greater than zero</dd>
+<dt>Returns:</dt>
+<dd>This builder</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="view(java.lang.Class)">
 <h3>view</h3>
 <div class="horizontal-scroll">
@@ -235,6 +259,8 @@ loadScripts(document, 'script');</script>
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>The read options</dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/IllegalArgumentException.html" title="class or interface in java.lang" class="external-link">IllegalArgumentException</a></code> - if <a href="#tail(long)"><code>tail(long)</code></a> is set together with an option that it does not work with</dd>
 </dl>
 </div>
 </section>
