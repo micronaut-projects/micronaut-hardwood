@@ -90,13 +90,15 @@ record StandaloneParquetMapper(ApplicationContext context, ParquetMapper mapper)
         ClassLoader classLoader = contextClassLoader == null ? StandaloneParquetMapper.class.getClassLoader() : contextClassLoader;
         ApplicationContext context = new IsolatedContextBuilder(classLoader, bean -> isIncluded(bean, prefixes)).build();
         context.getEnvironment().addPropertySource(PropertySource.of("parquet-mapper", configuration));
+        ParquetMapper mapper;
         try {
             context.start();
-            return new StandaloneParquetMapper(context, context.getBean(ParquetMapper.class));
+            mapper = context.getBean(ParquetMapper.class);
         } catch (RuntimeException e) {
             context.close();
             throw e;
         }
+        return new StandaloneParquetMapper(context, mapper);
     }
 
     private static boolean isIncluded(QualifiedBeanType<?> bean, List<String> prefixes) {

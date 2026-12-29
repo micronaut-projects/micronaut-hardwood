@@ -412,6 +412,12 @@ class LogicalTypeTest {
     }
 
     @Test
+    void theLastValueOfAKeyThatADocumentHasTwiceCounts() throws IOException {
+        ByteBuffer file = ParquetFixture.encode(context, Json.class, List.of(new Json("{\"keys\":{\"1\":\"a\",\"2\":\"b\",\"1\":\"c\"}}")));
+        assertEquals(List.of(new Keys(new Keys.Value(Map.of(1, "c", 2, "b")))), ParquetFixture.decode(context, Keys.class, file));
+    }
+
+    @Test
     void whatIsWrittenToADocumentCanBeRead() throws IOException {
         Object deep = 1;
         for (int i = 0; i < 600; i++) {

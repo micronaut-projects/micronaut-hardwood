@@ -59,6 +59,7 @@ import java.util.stream.Collectors;
 @Internal
 final class ColumnResolver {
 
+    private static final String STRING = "java.lang.String";
     private static final String LOCAL_DATE = "java.time.LocalDate";
     private static final String LOCAL_TIME = "java.time.LocalTime";
     private static final String LOCAL_DATE_TIME = "java.time.LocalDateTime";
@@ -67,7 +68,7 @@ final class ColumnResolver {
     private static final String ZONED_DATE_TIME = "java.time.ZonedDateTime";
 
     private static final Set<String> KEY_TYPES = Set.of(
-        "java.lang.String",
+        STRING,
         "java.lang.Byte",
         "java.lang.Short",
         "java.lang.Integer",
@@ -87,7 +88,6 @@ final class ColumnResolver {
 
     private static final Set<String> FLOAT_TYPES = Set.of("float", "java.lang.Float");
 
-    private static final String STRING = "java.lang.String";
     private static final String BIG_DECIMAL = "java.math.BigDecimal";
     private static final String BIG_INTEGER = "java.math.BigInteger";
 

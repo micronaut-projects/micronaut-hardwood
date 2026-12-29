@@ -142,8 +142,11 @@ final class Documents {
         }
         double number = parser.getDoubleValue();
         BigDecimal exact = parser.getDecimalValue();
-        if (Double.isFinite(number) && new BigDecimal(Double.toString(number)).equals(exact)) {
-            return number;
+        if (Double.isFinite(number)) {
+            BigDecimal digits = new BigDecimal(Double.toString(number));
+            if (digits.scale() == exact.scale() && digits.compareTo(exact) == 0) {
+                return number;
+            }
         }
         return exact.signum() == 0 && isNegative(parser) ? new NegativeZero(exact.unscaledValue(), exact.scale()) : exact;
     }
