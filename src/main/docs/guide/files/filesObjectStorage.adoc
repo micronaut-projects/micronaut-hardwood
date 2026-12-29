@@ -1,0 +1,19 @@
+A file can be an object in a bucket of https://micronaut-projects.github.io/micronaut-object-storage/latest/guide/[Micronaut Object Storage], which supports Amazon S3, Azure Blob Storage, Google Cloud Storage, Oracle Cloud Infrastructure Object Storage and local storage for tests. Add this module, and the module of Micronaut Object Storage for your provider:
+
+dependency:micronaut-hardwood-object-storage[groupId="io.micronaut.hardwood"]
+
+Configure the bucket as described in the guide of Micronaut Object Storage. There is a api:hardwood.objectstorage.ParquetObjectStorage[] bean with the name of each bucket in the configuration:
+
+snippet::io.micronaut.hardwood.docs.ObjectStorageTest[tags="inject", indent=0]
+
+It returns the files that a `ParquetMapper` or the API of Hardwood takes:
+
+snippet::io.micronaut.hardwood.docs.ObjectStorageTest[tags="write", indent=0]
+
+The file is written to the temporary directory of the JVM, which needs space for it, and is uploaded when it is closed. If writing fails, nothing is uploaded, and an object that was there before stays as it is. For Amazon S3 and Oracle Cloud the upload is a single request, which they limit in size: Amazon S3 to 5 GB.
+
+snippet::io.micronaut.hardwood.docs.ObjectStorageTest[tags="read", indent=0]
+
+Opening a file reads its last 256 KB, which usually has all the metadata. After that only the parts with the columns that are read are transferred, and up to 1 MB between two of them if one request for both is faster. If the object is replaced while it is read, reading fails with a `ParquetReadException`, and does not mix the content of both. This needs the ETag of the object. A file in local storage that was not uploaded with Micronaut Object Storage has none: then only another size is noticed, so do not replace such a file while it is read.
+
+The files need a storage that implements `RangedObjectStorageOperations`. All providers of Micronaut Object Storage do, from version 3.2.0.

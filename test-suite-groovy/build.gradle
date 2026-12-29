@@ -18,7 +18,9 @@ dependencies {
     testCompileOnly mn.micronaut.inject.groovy
     testCompileOnly projects.micronautHardwoodProcessor
 
+    testImplementation projects.micronautHardwoodObjectStorage
     testImplementation projects.micronautHardwoodSerde
+    testImplementation mnObjectStorage.micronaut.object.storage.local
     testImplementation mn.jackson.annotations
     testImplementation mnTest.micronaut.test.spock
     testRuntimeOnly mnTest.junit.platform.launcher

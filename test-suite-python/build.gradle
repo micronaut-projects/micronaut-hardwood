@@ -25,7 +25,9 @@ dependencies {
     testImplementation mn.micronaut.inject.python.test
     testImplementation mn.micronaut.context.python
 
+    testImplementation projects.micronautHardwoodObjectStorage
     testImplementation projects.micronautHardwoodSerde
+    testImplementation mnObjectStorage.micronaut.object.storage.local
     testImplementation mn.jackson.annotations
     testImplementation mnTest.micronaut.test.junit5
     testRuntimeOnly mnTest.junit.jupiter.engine

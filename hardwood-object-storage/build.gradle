@@ -1,0 +1,25 @@
+plugins {
+    id 'io.micronaut.build.internal.hardwood-module'
+}
+
+dependencies {
+    api projects.micronautHardwood
+    api mnObjectStorage.micronaut.object.storage.core
+
+    testAnnotationProcessor mn.micronaut.inject.java
+    testAnnotationProcessor projects.micronautHardwoodProcessor
+
+    testImplementation projects.micronautHardwoodSerde
+    testImplementation mnObjectStorage.micronaut.object.storage.local
+    testImplementation mnTest.micronaut.test.junit5
+    testRuntimeOnly mnTest.junit.jupiter.engine
+    testRuntimeOnly mnTest.junit.platform.launcher
+    testRuntimeOnly mnLogging.logback.classic
+}
+
+tasks.named('test') {
+    // The tests look for temporary files that are left, and other projects write files with the same prefix
+    doFirst {
+        systemProperty 'java.io.tmpdir', temporaryDir.absolutePath
+    }
+}
