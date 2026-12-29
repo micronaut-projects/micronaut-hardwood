@@ -74,6 +74,7 @@ abstract class ParquetDecoder implements Decoder {
      */
     private static final int FLOAT_BITS = 25;
     private static final int DOUBLE_BITS = 54;
+    private static final int MAX_ZEROS = 10_000;
     private static final Map<Class<?>, Integer> KEY_BITS = Map.of(
         Byte.class, Byte.SIZE,
         Short.class, Short.SIZE,
@@ -349,6 +350,24 @@ abstract class ParquetDecoder implements Decoder {
         return value;
     }
 
+    /**
+     * A few characters are enough for a number with billions of digits before or after the point, and
+     * {@link BigDecimal#toBigIntegerExact()} would need minutes for it.
+     *
+     * @param value A number
+     * @return The same number
+     * @throws ArithmeticException if it is a fraction or too large
+     */
+    static BigInteger toBigInteger(BigDecimal value) {
+        if (value.signum() == 0) {
+            return BigInteger.ZERO;
+        }
+        if (value.scale() < -MAX_ZEROS || value.scale() >= value.precision()) {
+            throw new ArithmeticException("Too large, or smaller than one");
+        }
+        return value.toBigIntegerExact();
+    }
+
     @Override
     public final BigInteger decodeBigInteger() throws IOException {
         Leaf leaf = leaf(A_BIG_INTEGER);
@@ -356,7 +375,7 @@ abstract class ParquetDecoder implements Decoder {
         if (leaf.kind() == Kind.DECIMAL) {
             BigDecimal decimal = (BigDecimal) value();
             try {
-                value = decimal.toBigIntegerExact();
+                value = toBigInteger(decimal);
             } catch (ArithmeticException e) {
                 throw outOfRange(decimal, A_BIG_INTEGER);
             }

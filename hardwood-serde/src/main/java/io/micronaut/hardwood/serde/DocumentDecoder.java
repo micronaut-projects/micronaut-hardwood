@@ -38,7 +38,6 @@ import java.util.Base64;
 @Internal
 final class DocumentDecoder extends DelegatingDecoder {
 
-    private static final int MAX_ZEROS = 10_000;
     private static final String A_BIG_INTEGER = "a BigInteger";
     private static final String A_CHAR = "a char";
 
@@ -238,15 +237,11 @@ final class DocumentDecoder extends DelegatingDecoder {
             return integer;
         }
         try {
-            BigDecimal value = exact(number);
-            // A few characters are enough for a number with billions of digits
-            if (value.scale() >= -MAX_ZEROS) {
-                return value.toBigIntegerExact();
-            }
+            return ParquetDecoder.toBigInteger(exact(number));
         } catch (ArithmeticException | NumberFormatException e) {
-            // A fraction or not a number
+            // A fraction, too large, or not a number
+            throw outOfRange(number, A_BIG_INTEGER);
         }
-        throw outOfRange(number, A_BIG_INTEGER);
     }
 
     @Override

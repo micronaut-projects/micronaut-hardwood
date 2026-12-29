@@ -34,6 +34,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -157,10 +158,13 @@ class LogicalTypeTest {
         "{\"real\":1e39}           | Cannot read the number 1E+39 as a float",
         "{\"precise\":1e400}       | Cannot read the number 1E+400 as a double",
         "{\"huge\":1e2000000000}   | Cannot read the number 1E+2000000000 as a BigInteger",
+        "{\"huge\":1e-100000000}  | Cannot read the number 1E-100000000 as a BigInteger",
+        "{\"huge\":0.5}            | Cannot read the number 0.5 as a BigInteger",
         "{\"huge\":1.5}            | Cannot read the number 1.5 as a BigInteger",
         "{\"real\":1e-50}          | Cannot read the number 1E-50 as a float",
         "{\"precise\":1e-400}      | Cannot read the number 1E-400 as a double",
     })
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void aNumberInADocumentIsNotReadAsAnother(String document, String message) throws IOException {
         ByteBuffer file = ParquetFixture.encode(context, Json.class, List.of(new Json(document)));
         SerdeException e = assertThrows(SerdeException.class, () -> ParquetFixture.decode(context, Large.class, file));
@@ -172,6 +176,13 @@ class LogicalTypeTest {
         ByteBuffer file = ParquetFixture.encode(context, Json.class, List.of(new Json("{\"real\":1e38,\"precise\":1e300,\"huge\":1e30}"), new Json("{}")));
         assertEquals(List.of(new Large(new Large.Value(1e38f, 1e300, BigInteger.TEN.pow(30))), new Large(new Large.Value(null, null, null))),
             ParquetFixture.decode(context, Large.class, file));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0e10001", "-0e10001", "0e2000000000", "0e-2000000000"})
+    void aZeroInADocumentCanHaveAnyExponent(String zero) throws IOException {
+        ByteBuffer file = ParquetFixture.encode(context, Json.class, List.of(new Json("{\"huge\":" + zero + "}")));
+        assertEquals(List.of(new Large(new Large.Value(null, null, BigInteger.ZERO))), ParquetFixture.decode(context, Large.class, file));
     }
 
     @Test
