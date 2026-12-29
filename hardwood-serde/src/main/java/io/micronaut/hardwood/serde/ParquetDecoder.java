@@ -98,6 +98,8 @@ abstract class ParquetDecoder implements Decoder {
         this.documents = parent.documents;
         this.parent = parent;
         this.maxDepth = parent.maxDepth;
+        // The path of this structure is the one of the parent's current value
+        this.parentPath = null;
     }
 
     private ParquetDecoder(RequiredColumns required, Documents documents, int maxDepth) {
@@ -442,7 +444,7 @@ abstract class ParquetDecoder implements Decoder {
                 yield structDecoder(struct, type);
             }
             case MapOf map -> {
-                MapDecoder entries = new MapDecoder(this, mapValue(), map, type, DistinctKeys.keyType(type).getType());
+                MapDecoder entries = new MapDecoder(this, mapValue(), map, type, DistinctKeys.keyType(type));
                 requireKeys(map, entries, type);
                 yield entries;
             }
@@ -460,7 +462,7 @@ abstract class ParquetDecoder implements Decoder {
         if (!(map.key() instanceof Leaf key)) {
             return;
         }
-        Class<?> type = DistinctKeys.keyType(mapType).getType();
+        Class<?> type = DistinctKeys.keyType(mapType);
         if (!Number.class.isAssignableFrom(type)) {
             // A date and a UUID have only one text each, but not if they were written as text
             boolean single = key.kind() == Kind.DATE && type == LocalDate.class || key.kind() == Kind.UUID && type == UUID.class;
@@ -489,9 +491,9 @@ abstract class ParquetDecoder implements Decoder {
      * The keys of a group that is read as a map are the names of its columns.
      */
     private void requireNames(Struct struct, Argument<?> type) throws SerdeException {
-        Argument<?> keyType = DistinctKeys.keyType(type);
-        if (Number.class.isAssignableFrom(keyType.getType())) {
-            throw new SerdeException("Cannot read keys of the type " + keyType.getType().getSimpleName() + " from the names in " + place());
+        Class<?> keyType = DistinctKeys.keyType(type);
+        if (Number.class.isAssignableFrom(keyType)) {
+            throw new SerdeException("Cannot read keys of the type " + keyType.getSimpleName() + " from the names in " + place());
         }
         requireDistinct(type, () -> Arrays.stream(struct.columns).map(ColumnNode::name).toArray(String[]::new));
     }

@@ -24,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Checks the keys of one map. Micronaut Serialization converts them from text, and keeps the last value of those
@@ -33,12 +34,17 @@ import java.util.Map;
 final class DistinctKeys {
 
     /**
-     * Whether a class is a map. A map of Scala is not one of Java, and its class may not be there.
+     * A map of Scala is not one of Java, and its class may not be there, so it is known by its name.
+     */
+    private static final Set<String> MAP_TYPES = Set.of("java.util.Map", "scala.collection.Map");
+
+    /**
+     * Whether a class is a map.
      */
     private static final ClassValue<Boolean> MAPS = new ClassValue<>() {
         @Override
         protected Boolean computeValue(Class<?> type) {
-            return type == Map.class || type.getName().equals("scala.collection.Map")
+            return MAP_TYPES.contains(type.getName())
                 || type.getSuperclass() != null && get(type.getSuperclass())
                 || Arrays.stream(type.getInterfaces()).anyMatch(this::get);
         }
@@ -62,7 +68,11 @@ final class DistinctKeys {
      * @return The type of its keys if it is a map, or else {@code Object}, because then its type parameters have
      * another meaning
      */
-    static Argument<?> keyType(Argument<?> type) {
+    static Class<?> keyType(Argument<?> type) {
+        return key(type).getType();
+    }
+
+    private static Argument<?> key(Argument<?> type) {
         Argument<?>[] parameters = type.getTypeParameters();
         return parameters.length == 2 && MAPS.get(type.getType()) ? parameters[0] : Argument.OBJECT_ARGUMENT;
     }
@@ -72,7 +82,7 @@ final class DistinctKeys {
      * @return Whether zero and negative zero are the same key in it. Scala compares numbers by value, and Java does not
      */
     static boolean isZeroUnsigned(Argument<?> type) {
-        Class<?> keyType = keyType(type).getType();
+        Class<?> keyType = keyType(type);
         return (keyType == Double.class || keyType == Float.class) && !Map.class.isAssignableFrom(type.getType());
     }
 
@@ -83,8 +93,8 @@ final class DistinctKeys {
      * @return The check, or {@code null} if the keys stay text
      */
     static @Nullable DistinctKeys of(ConversionService conversionService, Argument<?> type, String place) {
-        Argument<?> keyType = keyType(type);
-        return keyType.isInstance("") ? null : new DistinctKeys(conversionService, keyType, isZeroUnsigned(type), place);
+        Argument<?> key = key(type);
+        return key.isInstance("") ? null : new DistinctKeys(conversionService, key, isZeroUnsigned(type), place);
     }
 
     /**

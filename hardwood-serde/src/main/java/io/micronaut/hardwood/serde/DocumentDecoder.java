@@ -273,6 +273,7 @@ final class DocumentDecoder extends DelegatingDecoder {
      * A floating-point number of a variant has a binary value, which its text can round. One of a JSON document has
      * the digits of the document.
      */
+    @SuppressWarnings("java:S2111") // BigDecimal.valueOf takes the text of the number, which is the rounded one
     private BigDecimal exact(Number number) {
         return variant && (number instanceof Double || number instanceof Float)
             ? new BigDecimal(number.doubleValue())
