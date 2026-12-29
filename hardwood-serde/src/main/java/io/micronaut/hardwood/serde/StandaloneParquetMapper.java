@@ -82,6 +82,7 @@ record StandaloneParquetMapper(ApplicationContext context, ParquetMapper mapper)
      * @param packages      The packages with beans for the mapper
      * @return A new mapper
      */
+    @SuppressWarnings("java:S2095") // The caller closes the mapper, and the default one stays open
     static StandaloneParquetMapper create(Map<String, Object> configuration, List<String> packages) {
         List<String> prefixes = new ArrayList<>();
         PACKAGES.forEach(name -> prefixes.add(name + "."));
