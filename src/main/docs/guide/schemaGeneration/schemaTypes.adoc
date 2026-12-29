@@ -21,6 +21,12 @@ Every property maps to a column by its type:
 |`byte[]`
 |`BYTE_ARRAY`
 
+|`JsonNode` of Micronaut
+|`JSON`
+
+|`PqFile` of Hardwood
+|`FILE`, a reference to a file or its content
+
 |`LocalDate`
 |`DATE`
 
@@ -52,13 +58,25 @@ Every property maps to a column by its type:
 |A group with a column for each of its properties
 |===
 
+[.multi-language-text.lang-scala]
+--
+Scala's own types map in the same way: a collection such as `List`, `Seq` or `Set` to a `LIST`, a `Map` to a `MAP`, an `enum` to an `ENUM`, and an `Option` to the `OPTIONAL` column of its value. An `enum` with cases that have parameters is not supported, and neither is `scala.math.BigDecimal`; use `java.math.BigDecimal`.
+--
+
+[.multi-language-text.lang-python]
+--
+A Python type maps as the Java type that Micronaut compiles it to. An `int` is an `INT32` and a `float` a `DOUBLE`; declare a property as `java.lang.Long` for an `INT64`. A `datetime` is a `TIMESTAMP` in local time, and `Annotated[datetime, Instant]` one in UTC. `Decimal`, `date`, `time`, `timedelta`, `UUID`, `list`, `dict`, an `Enum` and another dataclass are supported too.
+--
+
 Times and timestamps are stored in microseconds, unless ann:hardwood.annotation.ParquetField[] sets another unit.
 
-A column is `REQUIRED` unless the property is `@Nullable`, or is an `Optional`, `OptionalInt`, `OptionalLong` or `OptionalDouble`; then it is `OPTIONAL`. The same applies to the elements of a list and the values of a map: `List<@Nullable String>` has optional elements. A column is also `OPTIONAL` when serialization can leave out its value, because the property or its type has:
+A column is `REQUIRED` unless the property is `@Nullable`, or is an `Optional`, `OptionalInt`, `OptionalLong` or `OptionalDouble`; then it is `OPTIONAL`. The same applies to the elements of a list and the values of a map: `List<@Nullable String>` has optional elements. An optional of an optional, such as `Optional<OptionalInt>`, fails the compilation, because one column cannot tell which of the two is empty. A column is also `OPTIONAL` when serialization can leave out its value, because the property or its type has:
 
 * a `@JsonInclude` rule that applies to it: `NON_EMPTY` for anything but a primitive, and `NON_DEFAULT`; or
 * a `@JsonView`, because the view may not be active.
 
 WARNING: With Micronaut Core 5.2, a type-use annotation on an array of primitives, such as `byte @Nullable []`, is not recognized and the column is `REQUIRED`. Use `Optional<byte[]>`, or annotate the property with `@io.micronaut.core.annotation.Nullable`.
 
-The compilation fails, naming the property, when a type has no Parquet representation: for example `Object`, a map with other keys, or a type that contains itself, because a Parquet schema has a fixed depth.
+ann:hardwood.annotation.ParquetField[] can also set another type for the column, such as `JSON` or `GEOMETRY`. See <<schemaFields, Field Options>>.
+
+The compilation fails, naming the property, when a type has no Parquet representation: for example `Object`, a map with other keys, or a type that contains itself, because a Parquet schema has a fixed depth. Such a map or type can be stored in a `JSON` column.

@@ -21,17 +21,20 @@ import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.hardwood.annotation.ParquetField;
+import io.micronaut.hardwood.annotation.ParquetLogicalType;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The members of {@link ParquetField} that are set, with null for those that are not.
  *
- * @param fieldId    The field id
- * @param precision  The decimal precision
- * @param scale      The decimal scale
- * @param unit       The time unit
- * @param dimensions The number of elements of a vector
- * @param storage    How the column is stored
+ * @param fieldId     The field id
+ * @param precision   The decimal precision
+ * @param scale       The decimal scale
+ * @param unit        The time unit
+ * @param dimensions  The number of elements of a vector
+ * @param logicalType The type that the property asks for
+ * @param crs         The coordinate reference system of a shape
+ * @param storage     How the column is stored
  */
 @Internal
 record FieldOptions(@Nullable Integer fieldId,
@@ -39,9 +42,11 @@ record FieldOptions(@Nullable Integer fieldId,
                     @Nullable Integer scale,
                     LogicalType.@Nullable TimeUnit unit,
                     @Nullable Integer dimensions,
+                    @Nullable ParquetLogicalType logicalType,
+                    @Nullable String crs,
                     Storage storage) {
 
-    static final FieldOptions NONE = new FieldOptions(null, null, null, null, null, Storage.DEFAULT);
+    static final FieldOptions NONE = new FieldOptions(null, null, null, null, null, null, null, Storage.DEFAULT);
 
     /**
      * The options in the metadata of a property or type.
@@ -60,6 +65,8 @@ record FieldOptions(@Nullable Integer fieldId,
             integer(annotation, "scale"),
             annotation.contains("unit") ? annotation.enumValue("unit", LogicalType.TimeUnit.class).orElse(null) : null,
             integer(annotation, "dimensions"),
+            annotation.enumValue("logicalType", ParquetLogicalType.class).filter(type -> type != ParquetLogicalType.DEFAULT).orElse(null),
+            annotation.stringValue("crs").filter(crs -> !crs.isEmpty()).orElse(null),
             new Storage(
                 annotation.contains("encoding") ? annotation.enumValue("encoding", ColumnEncoding.class).orElse(null) : null,
                 annotation.booleanValue("bloomFilter").orElse(null)
@@ -80,6 +87,8 @@ record FieldOptions(@Nullable Integer fieldId,
             scale != null ? scale : other.scale,
             unit != null ? unit : other.unit,
             dimensions != null ? dimensions : other.dimensions,
+            logicalType != null ? logicalType : other.logicalType,
+            crs != null ? crs : other.crs,
             storage.or(other.storage)
         );
     }
@@ -91,7 +100,7 @@ record FieldOptions(@Nullable Integer fieldId,
      * @return The options of the component
      */
     FieldOptions ofComponent() {
-        return new FieldOptions(null, precision, scale, unit, null, storage);
+        return new FieldOptions(null, precision, scale, unit, null, logicalType, crs, storage);
     }
 
     private static @Nullable Integer integer(AnnotationValue<ParquetField> annotation, String member) {

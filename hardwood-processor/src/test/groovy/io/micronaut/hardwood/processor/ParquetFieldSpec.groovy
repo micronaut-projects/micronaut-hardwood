@@ -20,6 +20,12 @@ class ParquetFieldSpec extends AbstractParquetSchemaSpec {
 @ParquetSchema
 record Holder($component) {
 }
+
+record Tree(String name, List<Tree> children, Object anything) {
+}
+
+record Code(@JsonValue String value) {
+}
 """).toString() == FileSchema.builder("holder").primitive("value", expected, repetition).build().toString()
 
         where:
@@ -36,6 +42,20 @@ record Holder($component) {
         '@ParquetField(unit = TimeUnit.MILLIS) OffsetDateTime value'       | LogicalType.timestamp(true, MILLIS)   | REQUIRED
         '@ParquetField(unit = TimeUnit.MILLIS) ZonedDateTime value'        | LogicalType.timestamp(true, MILLIS)   | REQUIRED
         '@ParquetField String value'                                       | LogicalType.string()                  | REQUIRED
+        '@ParquetField(logicalType = ParquetLogicalType.DEFAULT) String value' | LogicalType.string()              | REQUIRED
+        '@ParquetField(logicalType = ParquetLogicalType.JSON) String value' | LogicalType.json()                   | REQUIRED
+        '@ParquetField(logicalType = ParquetLogicalType.JSON) @Nullable Map<String, Object> value' | LogicalType.json() | OPTIONAL
+        '@ParquetField(logicalType = ParquetLogicalType.JSON) Tree value'  | LogicalType.json()                    | REQUIRED
+        '@ParquetField(logicalType = ParquetLogicalType.JSON) Code value'  | LogicalType.json()                    | REQUIRED
+        'JsonNode value'                                                   | LogicalType.json()                    | REQUIRED
+        '@Nullable JsonNode value'                                         | LogicalType.json()                    | OPTIONAL
+        '@ParquetField(logicalType = ParquetLogicalType.JSON) JsonNode value' | LogicalType.json()                 | REQUIRED
+        '@ParquetField(logicalType = ParquetLogicalType.BSON) byte[] value' | LogicalType.bson()                   | REQUIRED
+        '@ParquetField(logicalType = ParquetLogicalType.GEOMETRY) byte[] value' | LogicalType.geometry(null)       | REQUIRED
+        '@ParquetField(logicalType = ParquetLogicalType.GEOMETRY, crs = "EPSG:3857") Optional<byte[]> value' | LogicalType.geometry('EPSG:3857') | OPTIONAL
+        '@ParquetField(logicalType = ParquetLogicalType.GEOGRAPHY) byte[] value' | LogicalType.geography(null, null) | REQUIRED
+        '@ParquetField(logicalType = ParquetLogicalType.FLOAT16) float value' | LogicalType.float16()              | REQUIRED
+        '@ParquetField(logicalType = ParquetLogicalType.FLOAT16) @Nullable Float value' | LogicalType.float16()    | OPTIONAL
     }
 
     void "a duration is a number of nanoseconds"() {
@@ -65,6 +85,43 @@ record Holder($component) {
         '@ParquetField(dimensions = 3) boolean[] value'           | PhysicalType.BOOLEAN | REQUIRED
         '@ParquetField(dimensions = 3) List<Duration> value'      | PhysicalType.INT64   | REQUIRED
         '@ParquetField(dimensions = 3) @Nullable List<Float> value' | PhysicalType.FLOAT | OPTIONAL
+        '@ParquetField(dimensions = 3, logicalType = ParquetLogicalType.FLOAT16) float[] value' | LogicalType.float16() | REQUIRED
+        '@ParquetField(dimensions = 3) List<@ParquetField(logicalType = ParquetLogicalType.FLOAT16) Float> value' | LogicalType.float16() | REQUIRED
+    }
+
+    void "a file reference is a column of its own, an element or a map value"() {
+        when:
+        FileSchema schema = schemaOf('Holder', '''
+@ParquetSchema
+record Holder(PqFile photo, @Nullable @ParquetField(fieldId = 4) PqFile other, List<PqFile> more, Map<String, @Nullable PqFile> named) {
+}
+''')
+
+        then:
+        schema.toString() == FileSchema.builder("holder")
+            .file("photo", REQUIRED)
+            .file("other", OPTIONAL, g -> g.fieldId(4))
+            .list("more", REQUIRED, e -> e.file(REQUIRED))
+            .map("named", REQUIRED, k -> k.primitive(LogicalType.string()), v -> v.file(OPTIONAL))
+            .build()
+            .toString()
+        fieldIds(schema) == [other: 4]
+    }
+
+    void "a logical type on an array describes its elements"() {
+        expect:
+        schemaOf('Holder', '''
+@ParquetSchema
+record Holder(@ParquetField(logicalType = ParquetLogicalType.JSON) String[] documents,
+              @ParquetField(logicalType = ParquetLogicalType.GEOMETRY, crs = "EPSG:3857") byte[][] shapes,
+              List<@ParquetField(logicalType = ParquetLogicalType.JSON) Map<String, Object>> events) {
+}
+''').toString() == FileSchema.builder("holder")
+            .list("documents", REQUIRED, e -> e.primitive(LogicalType.json(), REQUIRED))
+            .list("shapes", REQUIRED, e -> e.primitive(LogicalType.geometry('EPSG:3857'), REQUIRED))
+            .list("events", REQUIRED, e -> e.primitive(LogicalType.json(), REQUIRED))
+            .build()
+            .toString()
     }
 
     void "options on a type argument apply to elements, keys and values"() {
@@ -214,9 +271,10 @@ record Code(@JsonValue @ParquetField(fieldId = 7) long value) {
         fieldIds(schemaOf('Holder', '''
 @ParquetSchema
 record Holder(@ParquetField(fieldId = 6, dimensions = 3) List<@ParquetField(fieldId = 7) Float> vector,
-              @ParquetField(dimensions = 3) List<@ParquetField(fieldId = 8) Float> elementOnly) {
+              @ParquetField(dimensions = 3) List<@ParquetField(fieldId = 8) Float> elementOnly,
+              @ParquetField(dimensions = 3) List<@ParquetField(fieldId = 9, logicalType = ParquetLogicalType.FLOAT16) Float> half) {
 }
-''')) == [vector: 6, 'vector.list.element': 7, 'elementOnly.list.element': 8]
+''')) == [vector: 6, 'vector.list.element': 7, 'elementOnly.list.element': 8, 'half.list.element': 9]
     }
 
     @Unroll
@@ -273,7 +331,17 @@ class TextSerde implements io.micronaut.serde.Serializer<Long> {
         '@ParquetField(fieldId = -2) long value'                     | 'has the field id -2, which is negative'
         '@ParquetField(fieldId = 1) long other, @ParquetField(fieldId = 1) long value' | 'has the field id 1, which another property has too'
         'Map<Level, String> value'                                   | 'is a map with keys of type [test.Level]'
-        'io.micronaut.json.tree.JsonNode value'                      | 'has type [io.micronaut.json.tree.JsonNode], which has no Parquet column type'
+        'tools.jackson.core.TreeNode value'                          | 'has type [tools.jackson.core.TreeNode], which has no Parquet column type'
+        '@ParquetField(logicalType = ParquetLogicalType.JSON) int value' | 'sets the logical type JSON, which only text, a map or a type with properties can have'
+        '@ParquetField(logicalType = ParquetLogicalType.JSON) byte[] value' | 'sets the logical type JSON, which only text, a map or a type with properties can have'
+        '@ParquetField(logicalType = ParquetLogicalType.JSON) List<String> value' | 'sets the logical type JSON, which only text, a map or a type with properties can have'
+        '@ParquetField(logicalType = ParquetLogicalType.JSON) PqFile value' | 'sets the logical type JSON, which only text, a map or a type with properties can have'
+        '@ParquetField(logicalType = ParquetLogicalType.JSON) TimeUnit value' | 'sets the logical type JSON, which only text, a map or a type with properties can have'
+        '@ParquetField(logicalType = ParquetLogicalType.BSON) String value' | 'sets the logical type BSON, which only a byte[] can have'
+        '@ParquetField(logicalType = ParquetLogicalType.GEOMETRY) List<byte[]> value' | 'sets the logical type GEOMETRY, which only a byte[] can have'
+        '@ParquetField(logicalType = ParquetLogicalType.FLOAT16) double value' | 'sets the logical type FLOAT16, which only a float can have'
+        '@ParquetField(crs = "EPSG:3857") byte[] value'              | 'sets a coordinate reference system, which only the logical types GEOMETRY and GEOGRAPHY have'
+        '@ParquetField(encoding = ColumnEncoding.PLAIN) PqFile value' | 'sets an encoding or a Bloom filter, which only a column with a single value has'
         'Custom value'                                               | 'is written by the custom serializer [test.TextSerde]'
         'Loop value'                                                 | 'refers back to [test.Loop]'
     }

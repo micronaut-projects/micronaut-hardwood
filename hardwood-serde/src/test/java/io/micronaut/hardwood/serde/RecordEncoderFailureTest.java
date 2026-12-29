@@ -179,7 +179,7 @@ class RecordEncoderFailureTest {
         FileSchema schema = FileSchema.builder("deep")
             .struct("a", REQUIRED, a -> a.struct("b", REQUIRED, b -> b.primitive("v", PhysicalType.INT32, REQUIRED)))
             .build();
-        SerdeException e = assertThrows(SerdeException.class, () -> new ParquetEncoder(schema, 2));
+        SerdeException e = assertThrows(SerdeException.class, () -> new ParquetEncoder(schema, null, 2));
         assertTrue(e.getMessage().contains("maximum nesting depth"), e.getMessage());
     }
 
@@ -197,7 +197,7 @@ class RecordEncoderFailureTest {
             .primitive("id", PhysicalType.INT64, RepetitionType.OPTIONAL)
             .map("m", RepetitionType.OPTIONAL, k -> k.primitive(LogicalType.string()), v -> v.primitive(PhysicalType.INT32, REQUIRED))
             .build();
-        ParquetEncoder encoder = new ParquetEncoder(schema);
+        ParquetEncoder encoder = new ParquetEncoder(schema, null);
 
         assertThrows(SerdeException.class, () -> encoder.encodeKey("id"));
         assertThrows(SerdeException.class, encoder::finishStructure);
@@ -234,7 +234,7 @@ class RecordEncoderFailureTest {
         FileSchema schema = FileSchema.builder("person")
             .struct("address", RepetitionType.OPTIONAL, a -> a.primitive("city", LogicalType.string(), RepetitionType.OPTIONAL))
             .build();
-        ParquetEncoder encoder = new ParquetEncoder(schema);
+        ParquetEncoder encoder = new ParquetEncoder(schema, null);
 
         try (ParquetFileWriter writer = ParquetFileWriter.create(OutputFile.inMemory(), schema)) {
             writer.rowWriter().writeRow(row -> {

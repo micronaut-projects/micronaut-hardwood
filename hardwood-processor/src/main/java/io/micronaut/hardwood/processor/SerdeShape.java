@@ -30,6 +30,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 /**
  * What the Micronaut Serialization metadata of a type or property says about the shape of the output.
@@ -42,9 +43,20 @@ import java.util.List;
 final class SerdeShape {
 
     private static final String DEFAULT_SERIALIZER = "io.micronaut.serde.Serializer";
+    private static final String SCALA_ENUM = "scala.reflect.Enum";
+    private static final Set<String> ENUM_SUPERTYPES = Set.of(Enum.class.getName(), SCALA_ENUM);
     private static final String UNWRAP_SINGLE_ELEMENTS = "WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED";
 
     private SerdeShape() {
+    }
+
+    /**
+     * Whether an enum of Scala has a case with parameters or is one. Such a case is a class, so it is written
+     * as an object, and the other cases as their name.
+     */
+    private static boolean hasParameterizedCase(ClassElement type) {
+        return type.getSuperType().filter(supertype -> supertype.isAssignable(SCALA_ENUM)).isPresent()
+            || !type.getEnclosedElements(ElementQuery.ALL_INNER_CLASSES.filter(inner -> inner.isAssignable(type))).isEmpty();
     }
 
     /**
@@ -55,7 +67,8 @@ final class SerdeShape {
      * @return True if it is an enum
      */
     static boolean isEnum(ClassElement type) {
-        return type.isEnum() || !type.isArray() && !type.getName().equals(Enum.class.getName()) && type.isAssignable(Enum.class);
+        return type.isEnum()
+            || !type.isArray() && !ENUM_SUPERTYPES.contains(type.getName()) && ENUM_SUPERTYPES.stream().anyMatch(type::isAssignable);
     }
 
     /**
@@ -161,6 +174,9 @@ final class SerdeShape {
     static @Nullable String unsupported(ClassElement type) {
         if (type.stringValue(SerdeConfig.class, SerdeConfig.WRAPPER_PROPERTY).isPresent()) {
             return "is written inside a wrapper object (@JsonRootName)";
+        }
+        if (type.isAssignable(SCALA_ENUM) && hasParameterizedCase(type)) {
+            return "has an enum type with cases that have parameters";
         }
         if (isPolymorphic(type)) {
             return "is written with a type discriminator, because it or a supertype declares subtypes";

@@ -4,6 +4,8 @@ dependency:micronaut-hardwood-processor[groupId="io.micronaut.hardwood",scope="a
 
 dependency:micronaut-hardwood-serde[groupId="io.micronaut.hardwood"]
 
+[.multi-language-text.lang-kotlin]
+--
 Kotlin needs a second processor that writes the Kotlin sources, and both belong in the `ksp` configuration:
 
 [source,kotlin]
@@ -11,7 +13,10 @@ Kotlin needs a second processor that writes the Kotlin sources, and both belong 
 ksp("io.micronaut.hardwood:micronaut-hardwood-processor")
 ksp("io.micronaut.sourcegen:micronaut-sourcegen-generator-kotlin")
 ----
+--
 
+[.multi-language-text.lang-groovy]
+--
 Groovy runs the processor from the class path that it compiles with, so it belongs in the `compileOnly` configuration, next to `micronaut-inject-groovy`. It needs Micronaut 5.3 or later, which compiles the generated class together with your own:
 
 [source,groovy]
@@ -21,10 +26,30 @@ compileOnly("io.micronaut.hardwood:micronaut-hardwood-processor")
 ----
 
 Groovy code in the same module can read a static field of the generated class, as in `PersonParquetSchema.SCHEMA`, except from a static method or field. It cannot use the class as a type: inject a `ParquetSchemaDefinition<Person>` instead.
+--
+
+[.multi-language-text.lang-scala]
+--
+Scala runs the processor from the class path that it compiles with, so it belongs in the `compileOnly` configuration. The compiler plugin of https://micronaut-projects.github.io/micronaut-scala/latest/guide/[Micronaut Scala] has to be set up too:
+
+[source,kotlin]
+----
+compileOnly("io.micronaut.hardwood:micronaut-hardwood-processor")
+----
+
+Scala code in the same module cannot refer to the generated class, because the compiler resolves all names before it runs the processor. Inject a `ParquetSchemaDefinition[Person]` instead, or use the class from another module or from the tests, as the examples of this guide do.
+--
+
+[.multi-language-text.lang-python]
+--
+Python needs Micronaut 5.3 or later. The processor has to be on the class path that the Python compiler runs with.
+
+Python code in the same module cannot import the generated class, because the compiler resolves the imports before it runs the processor. Load it with `java.type("example.PersonParquetSchema")`, or inject a `ParquetSchemaDefinition[Person]`.
+--
 
 Annotate a type with ann:hardwood.annotation.ParquetSchema[], and with ann:serde.annotation.Serdeable[] so that it can be read and written:
 
-snippet::io.micronaut.hardwood.docs.Person[]
+snippet::io.micronaut.hardwood.docs.Person[source-scala="main"]
 
 The processor generates `PersonParquetSchema` in the same package, with the schema built as you would write it by hand:
 

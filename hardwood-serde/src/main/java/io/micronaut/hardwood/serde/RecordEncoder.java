@@ -21,7 +21,6 @@ import dev.hardwood.writer.RowWriter;
 import dev.hardwood.writer.StructBuilder;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
-import io.micronaut.serde.SerdeRegistry;
 import io.micronaut.serde.Serializer;
 import io.micronaut.serde.config.SerdeConfiguration;
 import org.jspecify.annotations.Nullable;
@@ -40,7 +39,7 @@ import java.util.function.Consumer;
 final class RecordEncoder<T> {
 
     private final Argument<T> type;
-    private final SerdeRegistry registry;
+    private final ParquetSerdeRegistry registry;
     private final @Nullable Class<?> view;
     private final Serializer<? super T> serializer;
     private final ParquetEncoder encoder;
@@ -53,7 +52,7 @@ final class RecordEncoder<T> {
      * @param type     The type of the records
      * @throws IOException if the type cannot be serialized
      */
-    RecordEncoder(SerdeRegistry registry, FileSchema schema, Argument<T> type) throws IOException {
+    RecordEncoder(ParquetSerdeRegistry registry, FileSchema schema, Argument<T> type) throws IOException {
         this(registry, schema, type, null);
     }
 
@@ -64,7 +63,7 @@ final class RecordEncoder<T> {
      * @param view     The optional serialization view
      * @throws IOException if the type cannot be serialized
      */
-    RecordEncoder(SerdeRegistry registry, FileSchema schema, Argument<T> type, @Nullable Class<?> view) throws IOException {
+    RecordEncoder(ParquetSerdeRegistry registry, FileSchema schema, Argument<T> type, @Nullable Class<?> view) throws IOException {
         this.type = type;
         this.registry = registry;
         this.view = view;
@@ -72,7 +71,7 @@ final class RecordEncoder<T> {
             int maxDepth = context.getSerdeConfiguration()
                 .map(SerdeConfiguration::getMaximumNestingDepth)
                 .orElse(ColumnNode.DEFAULT_MAX_DEPTH);
-            this.encoder = new ParquetEncoder(schema, maxDepth);
+            this.encoder = new ParquetEncoder(schema, registry.documents(), maxDepth);
             this.serializer = context.findSerializer(type).createSpecific(context, type);
         }
     }

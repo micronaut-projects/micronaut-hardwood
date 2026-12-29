@@ -16,9 +16,9 @@
 package io.micronaut.hardwood.processor;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.hardwood.processor.ColumnType.Column;
 
-import java.util.List;
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -34,7 +34,7 @@ final class KotlinConstants {
     // It is random, so that it cannot be a part of a column name, which is in the source too
     private static final String PLACEHOLDER = "column-" + UUID.randomUUID() + "-";
     // The generator wraps a long line after the equals sign, and qualifies the type if the package has a String
-    private static final Pattern PROPERTY = Pattern.compile("\\b(val [^=\\n]+=)\\s+\"" + PLACEHOLDER + "(\\d+)\"");
+    private static final Pattern PROPERTY = Pattern.compile("\\b(val [^=\\n]+=)\\s+\"" + PLACEHOLDER + "([0-9a-f]*)\"");
 
     private KotlinConstants() {
     }
@@ -42,23 +42,22 @@ final class KotlinConstants {
     /**
      * The value to generate the constant of a column with.
      *
-     * @param index The index of the column
+     * @param column The value that the constant has to get
      * @return The placeholder
      */
-    static String placeholder(int index) {
-        return PLACEHOLDER + index;
+    static String placeholder(String column) {
+        return PLACEHOLDER + HexFormat.of().formatHex(column.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
      * Turn the properties with placeholders into constants with the names of the columns.
      *
-     * @param source  The generated source
-     * @param columns The columns
+     * @param source The generated source
      * @return The source with constants
      */
-    static String declare(String source, List<Column> columns) {
+    static String declare(String source) {
         String declared = PROPERTY.matcher(source).replaceAll(match -> Matcher.quoteReplacement(
-            "const " + match.group(1) + " " + literal(columns.get(Integer.parseInt(match.group(2))).name())));
+            "const " + match.group(1) + " " + literal(new String(HexFormat.of().parseHex(match.group(2)), StandardCharsets.UTF_8))));
         if (declared.contains(PLACEHOLDER)) {
             throw new IllegalStateException("The generated source declares a column name in an unknown form");
         }

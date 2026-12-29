@@ -1,0 +1,50 @@
+plugins {
+    id 'java-library'
+    id 'io.micronaut.build.internal.scala'
+    id 'io.micronaut.build.internal.hardwood-base'
+}
+
+configurations {
+    processorClasspath {
+        canBeConsumed = false
+        extendsFrom scalaAnnotationProcessor
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+        }
+    }
+}
+
+dependencies {
+    scalaAnnotationProcessor projects.micronautHardwoodProcessor
+
+    api projects.micronautHardwoodSerde
+    api mn.jackson.annotations
+
+    testImplementation libs.micronaut.inject.scala.test
+
+    testImplementation mnTest.micronaut.test.junit5
+    testImplementation mnTest.junit.jupiter.params
+    testRuntimeOnly mnTest.junit.jupiter.engine
+    testRuntimeOnly mnTest.junit.platform.launcher
+    testRuntimeOnly mnLogging.logback.classic
+}
+
+// The compiler keeps the classes of sources that have not changed, also if the processor generates other ones now
+def files = services.get(FileSystemOperations)
+tasks.withType(ScalaCompile).configureEach {
+    def outputs = [destinationDirectory, analysisMappingFile, scalaCompileOptions.incrementalOptions.analysisFile]
+    doFirst {
+        files.delete { delete(outputs) }
+    }
+}
+
+tasks.named('test') {
+    // ScalaTypesTest runs the compiler, which takes the plugin and the class path from system properties
+    def compilerPlugin = configurations.scalaCompilerPlugins.filter { it.name.startsWith('micronaut-inject-scala_') }
+    def compileClasspath = sourceSets.test.runtimeClasspath + configurations.processorClasspath
+    inputs.files(compilerPlugin, compileClasspath).withPropertyName('scalaCompiler').withNormalizer(ClasspathNormalizer)
+    doFirst {
+        systemProperty 'micronaut.scala.plugin.jar', compilerPlugin.singleFile.absolutePath
+        systemProperty 'micronaut.scala.test.classpath', compileClasspath.asPath
+    }
+}

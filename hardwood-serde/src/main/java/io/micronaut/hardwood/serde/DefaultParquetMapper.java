@@ -36,6 +36,7 @@ import io.micronaut.serde.config.SerializationConfiguration;
 import jakarta.inject.Singleton;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -108,8 +109,16 @@ final class DefaultParquetMapper implements ParquetMapper {
 
     @Override
     public <T> ParquetRecordReader<T> reader(InputFile file, Argument<T> type, ParquetReadOptions options) throws IOException {
-        ParquetFileReader reader = ParquetFileReader.open(file, hardwoodContext);
+        return reader(List.of(file), type, options);
+    }
+
+    @Override
+    public <T> ParquetRecordReader<T> reader(List<? extends InputFile> files, Argument<T> type, ParquetReadOptions options) throws IOException {
+        ParquetFileReader reader = ParquetFileReader.openAll(files, hardwoodContext);
         try {
+            if (files.size() > 1 && (options.rowGroupFilter() != null || options.tail() != null)) {
+                throw new IllegalArgumentException("A row group filter and tail are for a single file, but there are " + files.size());
+            }
             return new DefaultRecordReader<>(reader, new RecordDecoder<>(registry, reader.getFileSchema(), type, options.view()), options);
         } catch (Throwable e) {
             try {

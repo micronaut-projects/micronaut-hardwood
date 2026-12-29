@@ -110,7 +110,7 @@ final class RecordDecoder<T> {
                 projection = ColumnProjection.columns(Arrays.stream(selected.columns).map(ColumnNode::name).distinct().toArray(String[]::new));
             }
         }
-        this.rootDecoder = ParquetDecoder.root(columns, required, maxDepth);
+        this.rootDecoder = ParquetDecoder.root(columns, required, registry.documents(), maxDepth);
     }
 
     private static boolean hasDottedColumn(ColumnNode.Struct struct) {

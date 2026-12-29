@@ -262,7 +262,61 @@ record Person(long id, String employeeId, @JsonProperty("full name") String name
 
 record Address(String city) {
 }
-''') == [ID: 'id', EMPLOYEE_ID: 'employee_id', NAME: 'full name', PHONES: 'phones', ADDRESS: 'address']
+''') == [ID: 'id', EMPLOYEE_ID: 'employee_id', NAME: 'full name', PHONES: 'phones', ADDRESS: 'address',
+            ADDRESS_CITY: 'address.city']
+    }
+
+    void "constants of nested columns have the path of the column"() {
+        expect:
+        constantsOf('Trip', '''
+@ParquetSchema
+record Trip(Place from, @Nullable Place to, String fromCity, List<Place> stops, Map<String, Place> hotels, Place[] others) {
+}
+
+record Place(@JsonProperty("town") String city, Country country) {
+}
+
+record Country(String code) {
+}
+''') == [
+            FROM             : 'from',
+            TO               : 'to',
+            FROM_CITY        : 'fromCity',
+            STOPS            : 'stops',
+            HOTELS           : 'hotels',
+            OTHERS           : 'others',
+            FROM_CITY_       : 'from.town',
+            FROM_COUNTRY     : 'from.country',
+            FROM_COUNTRY_CODE: 'from.country.code',
+            TO_CITY          : 'to.town',
+            TO_COUNTRY       : 'to.country',
+            TO_COUNTRY_CODE  : 'to.country.code'
+        ]
+    }
+
+    void "a path that two columns share has no constant"() {
+        expect:
+        constantsOf('Trip', '''
+@ParquetSchema
+record Trip(Place from, @JsonProperty("from.city") String origin) {
+}
+
+record Place(String city, String country) {
+}
+''') == [FROM: 'from', ORIGIN: 'from.city', FROM_COUNTRY: 'from.country']
+    }
+
+    void "a path that a column shares with a part of a list or map has no constant"() {
+        expect:
+        constantsOf('Shop', '''
+@ParquetSchema
+record Shop(Order order) {
+}
+
+record Order(List<String> items, @JsonProperty("items.list.element") String item, @JsonProperty("items.list") String list,
+             Map<String, Integer> stock, @JsonProperty("stock.key_value.key") String key, @JsonProperty("stock.key") String other) {
+}
+''') == [ORDER: 'order', ORDER_ITEMS: 'order.items', ORDER_STOCK: 'order.stock', ORDER_OTHER: 'order.stock.key']
     }
 
     void "constants have names of their own"() {
@@ -436,6 +490,8 @@ record Empty() {
         'Node node'                    | 'property [node.children] refers back to [test.Node]'
         'Empty empty'                  | 'property [empty] has type [test.Empty], which has no properties to write'
         'Map<Address, String> value'   | 'property [value] is a map with keys of type [test.Address]'
+        'Optional<Optional<String>> value' | 'property [value] is an optional of an optional'
+        'Optional<OptionalInt> value'  | 'property [value] is an optional of an optional'
     }
 
     @Unroll
