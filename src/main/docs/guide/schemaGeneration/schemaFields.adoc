@@ -1,6 +1,6 @@
 Some properties of a column cannot be derived from the Java type. Set them with ann:hardwood.annotation.ParquetField[]:
 
-snippet::io.micronaut.hardwood.docs.Invoice[source-scala="main"]
+snippet::io.micronaut.hardwood.docs.Invoice[source-scala="main", source-typescript="main"]
 
 |===
 |Member |Applies to |Description
@@ -40,6 +40,11 @@ snippet::io.micronaut.hardwood.docs.Invoice[source-scala="main"]
 
 The annotation can also be placed on a type argument, where it describes the elements of a list or the keys and values of a map. On an array, `precision`, `scale`, `unit`, `logicalType`, `crs`, `encoding` and `bloomFilter` describe the elements, and `fieldId` and `dimensions` the array.
 
+[.multi-language-text.lang-typescript]
+--
+TypeScript cannot annotate type arguments, and an array of TypeScript is a `List` for Java. The options of elements can therefore not be set, and a list of `BigDecimal` or `bigint`, which needs a precision, is not possible.
+--
+
 Setting a member that the type of the property does not have fails the compilation, and so does an encoding that Hardwood does not have for the type of the column.
 
 `encoding` and `bloomFilter` are not part of the schema. The api:hardwood.serde.ParquetMapper[] applies them. If you create Hardwood's writer yourself, see <<filesHardwood, Using the Hardwood API>>.
@@ -50,7 +55,7 @@ NOTE: The processor only checks that the ids of the properties of one type diffe
 
 Some columns have a type that no Java type stands for. Set it with `logicalType`:
 
-snippet::io.micronaut.hardwood.docs.Place[source-scala="main"]
+snippet::io.micronaut.hardwood.docs.Place[source-scala="main", source-typescript="main"]
 
 |===
 |Logical type |Applies to |Description
@@ -79,3 +84,8 @@ A `JSON` column holds values that a group of columns cannot: a map with values o
 The settings of the application for JSON, such as `micronaut.serde.serialization.inclusion`, do not apply to these documents. `NaN` and infinite numbers are refused, because JSON does not have them. So are numbers with more than 1000 digits, which could not be read again, and a map with two keys that have the same text.
 
 A `FLOAT16` column rounds each value to the nearest number that it can hold. A value of 65520 or more is refused, because it would become infinite. This fits embeddings, which seldom need more digits.
+
+[.multi-language-text.lang-typescript]
+--
+TypeScript has no type for a `float`, so import `Float` from `java:java.lang` for a `FLOAT16` column. A list of them is not possible, because its elements cannot be annotated.
+--

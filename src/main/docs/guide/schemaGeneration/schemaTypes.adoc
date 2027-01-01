@@ -68,6 +68,13 @@ Scala's own types map in the same way: a collection such as `List`, `Seq` or `Se
 A Python type maps as the Java type that Micronaut compiles it to. An `int` is an `INT32` and a `float` a `DOUBLE`; declare a property as `java.lang.Long` for an `INT64`. A `datetime` is a `TIMESTAMP` in local time, and `Annotated[datetime, Instant]` one in UTC. `Decimal`, `date`, `time`, `timedelta`, `UUID`, `list`, `dict`, an `Enum` and another dataclass are supported too.
 --
 
+[.multi-language-text.lang-typescript]
+--
+A TypeScript type maps as the Java type that Micronaut compiles it to. A `number` is a `DOUBLE`; import the types `int` and `long` from `micronaut` for an `INT32` or `INT64`, and `bytes` for a `BYTE_ARRAY`. A `Date` is a `TIMESTAMP` in UTC, and a `bigint` a `DECIMAL`. Arrays and `Set` map to a `LIST`, and `Map` and `Record` to a `MAP`. An `enum` or a union of strings has the column of its values, so it is a `STRING`, or an `INT32` if the values are numbers. For other types import those of Java, such as `LocalDate` from `java:java.time`.
+
+The current compiler cannot read a property of the type `Date`, `Instant`, `LocalDate` or `LocalTime` of a record that a reader returns. Writing them and passing such a record on both work.
+--
+
 Times and timestamps are stored in microseconds, unless ann:hardwood.annotation.ParquetField[] sets another unit.
 
 A column is `REQUIRED` unless the property is `@Nullable`, or is an `Optional`, `OptionalInt`, `OptionalLong` or `OptionalDouble`; then it is `OPTIONAL`. The same applies to the elements of a list and the values of a map: `List<@Nullable String>` has optional elements. An optional of an optional, such as `Optional<OptionalInt>`, fails the compilation, because one column cannot tell which of the two is empty. A column is also `OPTIONAL` when serialization can leave out its value, because the property or its type has:

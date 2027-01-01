@@ -18,3 +18,8 @@ In a build without the Micronaut plugin for Gradle or Maven, add `micronaut-inje
 --
 Python classes need the Python runtime that a Micronaut application starts. These mappers do not start it, so Python code can only use them while an application runs.
 --
+
+[.multi-language-text.lang-typescript]
+--
+TypeScript code only runs while a Micronaut application does, so it can only use these mappers then. Java code can use them for the classes of TypeScript without an application.
+--

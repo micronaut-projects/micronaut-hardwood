@@ -1,12 +1,15 @@
 package io.micronaut.hardwood.processor
 
 import io.micronaut.ast.transform.test.AbstractBeanDefinitionSpec
+import io.micronaut.core.version.VersionUtils
+import spock.lang.IgnoreIf
 
 /**
  * {@code test-suite-groovy} covers what is generated, with a version of Micronaut that compiles it.
  */
 class ParquetSchemaGroovySpec extends AbstractBeanDefinitionSpec {
 
+    @IgnoreIf({ VersionUtils.isAtLeastMicronautVersion('5.3.0') })
     void "Groovy does not compile without a version of Micronaut that compiles generated sources"() {
         when:
         buildBeanIntrospection('test.Person', '''
