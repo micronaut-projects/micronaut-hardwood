@@ -1,0 +1,1 @@
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html","k":"18"},{"l":"io.micronaut.hardwood"},{"l":"io.micronaut.hardwood.annotation"},{"l":"io.micronaut.hardwood.graal"},{"l":"io.micronaut.hardwood.info"},{"l":"io.micronaut.hardwood.processor"},{"l":"io.micronaut.hardwood.serde"}];updateSearchResults();
